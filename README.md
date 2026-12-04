@@ -49,10 +49,41 @@ An interactive Sales & Operations Planning (S&OP) web application for reviewing 
 | ![Product hierarchy network modal](docs/screenshots/summary-selection-popups.png) | ![Product level drill-down across hierarchy](docs/screenshots/summary-drill-levels.png) |
 | *Interactive ECharts hierarchy network for Product, Customer, and Time.* | *Drilling down across Levels 1–5 updates charts and KPIs together.* |
 
-| Table Edit mode | Table Delta view |
+| Table Edit mode | Table Edit saved | Table Delta view |
+| :--- | :--- | :--- |
+| ![Inline table editing](docs/screenshots/summary-table-edit-mode.png) | ![Saved inline table edit](docs/screenshots/table-edit-save.png) | ![Table delta view](docs/screenshots/summary-table-delta-mode.png) |
+| *In-place cell edits with live chart preview and revert/discard controls.* | *Saved cell edit reflected in table and charts.* | *Delta view highlights +/- changes against the original forecast.* |
+
+| Table View & Scale chip | Table Rows menu | Table View (columns) menu |
+| :--- | :--- | :--- |
+| ![Table scale chip](docs/screenshots/summary-table-view-scale.png) | ![Table Rows menu](docs/screenshots/table-rows-menu.png) | ![Table View menu](docs/screenshots/table-view-menu.png) |
+
+| Header: Product view | Header: Time view | Header: Customer view | Header: Measure |
+| :--- | :--- | :--- | :--- |
+| ![Product view dropdown](docs/screenshots/header-product-view.png) | ![Time view dropdown](docs/screenshots/header-time-view.png) | ![Customer view dropdown](docs/screenshots/header-customer-view.png) | ![Measure dropdown](docs/screenshots/header-measure.png) |
+
+| Header: Compare menu | Header: Readiness tooltip | Header menus tour |
+| :--- | :--- | :--- |
+| ![Compare menu](docs/screenshots/header-compare-menu.png) | ![Readiness tooltip](docs/screenshots/header-readiness-tooltip.png) | ![Header tour](docs/videos/header-tour.gif) |
+
+| Product hierarchy (L1–L5) | Product hierarchy search | Customer & Time pop-ups |
+| :--- | :--- | :--- |
+| ![Product hierarchy default](docs/screenshots/hierarchy-default.png) | ![Product hierarchy search](docs/screenshots/hierarchy-search.png) | ![Customer popup](docs/screenshots/selection-customer-popup.png) ![Time popup](docs/screenshots/selection-time-popup.png) |
+
+![Product hierarchy tour](docs/videos/hierarchy-tour.gif)
+*GIF: [Product hierarchy picker tour](docs/videos/hierarchy-tour.gif).*
+
+| Bar drill: Category | Bar drill: Brand | Bar drill: Forecast unit | Bar drill tour |
+| :--- | :--- | :--- | :--- |
+| ![Bar Category](docs/screenshots/drill-bar-category.png) | ![Bar Brand](docs/screenshots/drill-bar-brand.png) | ![Bar Forecast unit](docs/screenshots/drill-bar-unit.png) | ![Bar drill tour](docs/videos/drill-bar.gif) |
+
+| Treemap: Category | Treemap: Brand | Treemap: Forecast unit | Treemap drill tour |
+| :--- | :--- | :--- | :--- |
+| ![Treemap Category](docs/screenshots/drill-treemap-category.png) | ![Treemap Brand](docs/screenshots/drill-treemap-brand.png) | ![Treemap Forecast unit](docs/screenshots/drill-treemap-unit.png) | ![Treemap drill tour](docs/videos/drill-treemap.gif) |
+
+| Forecast trend Series menu | Forecast build-up Series menu |
 | :--- | :--- |
-| ![Inline table editing](docs/screenshots/summary-table-edit-mode.png) | ![Table delta view](docs/screenshots/summary-table-delta-mode.png) |
-| *In-place cell edits with live chart preview and revert/discard controls.* | *Delta view highlights +/- changes against the original forecast.* |
+| ![Line series popover](docs/screenshots/summary-line-series-popover.png) | ![Build-up series popover](docs/screenshots/summary-buildup-series-popover.png) |
 
 <video src="docs/videos/summary-tour.webm" controls muted playsinline width="100%"></video>
 *Video: [Summary dashboard tour](docs/videos/summary-tour.webm).*
@@ -76,10 +107,14 @@ An interactive Sales & Operations Planning (S&OP) web application for reviewing 
 ### Filters & Presets (`/summary`, `/leadership`)
 - Right-side `FilterDrawer` (`TimeRangeSlider`, `MonthPicker`, planning cycle, activity, searchable `HierarchyTreePicker`, APG multi-select, and planner filter on `/leadership`) plus saved `PresetsMenu`.
 
-| Filter drawer | Presets menu |
-| :--- | :--- |
-| ![Filter drawer](docs/screenshots/summary-filter-drawer.png) | ![Presets menu](docs/screenshots/summary-presets-menu.png) |
-| *Multi-select product tree, APG, cycle, activity, and date range filters.* | *Save, rename, set default, update, or reset view presets.* |
+| Filter drawer | Presets dropdown | Presets menu & save modal |
+| :--- | :--- | :--- |
+| ![Filter drawer](docs/screenshots/summary-filter-drawer.png) | ![Presets dropdown](docs/screenshots/presets-dropdown.png) | ![Presets menu](docs/screenshots/summary-presets-menu.png) |
+| *Multi-select product tree, APG, cycle, activity, and date range filters.* | *Saved view presets dropdown.* | *Save, rename, set default, update, or reset view presets.* |
+
+| Multi-select tri-state tree | Before Apply | After Apply | Multi-select Apply tour |
+| :--- | :--- | :--- | :--- |
+| ![Filter multi-select](docs/screenshots/filter-multiselect.png) | ![Before apply](docs/screenshots/filter-before-apply.png) | ![After apply](docs/screenshots/filter-after-apply.png) | ![Filter multi-select apply](docs/videos/filter-multiselect-apply.gif) |
 
 ### Scenarios (`/summary`)
 - `ScenarioSelectorDrawer` lists `Saved` and `Committed` scenarios with `SaveScenarioModal`, `CommitConfirmModal`, and delete confirmation.
