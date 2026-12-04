@@ -1,0 +1,433 @@
+{
+  "version": 1,
+  "shots": [
+    {
+      "id": "login-default",
+      "title": "Login page role selector",
+      "role": "unauthenticated",
+      "route": "/login",
+      "setup": [],
+      "requiredState": "Unauthenticated",
+      "type": "png"
+    },
+    {
+      "id": "login-error",
+      "title": "Login error alert",
+      "role": "unauthenticated",
+      "route": "/login",
+      "setup": ["Mock POST /api/auth/login -> 401", "Click 'Enter workspace'"],
+      "requiredState": "Unauthenticated; mocked auth error",
+      "type": "png"
+    },
+    {
+      "id": "not-found",
+      "title": "404 Not Found page",
+      "role": "demand_planner",
+      "route": "/unknown-route",
+      "setup": [],
+      "requiredState": "Any",
+      "type": "png"
+    },
+    {
+      "id": "summary-open-default",
+      "title": "Summary dashboard default (Month, Brand, Build-up)",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": [],
+      "requiredState": "Cycle Open",
+      "type": "png"
+    },
+    {
+      "id": "summary-header-grains",
+      "title": "Summary time grains (Year, Half-year, Quarter, Month, Week)",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": [
+        "Select Time view = 'year'",
+        "Select Time view = 'half'",
+        "Select Time view = 'quarter'",
+        "Select Time view = 'month'",
+        "Select Time view = 'week'"
+      ],
+      "requiredState": "Cycle Open",
+      "type": "clip"
+    },
+    {
+      "id": "summary-drill-levels",
+      "title": "Summary drill levels 1-5 on Stacked bar & Treemap",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": [
+        "Switch Bar chart to 'By Brand and APG'",
+        "Select Product view = Category (1)",
+        "Enable Drill down on Stacked bar and click bar through levels 2 -> 3 -> 4 -> 5",
+        "Click Drill up"
+      ],
+      "requiredState": "Cycle Open",
+      "type": "clip"
+    },
+    {
+      "id": "summary-selection-popups",
+      "title": "Selection row HierarchyNetwork modals (Product, Customer, Time)",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": [
+        "Click external-link on Product card -> capture -> close",
+        "Click external-link on Customer card -> capture -> close",
+        "Click external-link on Time card -> capture -> close"
+      ],
+      "requiredState": "Cycle Open",
+      "type": "clip"
+    },
+    {
+      "id": "summary-presets-menu",
+      "title": "Presets menu & Save preset modal",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": ["Click Presets pill", "Click 'Save current view as preset'"],
+      "requiredState": "Cycle Open",
+      "type": "png"
+    },
+    {
+      "id": "summary-line-series-popover",
+      "title": "Forecast trend series visibility popover & zoom slider",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": ["Click series popover button on Forecast trend card", "Adjust VerticalZoomSlider"],
+      "requiredState": "Cycle Open; Compare off",
+      "type": "png"
+    },
+    {
+      "id": "summary-buildup-series-popover",
+      "title": "Forecast build-up series popover",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": ["Ensure Build-up mode active", "Click series popover button on Forecast build-up card"],
+      "requiredState": "Cycle Open; Compare off",
+      "type": "png"
+    },
+    {
+      "id": "summary-compare-mrf",
+      "title": "Compare mode: Current cycle vs MRF",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": ["Click 'Compare' in header", "Select 'MRF'"],
+      "requiredState": "Cycle Open",
+      "type": "png"
+    },
+    {
+      "id": "summary-compare-prior-snapshot",
+      "title": "Compare mode: Current cycle vs Prior cycle snapshot",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": ["Click 'Compare' in header", "Select 'Prior cycle snapshot'"],
+      "requiredState": "Cycle Open",
+      "type": "png"
+    },
+    {
+      "id": "summary-compare-actuals",
+      "title": "Compare mode: Current cycle vs Actuals",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": ["Click 'Compare' in header", "Select 'Actuals (past periods only)'"],
+      "requiredState": "Cycle Open",
+      "type": "png"
+    },
+    {
+      "id": "summary-filter-drawer",
+      "title": "Filter drawer with hierarchy tree, APG & time slider",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": ["Click Filters icon in header", "Expand hierarchy tree & select Brand node"],
+      "requiredState": "Cycle Open",
+      "type": "png"
+    },
+    {
+      "id": "summary-table-view-scale",
+      "title": "Bottom planning table View mode, Scale chip, Rows & View menus",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": [
+        "Click Table view icon in header",
+        "Open Rows menu -> toggle row",
+        "Open View menu -> check density & wrap options"
+      ],
+      "requiredState": "Cycle Open; Time view = Month",
+      "type": "png"
+    },
+    {
+      "id": "summary-table-edit-mode",
+      "title": "Planning table Edit mode with unsaved cell edit",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": [
+        "Click Table view icon in header",
+        "Click Edit mode (SquarePen) button",
+        "Edit an editable forecast cell and press Enter"
+      ],
+      "requiredState": "Cycle Open; Time view = Month; Compare off",
+      "type": "png"
+    },
+    {
+      "id": "summary-table-delta-mode",
+      "title": "Planning table Delta view",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": [
+        "Save or have saved edits in table",
+        "Click Delta view (Triangle) button"
+      ],
+      "requiredState": "Cycle Open; Table open",
+      "type": "png"
+    },
+    {
+      "id": "summary-fullscreen-split",
+      "title": "Fullscreen chart with inline split table",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": ["Click Expand on Forecast trend card"],
+      "requiredState": "Cycle Open",
+      "type": "png"
+    },
+    {
+      "id": "summary-empty-error-states",
+      "title": "Charts & KPIs empty and error states",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": [
+        "Apply filters with empty result or mock empty response -> capture ChartEmptyState",
+        "Mock API 500 on KPIs/charts -> capture error + Retry button"
+      ],
+      "requiredState": "Cycle Open; mocked empty/error response",
+      "type": "png"
+    },
+    {
+      "id": "summary-scenarios-drawer",
+      "title": "Scenarios & Activities drawer",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": ["Click Scenarios icon in header"],
+      "requiredState": "Cycle Open; scenarios & activities exist",
+      "type": "png"
+    },
+    {
+      "id": "summary-save-commit-scenario",
+      "title": "Save scenario modal & Commit scenario modal",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": [
+        "Click Save in header -> fill name -> Save",
+        "Select saved scenario -> click Commit in header"
+      ],
+      "requiredState": "Cycle Open",
+      "type": "clip"
+    },
+    {
+      "id": "activity-create-flow",
+      "title": "Create activity flow: Details modal -> Scope banner -> Edit bar -> Save & Warnings",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": [
+        "Click Create activity (Megaphone) in header",
+        "Fill name, select driver, click 'Next: choose scope'",
+        "Click 'Confirm scope' on header banner",
+        "Toggle %/Abs, enter monthly uplift, override a cell, click 'Save activity'"
+      ],
+      "requiredState": "Cycle Open",
+      "type": "clip"
+    },
+    {
+      "id": "activity-versions-delete",
+      "title": "Activity versions modal & Delete activity modal",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": [
+        "Open Scenarios drawer",
+        "Click 'Versions' on an activity -> capture ActivityVersionsModal -> close",
+        "Click 'Delete' on an activity -> capture DeleteActivityModal"
+      ],
+      "requiredState": "Cycle Open; activity with >=1 version exists",
+      "type": "png"
+    },
+    {
+      "id": "header-calendar-popover",
+      "title": "Planning cycle calendar popover",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": ["Click Calendar icon in header", "Select a day with scheduled feeds"],
+      "requiredState": "Cycle Open",
+      "type": "png"
+    },
+    {
+      "id": "comments-drawer",
+      "title": "Comments drawer (tabs, search, thread, composer)",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": ["Click Comments icon in header", "Switch filter tabs and type in reply/composer"],
+      "requiredState": "Cycle Open; >=1 comment thread exists",
+      "type": "png"
+    },
+    {
+      "id": "exports-menus-modals",
+      "title": "Chart download menu, Table export modal & Summary report export modal",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": [
+        "Click Download icon on Forecast trend card",
+        "Open Table -> click Export button -> capture Table export modal -> close",
+        "Click Export in LeftIconRail -> capture ExportReportModal"
+      ],
+      "requiredState": "Cycle Open",
+      "type": "clip"
+    },
+    {
+      "id": "data-review-pipeline-history",
+      "title": "Data review Step 1: Integration pipeline, Simulate Load & History table",
+      "role": "demand_planner",
+      "route": "/data-review#pipeline",
+      "setup": ["Click 'View History' in Step 1", "Filter history status pills"],
+      "requiredState": "Cycle Open",
+      "type": "png"
+    },
+    {
+      "id": "data-review-master-transactional",
+      "title": "Data review Step 2: Master data (Tree/Treemap) & Transactional data (Bar/Line) + DockedDataTable",
+      "role": "demand_planner",
+      "route": "/data-review#review",
+      "setup": [
+        "Capture Master data Product Tree + Customer Treemap",
+        "Switch to Transactional data tab (Bar & Line) + filter DockedDataTable",
+        "Toggle fullscreen"
+      ],
+      "requiredState": "Cycle Open",
+      "type": "clip"
+    },
+    {
+      "id": "data-review-validation-tabs",
+      "title": "Data review Step 3: Mapping gaps, Null values & Missing items tabs + Bulk fix & Export menus",
+      "role": "demand_planner",
+      "route": "/data-review#validation",
+      "setup": [
+        "Open Mapping gaps tab -> click Bulk fix menu",
+        "Open Null values tab -> click Replace -> capture Confirm Value Replacement modal",
+        "Open Missing items tab -> check Re-run integration & Bulk upload menu"
+      ],
+      "requiredState": "Cycle Open; validation issues present",
+      "type": "clip"
+    },
+    {
+      "id": "data-review-override-dialog",
+      "title": "Data review ReadinessOverrideBanner & ReadinessOverrideDialog",
+      "role": "demand_planner",
+      "route": "/data-review#validation",
+      "setup": [
+        "Click 'Override check' on Mapping gaps banner",
+        "Type reason (>=10 chars) and confirm -> capture Overridden banner state"
+      ],
+      "requiredState": "Cycle Open; readiness not signed off; check has issues",
+      "type": "clip"
+    },
+    {
+      "id": "data-review-innovation",
+      "title": "Data review Step 4: Innovation table & Add innovation modal",
+      "role": "demand_planner",
+      "route": "/data-review#innovation",
+      "setup": ["Click '+ Add innovation' button", "Select Category/S&OP/Brand & source units"],
+      "requiredState": "Cycle Open",
+      "type": "png"
+    },
+    {
+      "id": "data-review-special-packs",
+      "title": "Data review Step 5: Special packs & Manage combo packs drawer",
+      "role": "demand_planner",
+      "route": "/data-review#packs",
+      "setup": ["Click 'Manage combo packs' button", "Click Create or Edit combo pack"],
+      "requiredState": "Cycle Open",
+      "type": "png"
+    },
+    {
+      "id": "data-review-signoff",
+      "title": "Data review Step 6: Sign-off checklist, blocking items & Sign-off / Reopen",
+      "role": "demand_planner",
+      "route": "/data-review#signoff",
+      "setup": [
+        "Capture blocking items & checklist with overridden check",
+        "Complete all 6 steps -> click 'Sign off data readiness' -> capture Signed off banner + Reopen"
+      ],
+      "requiredState": "Cycle Open; readiness 6/6 for sign-off",
+      "type": "clip"
+    },
+    {
+      "id": "leadership-open-table",
+      "title": "Leadership page (Cycle Open, Adjustments table, Planner filter, Readiness overrides modal)",
+      "role": "leadership",
+      "route": "/leadership",
+      "setup": [
+        "Open Filters -> check Planner dropdown -> close",
+        "Click readiness overrides chip if overrides > 0 -> capture modal -> close",
+        "Click Export -> Cycle review pack menu"
+      ],
+      "requiredState": "Cycle Open; readiness overrides present",
+      "type": "png"
+    },
+    {
+      "id": "leadership-graph-view",
+      "title": "Leadership Adjustments Graph view (Waterfall + Build-up) & click-to-review",
+      "role": "leadership",
+      "route": "/leadership",
+      "setup": [
+        "Click 'Graph' toggle in Adjustments card",
+        "Click a waterfall adjustment bar to open /summary?review=:id"
+      ],
+      "requiredState": "Cycle Open; adjustments exist",
+      "type": "clip"
+    },
+    {
+      "id": "leadership-freeze-cycle",
+      "title": "Leadership freezes cycle (Confirm modal with audit note -> Frozen state)",
+      "role": "leadership",
+      "route": "/leadership",
+      "setup": [
+        "Ensure readiness 6/6 (or click DEMO ONLY: complete sign-off)",
+        "Click 'Freeze cycle' -> enter audit note -> click 'Freeze'"
+      ],
+      "requiredState": "Cycle Open; readiness 6/6",
+      "type": "clip"
+    },
+    {
+      "id": "planner-frozen-banner",
+      "title": "Demand planner Summary & Table edit disabled while Cycle Frozen",
+      "role": "demand_planner",
+      "route": "/summary",
+      "setup": [
+        "Open Table view -> hover disabled Edit button",
+        "Hover disabled Commit button"
+      ],
+      "requiredState": "Cycle Frozen",
+      "type": "png"
+    },
+    {
+      "id": "leadership-lock-cycle",
+      "title": "Leadership locks cycle (Confirm modal -> Locked state)",
+      "role": "leadership",
+      "route": "/leadership",
+      "setup": ["Click 'Lock cycle' -> enter audit note -> click 'Lock'"],
+      "requiredState": "Cycle Frozen",
+      "type": "clip"
+    },
+    {
+      "id": "leadership-post-lock-actions",
+      "title": "Leadership Locked state: Post-lock actions, Notify (Planned) & Audit log",
+      "role": "leadership",
+      "route": "/leadership",
+      "setup": [
+        "Click 'Run' on 'Run downstream integrations'",
+        "Click 'Run' on 'Run cashup'",
+        "Click 'Run' on 'Take / finalize snapshot'",
+        "Verify Audit log entries & 'Notify team and send meeting invite' (Coming soon)"
+      ],
+      "requiredState": "Cycle Locked",
+      "type": "clip"
+    }
+  ]
+}
