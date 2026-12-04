@@ -13,7 +13,8 @@
     "test:backend": "cd backend && ./node_modules/.bin/tsx src/repositories/chartRepository.test.ts && ./node_modules/.bin/tsx src/utils/aggregateRollup.test.ts && ./node_modules/.bin/tsx src/repositories/dataReviewRepository.test.ts && ./node_modules/.bin/tsx src/repositories/compareMode.test.ts",
     "test": "npm run test:backend && npm run test:frontend",
     "smoke": "node scripts/smoke.mjs",
-    "check:charts": "node scripts/check-charts.mjs"
+    "check:charts": "node scripts/check-charts.mjs",
+    "docs:screenshots": "node scripts/docs-screenshots.mjs"
   },
   "devDependencies": {
     "concurrently": "^10.0.7",
