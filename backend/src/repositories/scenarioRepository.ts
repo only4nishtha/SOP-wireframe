@@ -54,6 +54,10 @@ export class ScenarioRepository {
     this.scenarios.splice(index, 1);
     return true;
   }
+
+  reset(): void {
+    Object.assign(this, new ScenarioRepository());
+  }
 }
 
 export const scenarioRepository = new ScenarioRepository();

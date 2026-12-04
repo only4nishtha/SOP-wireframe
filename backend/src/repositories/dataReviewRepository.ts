@@ -1010,6 +1010,10 @@ export class DataReviewRepository {
       },
     };
   }
+
+  reset(): void {
+    Object.assign(this, new DataReviewRepository());
+  }
 }
 
 export const dataReviewRepository = new DataReviewRepository();

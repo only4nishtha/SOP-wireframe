@@ -68,5 +68,25 @@ export const cycleService = {
       throw err;
     }
   },
+
+  async demoReset(): Promise<{ reset: boolean }> {
+    try {
+      return await request<{ reset: boolean }>('/demo/reset', {
+        method: 'POST',
+      });
+    } catch (err) {
+      if (import.meta.env.VITE_DEMO_MODE !== 'false') {
+        if (typeof window !== 'undefined' && window.localStorage) {
+          for (const key of Object.keys(window.localStorage)) {
+            if (key.startsWith('sop_demo_')) {
+              window.localStorage.removeItem(key);
+            }
+          }
+        }
+        return { reset: true };
+      }
+      throw err;
+    }
+  },
 };
 

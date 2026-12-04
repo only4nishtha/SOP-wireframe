@@ -174,6 +174,16 @@ export class CycleRepository {
 
     return this.getState();
   }
+
+  reset(): CycleState {
+    for (const key of Object.keys(this.timers) as CycleActionName[]) {
+      const timer = this.timers[key];
+      if (timer) clearTimeout(timer);
+    }
+    this.timers = {};
+    Object.assign(this, new CycleRepository());
+    return this.getState();
+  }
 }
 
 export const cycleRepository = new CycleRepository();

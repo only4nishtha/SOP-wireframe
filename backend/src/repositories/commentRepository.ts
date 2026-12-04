@@ -203,6 +203,11 @@ export class CommentRepository {
     this.threads.splice(idx, 1);
     return true;
   }
+
+  reset(): void {
+    this.threads = [];
+    this.seeded = false;
+  }
 }
 
 export const commentRepository = new CommentRepository();

@@ -66,6 +66,10 @@ export class ActivityRepository {
       (a) => a.enabled && (!userId || a.ownerUserId === userId)
     );
   }
+
+  reset(): void {
+    this.activities = [];
+  }
 }
 
 export const activityRepository = new ActivityRepository();

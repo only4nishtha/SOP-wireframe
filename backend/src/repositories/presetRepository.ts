@@ -59,6 +59,10 @@ export class PresetRepository {
     this.presets.splice(index, 1);
     return true;
   }
+
+  reset(): void {
+    Object.assign(this, new PresetRepository());
+  }
 }
 
 export const presetRepository = new PresetRepository();
