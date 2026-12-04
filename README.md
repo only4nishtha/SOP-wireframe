@@ -2,57 +2,213 @@
 
 ## 1. Overview
 
-An interactive Sales & Operations Planning (S&OP) web application for reviewing historical actuals, adjusting statistical demand forecasts, managing opportunities/risks, and comparing planning scenarios across product hierarchies and customer groups.
+An interactive Sales & Operations Planning (S&OP) web application for reviewing historical actuals, adjusting statistical demand forecasts, managing commercial activities and opportunities/risks, and comparing planning scenarios across product hierarchies and customer groups.
+
+**In plain English:** Every month, demand planners and executive leaders need one shared, trustworthy forecast number before supply and finance lock the plan. Without a single workspace, teams juggle spreadsheets across product categories, customer channels, and unverified data feeds. This app brings the entire monthly S&OP cycle into one place: planners validate incoming data feeds in a 6-step Data Review, build activities and scenarios on the Summary dashboard, and submit the plan; leadership then reviews adjustments, freezes and locks the cycle, and triggers downstream integrations.
 
 - **Roles**:
-  - `demand_planner` (**Demand Planner**): Full access to Summary dashboard (`/dashboard`), Data review (`/data-review`), scenario save/commit, and inline forecast editing.
-  - `leadership` (**Executive Leadership**): Access to Leadership view (`/leadership`) and read-only Summary dashboard (`/dashboard`); Data review is disabled.
+  - `demand_planner` (**Demand Planner**): Full access to Summary dashboard (`/summary`, `/dashboard`), Data review (`/data-review`), scenario save/commit, activity creation/versioning, and inline forecast editing.
+  - `leadership` (**Executive Leadership**): Access to Leadership view (`/leadership`), cycle freeze/lock/post-lock controls, and read-only Summary review (`/summary?review=:id`); Data review is disabled.
 - **Screenshots**:
-  - `[Placeholder: Summary Dashboard — KPIs, 2x2 Charts, Bottom Table Dock]`
-  - `[Placeholder: Data Review — 6-Step Readiness Pipeline & Validation]`
-  - `[Placeholder: Leadership View — Cycle Adjustments & Controls]`
+  - ![Summary Dashboard — KPIs, 2x2 Charts, Bottom Table Dock](docs/screenshots/summary-open-default.png)
+  - ![Data Review — 6-Step Readiness Pipeline & Validation](docs/screenshots/data-review-pipeline.png)
+  - ![Leadership View — Cycle Adjustments & Controls](docs/screenshots/leadership-open-table.png)
 
 ---
 
 ## 2. Features by Page
 
-### Summary Dashboard (`/dashboard`, `/summary`)
+> Source of truth: [docs/feature-inventory.md](docs/feature-inventory.md).
+
+### Login (`/login`)
+- Role selector (`Demand Planner` / `Executive`) with error banner on failed authentication (`LoginPage`).
+
+| Default login | Auth error state |
+| :--- | :--- |
+| ![Login screen](docs/screenshots/login-default.png) | ![Login error alert](docs/screenshots/login-error.png) |
+
+### Summary Dashboard (`/summary`, `/dashboard`)
 - **Header controls (`StickyHeader`)**: Role badge, `Product view` (Levels 1–5), `Time view` (`year`, `half`, `quarter`, `month`, `week`), `Customer view` (`apg`), `Measure` (`units`, `cases`, `value`), `CalendarPopover`, `ComparePopover`, `ReadinessChip`, `CycleStatusChip`, reset view, and action buttons (Save scenario, Commit scenario, Table toggle, Filters, Scenarios drawer, Create activity, Comments).
-- **Selection row (`SelectionKpiRow`)**: Displays active product scope, customer APG scope, and date range with drill-in modals (`SelectionDetailsModal`) and `PresetsMenu`.
-- **KPIs (`KpiNumbersRow`)**: Responsive grid/horizontal row of KPI cards (Total forecast, Baseline, Actuals, Opportunity & Risk, Growth metrics) with compare deltas.
+- **Selection row (`SelectionKpiRow`)**: Displays active product scope, customer APG scope, and date range with drill-in network modals (`SelectionDetailsModal` / `HierarchyNetwork`) and `PresetsMenu`.
+- **KPIs (`KpiNumbersRow`)**: 8 KPI cards (`Total forecast`, `Baseline`, `Actuals`, `Opportunity & Risk`, `MoM/WoW/QoQ/YoY growth`, `FY growth`, `YTD growth`, `YTG growth`) with compare deltas, loading skeletons, and retryable error states.
 - **Charts (`ChartCard`)**:
-  - `ForecastLineChart`: Trend line with Opportunity/Risk band, series visibility popover, and compare overlay.
-  - `BuildupChart`: Forecast build-up breakdown with series visibility popover.
+  - `ForecastLineChart`: Trend line with Opportunity/Risk shaded band, series visibility popover (`ForecastLineSeriesPopover`), and compare overlay.
+  - `BuildupChart`: Forecast build-up breakdown (`Selected forecast`, `Total assumptions`, `Mixed brand exploded`, plus **Planned** `Special pack placeholder` series) with `BuildupSeriesPopover`.
   - `StackedBarChart`: Forecast by product level and APG with drill-down/drill-up (`DrillToolbar`).
   - `WaterfallChart`: Forecast bridge from baseline to final forecast.
-  - `TreemapChart`: Product mix treemap with drill-down/drill-up.
-- **Planning table (`BottomDock` / `BottomDockInline` / `PlanningTable`)**: Docked or inline table with `View`, `Edit` (in-place Opportunity/Selected forecast/Risk editing), and `Delta view` modes, row visibility (`TableRowsMenu`), number scaling, and Excel export (`TableExportButton`).
-- **Filters & presets**: Right-side `FilterDrawer` (date range, planning cycle, activity, scope, APG) and saved `PresetsMenu` (create, apply, rename, delete).
-- **Scenarios, compare & fullscreen**: `ScenarioSelectorDrawer` with `SaveScenarioModal` and `CommitConfirmModal`; `ComparePopover` for cycle/actuals comparison; `FullscreenChartFrame` for expanded chart + table split view.
+  - `TreemapChart`: Product mix treemap with click-to-drill-down.
+- **Planning table (`BottomDock` / `BottomDockInline` / `PlanningTable`)**: Docked or inline table with `View`, `Edit` (in-place Opportunity/Selected forecast/Risk editing at `Month` or `Week` grain), and `Delta view` modes, 12 toggleable row types (`TableRowsMenu`), density/column controls (`TableViewMenu`), number scaling, and Excel export (`TableExportButton`).
+
+| Summary default view | Planning cycle calendar popover |
+| :--- | :--- |
+| ![Summary dashboard default](docs/screenshots/summary-open-default.png) | ![Calendar popover with W1-W4 governance strip](docs/screenshots/header-calendar-popover.png) |
+| *Summary KPIs, 2x2 charts, and docked planning table.* | *Monthly cycle calendar with color-coded data feed chips.* |
+
+| Hierarchy network pop-up | Forecast line series & drill-down |
+| :--- | :--- |
+| ![Product hierarchy network modal](docs/screenshots/summary-selection-popups.png) | ![Product level drill-down across hierarchy](docs/screenshots/summary-drill-levels.png) |
+| *Interactive ECharts hierarchy network for Product, Customer, and Time.* | *Drilling down across Levels 1–5 updates charts and KPIs together.* |
+
+| Table Edit mode | Table Delta view |
+| :--- | :--- |
+| ![Inline table editing](docs/screenshots/summary-table-edit-mode.png) | ![Table delta view](docs/screenshots/summary-table-delta-mode.png) |
+| *In-place cell edits with live chart preview and revert/discard controls.* | *Delta view highlights +/- changes against the original forecast.* |
+
+<video src="docs/videos/summary-tour.webm" controls muted playsinline width="100%"></video>
+*Video: [Summary dashboard tour](docs/videos/summary-tour.webm).*
+
+### Fullscreen Charts & Split Layout (`/summary`)
+- Expand any of the 4 charts into `FullscreenChartFrame` with `FullscreenSplitLayout`, draggable `DockResizeHandle`, and inline `BottomDockInline` table.
+
+![Fullscreen chart with inline split table](docs/screenshots/summary-fullscreen-split.png)
+*Expanded chart paired with a resizable inline planning table.*
+
+<video src="docs/videos/fullscreen-table-edit.webm" controls muted playsinline width="100%"></video>
+*Video: [Fullscreen chart and inline table editing](docs/videos/fullscreen-table-edit.webm).*
+
+### Compare Mode (`/summary`)
+- `ComparePopover` overlays `MRF`, `Prior cycle snapshot`, or `Actuals (past periods only)` against the current cycle across KPIs, charts, and table.
+
+| Compare with MRF | Compare with Prior snapshot | Compare with Actuals |
+| :--- | :--- | :--- |
+| ![Compare MRF](docs/screenshots/summary-compare-mrf.png) | ![Compare Prior snapshot](docs/screenshots/summary-compare-prior-snapshot.png) | ![Compare Actuals](docs/screenshots/summary-compare-actuals.png) |
+
+### Filters & Presets (`/summary`, `/leadership`)
+- Right-side `FilterDrawer` (`TimeRangeSlider`, `MonthPicker`, planning cycle, activity, searchable `HierarchyTreePicker`, APG multi-select, and planner filter on `/leadership`) plus saved `PresetsMenu`.
+
+| Filter drawer | Presets menu |
+| :--- | :--- |
+| ![Filter drawer](docs/screenshots/summary-filter-drawer.png) | ![Presets menu](docs/screenshots/summary-presets-menu.png) |
+| *Multi-select product tree, APG, cycle, activity, and date range filters.* | *Save, rename, set default, update, or reset view presets.* |
+
+### Scenarios (`/summary`)
+- `ScenarioSelectorDrawer` lists `Saved` and `Committed` scenarios with `SaveScenarioModal`, `CommitConfirmModal`, and delete confirmation.
+
+| Scenarios drawer | Save & Commit scenario |
+| :--- | :--- |
+| ![Scenarios drawer](docs/screenshots/summary-scenarios-drawer.png) | ![Save and commit scenario](docs/screenshots/summary-save-commit-scenario.png) |
+| *Browse, activate, or delete saved and committed scenarios.* | *Save draft changes as a named scenario or commit when cycle is Open.* |
+
+### Activities & Versioning (`/summary`)
+- 3-step activity creation (`ActivityDetailsModal` -> Scope selection banner -> `BottomDock` `%`/`Abs` uplift & cell overrides -> `ActivitySaveDialog` + `ActivityWarningsDialog`), plus `ActivityVersionsModal` and `DeleteActivityModal`.
+
+| Step 1: Activity details | Step 2: Scope selection |
+| :--- | :--- |
+| ![Activity details modal](docs/screenshots/activity-create-flow.png) | ![Activity scope selection banner](docs/screenshots/create-activity-scope.png) |
+| *Enter activity name, demand drivers, and notes.* | *Select target product/APG scope and confirm.* |
+
+| Step 3: Uplift edit bar | Activity versions & delete |
+| :--- | :--- |
+| ![Activity uplift edit bar](docs/screenshots/create-activity-edit.png) | ![Activity versions modal](docs/screenshots/activity-versions-delete.png) |
+| *Apply % or absolute uplifts with live preview and cell overrides.* | *Inspect version history and restore or delete activity versions.* |
+
+<video src="docs/videos/create-activity.webm" controls muted playsinline width="100%"></video>
+*Video: [Creating and saving an activity](docs/videos/create-activity.webm).*
 
 ### Data Review (`/data-review`)
 - **6 sections (`DATA_REVIEW_SECTIONS`)**:
-  1. `Pipeline` — Integration pipeline stepper (`PipelineStepperCard`) and run history (`HistoryTableCard`).
-  2. `Data review` — Master data (Product, Customer) and Transactional data tabs (`DataReviewCard`).
-  3. `Validation` — Data validation checks and bulk fixes (`DataValidationCard`, `BulkFixMenu`).
-  4. `Innovation` — New product / innovation tracking (`InnovationCard`).
-  5. `Special packs` — Special pack adjustments (`SpecialPacksCard`).
-  6. `Sign-off` — Readiness status, override dialog, and planner sign-off (`SignoffCard`, `ReadinessOverrideDialog`).
+  1. `Pipeline` — Integration pipeline stepper (`PipelineStepperCard`) and run history (`HistoryTableCard`) with `feeds_loaded` override banner.
+  2. `Data review` — Master data (`Product` / `Customer` Tree or Treemap) and Transactional data (`Bar` / `Line` charts + `DockedDataTable`).
+  3. `Validation` — Mapping gaps, Null values, and Missing items tabs with single/bulk fix menus, CSV/XLSX templates, and override banners (Mapping gaps confirmation dialog `"Handled in the final release"` is **Planned**).
+  4. `Innovation` — New product (NPD) tracking (`InnovationCard`) with `+ Add innovation` modal.
+  5. `Special packs` — Combo pack adjustments (`SpecialPacksCard`) and `Manage combo packs` drawer.
+  6. `Sign-off` — Readiness checklist (`SignoffCard`), `ReadinessOverrideDialog` (min 10-char reason), and planner sign-off / reopen.
 - **Calendar links**: Clicking a feed in `CalendarPopover` or a pipeline checkpoint invokes `openFeed(feedId)` (`frontend/src/constants/feedConfig.ts`), navigating to `/data-review?feed=<id>#review`, opening the matching tab, and highlighting the Data review card.
+
+| 1. Integration pipeline | 1b. Pipeline history | 2. Master & transactional review | 3. Data validation tabs |
+| :--- | :--- | :--- | :--- |
+| ![Pipeline stepper](docs/screenshots/data-review-pipeline.png) | ![Pipeline history](docs/screenshots/data-review-pipeline-history.png) | ![Master and transactional review](docs/screenshots/data-review-master-transactional.png) | ![Validation tabs](docs/screenshots/data-review-validation-tabs.png) |
+
+| 4. Innovation (NPD) | 5. Special packs | 6. Sign-off checklist | Override check modal |
+| :--- | :--- | :--- | :--- |
+| ![Innovation card](docs/screenshots/data-review-innovation.png) | ![Special packs card](docs/screenshots/data-review-special-packs.png) | ![Sign-off card](docs/screenshots/data-review-signoff.png) | ![Readiness override dialog](docs/screenshots/data-review-override-dialog.png) |
+
+<video src="docs/videos/data-readiness-signoff.webm" controls muted playsinline width="100%"></video>
+*Video: [Data readiness 6-step sign-off](docs/videos/data-readiness-signoff.webm).*
+
+### Leadership & Cycle Governance (`/leadership`)
+- `AdjustmentsCard` in Table view (8 sortable columns, click row to inspect `/summary?review=:id`) or Graph view (`WaterfallChart` + `BuildupChart`), plus `CycleControlsPanel` (`Open` -> `Frozen` -> `Locked`, post-lock actions: `Run downstream integrations`, `Run cashup`, `Take / finalize snapshot`, collapsible Audit log, and **Planned** `Notify team and send meeting invite`). Frozen/Locked cycles display `CycleFrozenBanner` on planner pages.
+
+| Leadership table (Open) | Leadership graph view | Freeze cycle |
+| :--- | :--- | :--- |
+| ![Leadership table view](docs/screenshots/leadership-open-table.png) | ![Leadership graph view](docs/screenshots/leadership-graph-view.png) | ![Freeze cycle modal](docs/screenshots/leadership-freeze-cycle.png) |
+
+| Lock cycle | Post-lock actions | Planner frozen banner |
+| :--- | :--- | :--- |
+| ![Lock cycle modal](docs/screenshots/leadership-lock-cycle.png) | ![Post-lock actions](docs/screenshots/leadership-post-lock-actions.png) | ![Planner frozen banner](docs/screenshots/planner-frozen-banner.png) |
+
+<video src="docs/videos/leadership-review.webm" controls muted playsinline width="100%"></video>
+*Video: [Leadership review and cycle lock](docs/videos/leadership-review.webm).*
+
+### Comments (`/summary`, `/leadership`)
+- `CommentsDrawer` supports filtering (`All` / `Assigned to me` / `Open` / `Resolved`), search, adjustment-scoped threads, replies, inline edit/delete, and resolve/reopen.
+
+![Comments drawer](docs/screenshots/comments-drawer.png)
+*Threaded comments linked to planning adjustments and assignees.*
+
+### Exports (`/summary`, `/leadership`, `/data-review`)
+- Client-side exports for chart PNG/Excel (`ChartDownloadMenu`), table Excel (`TableExportButton`), summary report PDF/PPTX (`ExportReportModal`), leadership cycle pack, and data review pipeline/validation/readiness PDF exports.
+
+![Exports menus and modals](docs/screenshots/exports-menus-modals.png)
+*Export options across charts, planning table, summary reports, and data review.*
+
+<video src="docs/videos/export.webm" controls muted playsinline width="100%"></video>
+*Video: [Exporting charts, tables, and reports](docs/videos/export.webm).*
 
 ---
 
 ## 3. Architecture
 
+### (a) Monthly Planning Cycle
 ```mermaid
 flowchart LR
-  SPA["Browser SPA (React + Vite)"] -->|HTTP /api/* + Bearer JWT| API["REST API (Express)"]
-  API --> Ctrl["Controllers"]
-  Ctrl --> Svc["Services"]
-  Svc --> Repo["Repositories"]
-  Repo --> Agg["aggregate()"]
-  Repo --> JSON["Seeded JSON (masterData.json, *.json)"]
+  DR["Data Readiness (6 Steps: Pipeline, Review, Validation, Innovation, Packs, Sign-off)"] --> Plan["Plan (Activities, Scenarios, Inline Edits)"]
+  Plan --> Rev["Leadership Review (/leadership & ?review=:id)"]
+  Rev --> Freeze["Freeze Cycle (Blocks Edits & Commits)"]
+  Freeze --> Lock["Lock Cycle (Audit Logged)"]
+  Lock --> Post["Post-Lock: Downstream Integrations, Cashup, Snapshot"]
 ```
+*Monthly governance flow from 6-step data readiness through planning, freeze, lock, and post-lock execution.*
+
+### (b) Creating an Activity Step by Step
+```mermaid
+flowchart LR
+  S1["1. ActivityDetailsModal (Name, Drivers, Notes)"] --> S2["2. Scope Banner (Select Product/APG & Confirm Scope)"]
+  S2 --> S3["3. Edit Bar (% / Abs Uplift & Cell Overrides)"]
+  S3 --> S4["4. ActivitySaveDialog (Version Note & Warnings Ack)"]
+```
+*Four-step activity workflow from metadata and scope selection to uplift editing and versioned save.*
+
+### (c) How a Number Travels
+```mermaid
+flowchart LR
+  Seed["Seeded JSON (masterData.json)"] --> Agg["aggregate() (backend/src/utils/aggregate.ts)"]
+  Agg --> API["Express REST API (/api/kpis, /charts/*, /table/*)"]
+  API --> Hooks["TanStack Query Hooks + Draft Edit Overlays"]
+  Hooks --> Views["KPIs, Charts, Planning Table & Exports"]
+```
+*All KPIs, charts, tables, and exports read from `aggregate()` so every view shows identical numbers.*
+
+### (d) System Architecture
+```mermaid
+flowchart LR
+  SPA["React SPA (Zustand + TanStack Query + Recharts/ECharts)"] -->|"HTTP /api/* + Bearer JWT"| API["Express API (routes > controllers > services > repositories)"]
+  API --> Agg["aggregate() + Seeded JSON"]
+  Shared["Shared Logic (@shared/readiness)"] --- API
+  Shared --- SPA
+  Auth["JWT + Role layoutManifest (layouts.json)"] --- API
+  Demo["DEMO_MODE / VITE_DEMO_MODE Static Adapter"] --- SPA
+```
+*Layered Express backend, shared readiness module, role-driven `layoutManifest`, and demo mode fallback.*
+
+### (e) Roles and Access
+```mermaid
+flowchart TD
+  Login["POST /api/auth/login"] --> Role{"Role"}
+  Role -->|demand_planner| DP["/summary & /data-review (Edit, Save, Commit, Activities, Sign-off)"]
+  Role -->|leadership| LD["/leadership & /summary?review=:id (Read-only Review, Freeze, Lock, Post-lock)"]
+```
+*`demand_planner` owns data readiness and plan edits; `leadership` owns cycle review, freeze/lock, and post-lock runs.*
 
 **Request walk-through (Forecast Line chart)**:
 1. **Component**: `ForecastLineChart` renders data in `DemandPlannerPage`.
@@ -71,10 +227,10 @@ flowchart LR
 | Frontend language | TypeScript | `^5.7.3` | Type safety across views, stores, and API types |
 | Frontend framework | React + React Router | `^18.3.1` / `^7.2.0` | Component UI and client-side routing |
 | Build tool | Vite | `^6.2.0` | Fast HMR and static production bundling |
-| State management | Zustand | `^5.0.3` | Lightweight persisted view, filter, auth, and table stores |
+| State management | Zustand | `^5.0.3` | Lightweight persisted `viewStore` (single source of truth for header selections), `filterStore`, `authStore`, and `tableStore` |
 | Data fetching | TanStack React Query | `^5.66.9` | Caching, loading/error states, and query invalidation |
-| Styling | Tailwind CSS | `^3.4.17` | Utility-first styling with design tokens |
-| Charts | Recharts + ECharts | `^2.15.1` / `^6.1.0` | Declarative charts (line/bar/waterfall) and treemap/charts |
+| Styling | Tailwind CSS | `^3.4.17` | Utility-first styling backed by CSS theme tokens (`frontend/tailwind.config.js`) and centralized copy (`frontend/src/constants/labels.ts`) |
+| Charts | Recharts + ECharts | `^2.15.1` / `^6.1.0` | Recharts for Cartesian & Treemap charts; ECharts for `HierarchyNetwork` |
 | Icons | Lucide React | `^1.16.0` | Consistent vector icon set |
 | Frontend testing | Vitest | `^3.0.6` | Fast unit tests for utils, charts, and hierarchy |
 | Backend runtime | Node.js (tsx in dev) | `@types/node ^22.13.5` | JavaScript/TypeScript runtime |
@@ -82,7 +238,7 @@ flowchart LR
 | Backend language | TypeScript | `^5.7.3` | Shared types and repository/service typing |
 | Auth | jsonwebtoken | `^9.0.2` | Stateless Bearer JWT signing and role verification |
 | Data layer | **None** (seeded JSON) | — | **No database, SQL, or FastAPI is used yet**; `scripts/generateData.mjs` generates `masterData.json` (replace repositories later) |
-| Tooling | concurrently, Playwright, xlsx, jspdf, pptxgenjs | `^10.0.7` / `^1.65.2` | Dual dev runner, browser smoke checks, Excel/PDF/PPTX exports |
+| Tooling | concurrently, Playwright, xlsx, jspdf, pptxgenjs | `^10.0.7` / `^1.65.2` | Dual dev runner, browser smoke/chart checks (`check-charts.mjs`), client-side Excel/PDF/PPTX exports |
 
 ---
 
@@ -106,12 +262,15 @@ flowchart LR
   4. `Forecast group` (`#B7791F`)
   5. `Forecast unit` (`#8B5CB8`)
 - **APG (Customer groups)**: `Modern Trade`, `General Trade`, `E-commerce`, `Quick Commerce`.
-- **Time views**: `year`, `half`, `quarter`, `month`, `week`.
+- **Time views & Thursday rule**: `year`, `half`, `quarter`, `month`, `week`. Per `scripts/generateData.mjs`, each ISO week belongs to the month containing its Thursday (no split weeks in seeded aggregation).
 - **Measures**: Base values are stored in `units`; `cases = baseUnits / unitsPerCase` (default `12`), `value = baseUnits * price` (default `100`).
 - **DATA_RANGE**: `2025-01` to `2027-12` (`backend/src/config.ts`).
-- **Formulas** (`backend/src/utils/aggregate.ts`):
+- **Total identities** (`backend/src/utils/aggregate.ts`):
   - `Total header forecast` (`periodTotalAhead`) = `Selected forecast + Total assumptions + Special pack + Mixed brand`.
   - `Actuals + forecast` (`periodAf`) = `p.isActual ? actVal : val` (actuals for past periods, forecast for future periods).
+- **Top-down disaggregation**: Activity uplifts entered above Level 5 disaggregate down to Level 5 and APG using last-6-month actuals shares (`backend/src/services/activityService.ts`), falling back to equal splits when 6-month history is zero.
+- **Readiness & overrides**: `backend/src/shared/readiness.ts` (`@shared/readiness`) is the single source of truth for the 6-step `getStepStatuses()` calculation; overrides require a reason of at least `MIN_OVERRIDE_REASON_LENGTH` (`10`) characters.
+- **Freeze / lock**: `frozen` and `locked` cycle states block scenario commits and inline table edits (`CycleFrozenBanner`).
 - **Single source of truth**: `aggregate()` in `backend/src/utils/aggregate.ts` computes all KPI, chart, and planning table numbers so every view matches.
 
 ---
@@ -121,12 +280,14 @@ flowchart LR
 ```text
 .
 ├── .env.example                 # Demo mode env defaults
-├── package.json                 # Root scripts (dev, build, test, smoke)
+├── .gemini/rules/charts.md      # Antigravity rule: run check:charts after chart edits
+├── package.json                 # Root scripts (dev, build, test, smoke, check:charts, docs:screenshots)
 ├── backend/
 │   └── src/                     # config, constants, controllers, data, middleware, repositories, routes, services, shared, types, utils
 ├── frontend/
 │   └── src/                     # components, constants, exports, hooks, pages, roles, services, store, styles, types, utils
-├── scripts/                     # generateData.mjs, smoke.mjs, check-charts.mjs
+├── docs/                        # feature-inventory.md, shots.json, screenshots/, videos/
+├── scripts/                     # generateData.mjs, smoke.mjs, check-charts.mjs, docs-screenshots.mjs
 └── demo-package/                # SOP-Wireframe-Demo.zip
 ```
 
@@ -158,6 +319,8 @@ flowchart LR
   - `npm run build` — Compiles backend TypeScript (`backend/dist`) and builds frontend (`frontend/dist`).
   - `npm test` — Runs backend `tsx` test files and frontend `vitest run`.
   - `npm run smoke` — Runs `scripts/smoke.mjs` against `http://localhost:5001/api`.
+  - `npm run check:charts` — Verifies chart SVGs and axis label readability (`scripts/check-charts.mjs`).
+  - `npm run docs:screenshots` — Captures documentation screenshots and videos (`scripts/docs-screenshots.mjs`).
 - **Empty screen troubleshooting**:
   1. Confirm backend is running on port `5001` (`/api/health` returns `status: "ok"`).
   2. Check `localStorage` for stale `sop_token` / `sop_store_version` (clear `localStorage` and re-login).
@@ -179,13 +342,17 @@ flowchart LR
 | Decision | Choice | Reason | Alternatives |
 | :--- | :--- | :--- | :--- |
 | App architecture | React SPA + Express API | Fast interactive client state with clear API boundary | Next.js SSR |
-| State management | Zustand | Minimal boilerplate, built-in `persist` middleware | Redux Toolkit, React Context |
-| Charting | Recharts + ECharts | Recharts for standard Cartesian charts; ECharts for treemap/custom visuals | Chart.js, Victory, D3 |
-| Styling | Tailwind CSS | Rapid utility styling and consistent design tokens | CSS Modules, Styled Components |
+| State management | Zustand (`viewStore`, etc.) | Minimal boilerplate, built-in `persist` middleware, single source of truth for header selections | Redux Toolkit, React Context |
+| Data fetching | TanStack React Query | Built-in caching, request deduplication, and invalidation on mutations | Raw `fetch` + `useEffect` |
+| Charting | Recharts + ECharts | Recharts for Cartesian & Treemap charts; ECharts for `HierarchyNetwork` | Chart.js, Victory, D3 |
+| Styling & copy | Tailwind CSS + tokens + `labels.ts` | CSS theme tokens in `tailwind.config.js` and centralized UI copy in `labels.ts` | CSS Modules, inline strings |
+| Shared readiness | `@shared/readiness` (`backend/src/shared/readiness.ts`) | One pure-logic source of truth used by both backend and frontend/demo mode | Duplicated readiness logic |
+| Exports | Client-side (`xlsx`, `jspdf`, `pptxgenjs`) | Instant Excel/PDF/PPTX downloads without server renderers | Server-side export workers |
 | Chart structure | One component per chart | Isolates series visibility, tooltips, and export logic | Generic single chart wrapper |
 | Role UI config | Backend `layoutManifest` | Controls pages, header actions, and widgets per role | Hardcoded frontend role checks |
-| Data source | Seeded JSON (`generateData.mjs`) | Deterministic local data without DB setup | SQLite, PostgreSQL |
+| Data source & disaggregation | Seeded JSON (`generateData.mjs`) + 6-month actuals shares | Deterministic local data without DB setup; top-down uplifts split by recent history | SQLite, PostgreSQL |
 | Measure calculation | Base `units` first | Avoids rounding drift before converting to `cases` or `value` | Pre-aggregated per-measure tables |
+| Chart verification | `scripts/check-charts.mjs` | Automated Playwright check for SVG rendering and readable axis labels (enforced by `.gemini/rules/charts.md`) | Manual visual checks |
 
 ---
 
@@ -216,9 +383,11 @@ flowchart LR
 
 ## 12. Git Workflow, Known Limitations & Roadmap
 
-- **Git workflow**: Feature/fix branches off main, concise commits per logical change, and PR review before merge (current branch: `charts-theme`).
+- **Git workflow**: Feature/fix/docs branches (`feat/*`, `fix/*`, `docs/*`) off `main`, concise commits per logical change, and PR review before merge (current branch: `screenshot`).
 - **Known limitations & roadmap**:
-  - `LeadershipPage` currently renders KPIs, `AdjustmentsCard`, and `CycleControlsPanel` rather than the full `DemandPlannerPage` chart/table suite.
+  - **Planned** (`docs/feature-inventory.md`): `Special pack placeholder` bar series in `BuildupChart` (`Summary` & `Leadership` Graph view).
+  - **Planned** (`docs/feature-inventory.md`): Mapping gaps fix confirmation dialog (`"Handled in the final release"`, currently preview-only).
+  - **Planned** (`docs/feature-inventory.md`): `Notify team and send meeting invite` button in `CycleControlsPanel` (`Coming soon`, disabled).
   - Activity creation, scenario edits, and data-review overrides mutate in-memory/JSON state only (non-persistent across server restarts/deployments).
   - Day-split straddling weeks are computed in `frontend/src/utils/weekSplit.ts` for tooltips, while `scripts/generateData.mjs` assigns each ISO week to its Thursday's month without splitting.
-  - Real ERP/planning system integrations and persistent database storage are not implemented yet.
+  - Real ERP/planning system integrations, SSO/IdP auth, and persistent database storage are not implemented yet.
