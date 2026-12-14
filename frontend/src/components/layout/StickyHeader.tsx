@@ -220,7 +220,7 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
 
           {/* Right side: Readiness chip, cycle status chip, calendar icon, compare popover, and actions */}
           <div className="flex items-center gap-1.5 min-[1500px]:gap-2.5 shrink-0">
-            <ReadinessChip />
+            {!isMasterData && <ReadinessChip />}
             {isLeadership && <CycleStatusChip />}
             <CalendarPopover />
             {!isSectionedPage && !isLeadership && <ComparePopover />}
