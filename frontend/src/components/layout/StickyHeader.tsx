@@ -10,6 +10,7 @@ import { HeaderIconButton } from '../header/HeaderIconButton';
 import { CalendarPopover } from '../header/CalendarPopover';
 import { ComparePopover } from '../header/ComparePopover';
 import { DataReviewNav } from '../header/DataReviewNav';
+import { MasterDataNav } from '../header/MasterDataNav';
 import { Uom, ProductLevelNum, TimeGrain } from '../../types';
 import { CustomerViewOption, useViewStore } from '../../store/viewStore';
 import { useComments } from '../../hooks/useComments';
@@ -79,6 +80,8 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const location = useLocation();
   const isDataReview = location.pathname.startsWith('/data-review');
+  const isMasterData = location.pathname.startsWith('/master-data');
+  const isSectionedPage = isDataReview || isMasterData;
   const isLeadership = location.pathname.startsWith('/leadership');
   const { selects } = labels.header;
   const { activityMode, activityDraft } = useViewStore();
@@ -135,7 +138,7 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
   const LevelDot = ({ color }: { color?: string }) =>
     color ? <span className="inline-block w-2 h-2 rounded-full mr-1.5" style={{ background: color }} /> : null;
 
-  const selects_desktop = !isDataReview ? (
+  const selects_desktop = !isSectionedPage ? (
     <div className="hidden lg:flex items-center gap-1.5 min-[1500px]:gap-3 flex-1 min-w-0 justify-center">
       {/* Product view */}
       <LabeledSelect
@@ -194,7 +197,7 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
     </div>
   ) : (
     <div className="flex-1 flex items-center justify-center min-w-0 px-2">
-      <DataReviewNav />
+      {isMasterData ? <MasterDataNav /> : <DataReviewNav />}
     </div>
   );
 
@@ -217,10 +220,10 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
 
           {/* Right side: Readiness chip, cycle status chip, calendar icon, compare popover, and actions */}
           <div className="flex items-center gap-1.5 min-[1500px]:gap-2.5 shrink-0">
-            <ReadinessChip />
+            {!isMasterData && <ReadinessChip />}
             {isLeadership && <CycleStatusChip />}
             <CalendarPopover />
-            {!isDataReview && !isLeadership && <ComparePopover />}
+            {!isSectionedPage && !isLeadership && <ComparePopover />}
 
             {isLeadership && onOpenFilter && (
               <div className="hidden sm:flex items-center gap-1.5 min-[1500px]:gap-2 pl-1.5 min-[1500px]:pl-2 border-l border-white/20">
@@ -246,7 +249,7 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
               </div>
             )}
 
-            {!isDataReview && !isLeadership && onSaveScenario && onCommitScenario && onToggleTable && onOpenFilter && onOpenScenarios && (
+            {!isSectionedPage && !isLeadership && onSaveScenario && onCommitScenario && onToggleTable && onOpenFilter && onOpenScenarios && (
               <div className="hidden sm:flex items-center gap-1.5 min-[1500px]:gap-2 pl-1.5 min-[1500px]:pl-2 border-l border-white/20">
                 <HeaderActions
                   onSaveScenario={onSaveScenario}
@@ -268,7 +271,7 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
               </div>
             )}
 
-            {!isDataReview && (
+            {!isSectionedPage && (
               <div className="flex sm:hidden items-center gap-2">
                 <button
                   type="button"
@@ -283,7 +286,7 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
           </div>
         </div>
 
-        {!isDataReview && isMobileMenuOpen && (
+        {!isSectionedPage && isMobileMenuOpen && (
           <div className="lg:hidden mt-3 pt-3 border-t border-white/20 flex flex-col gap-3 animate-in fade-in slide-in-from-top-2 duration-150">
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
               <LabeledSelect
@@ -343,7 +346,7 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
       </div>
 
       {/* 2. Activity scope banner */}
-      {!isDataReview && activityMode === 'scope' && activityDraft && (
+      {!isSectionedPage && activityMode === 'scope' && activityDraft && (
         <div className="w-full bg-primary-50 border-b border-primary-200 px-4 md:px-6 py-2">
           <div className="max-w-[1600px] mx-auto flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-medium text-primary-900">

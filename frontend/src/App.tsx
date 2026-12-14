@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LoginPage } from './pages/LoginPage';
 import { DemandPlannerPage } from './pages/DemandPlannerPage';
 import { DataReviewPage } from './pages/DataReviewPage';
+import { MasterDataPage } from './pages/MasterDataPage';
 import { LeadershipPage } from './pages/LeadershipPage';
 import { DevGalleryPage } from './pages/DevGalleryPage';
 import { NotFound } from './pages/NotFound';
@@ -68,6 +69,14 @@ export const App: React.FC = () => {
             element={
               <RoleGuard allowedRoles={['demand_planner']}>
                 <DataReviewPage />
+              </RoleGuard>
+            }
+          />
+          <Route
+            path={ROUTES.MASTER_DATA}
+            element={
+              <RoleGuard allowedRoles={['demand_planner']}>
+                <MasterDataPage />
               </RoleGuard>
             }
           />

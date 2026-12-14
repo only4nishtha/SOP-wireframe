@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Database, Lock, ShieldCheck, FileDown } from 'lucide-react';
+import { LayoutDashboard, Database, Lock, ShieldCheck, FileDown, Layers } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useViewStore } from '../../store/viewStore';
 import { useTableStore } from '../../store/tableStore';
@@ -15,6 +15,11 @@ import {
   useSectionStatus,
   scrollToSection,
 } from '../../pages/dataReview/sections';
+import {
+  MASTER_DATA_SECTIONS,
+  useMasterDataNavStore,
+  scrollToMasterDataSection,
+} from '../../pages/masterData/sections';
 
 export const NAV_RAIL_WIDTH = 72;
 
@@ -35,15 +40,19 @@ export const LeftIconRail: React.FC = () => {
   const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false);
 
   const isDataReview = location.pathname.startsWith('/data-review');
+  const isMasterData = location.pathname.startsWith('/master-data');
   const isLeadership = location.pathname.startsWith('/leadership');
   const activeSectionId = useDataReviewNavStore((s) => s.activeSectionId);
+  const activeMasterDataSectionId = useMasterDataNavStore((s) => s.activeSectionId);
   const { statuses } = useSectionStatus();
 
   const exportTooltip = isDataReview
     ? 'Export readiness report'
-    : isLeadership
-      ? 'Cycle review pack'
-      : labels.exports.reportMenu.button;
+    : isMasterData
+      ? labels.masterData.exportTooltip
+      : isLeadership
+        ? 'Cycle review pack'
+        : labels.exports.reportMenu.button;
 
   const handleExportClick = () => {
     if (isDataReview) {
@@ -68,6 +77,13 @@ export const LeftIconRail: React.FC = () => {
       label: 'Data review',
       path: '/data-review',
       icon: 'data-review',
+      enabled: true,
+    },
+    {
+      id: 'master-data',
+      label: labels.masterData.fullTitle,
+      path: '/master-data',
+      icon: 'master-data',
       enabled: true,
     },
   ];
@@ -107,6 +123,7 @@ export const LeftIconRail: React.FC = () => {
     if (id === 'leadership' || label.toLowerCase().includes('leadership')) return 'Leadership';
     if (id === 'dashboard' || label.toLowerCase().includes('dashboard') || label.toLowerCase().includes('summary')) return 'Summary';
     if (id === 'data-review' || label.toLowerCase().includes('review')) return 'Data review';
+    if (id === 'master-data' || label.toLowerCase().includes('master data')) return labels.masterData.railLabel;
     return label;
   };
 
@@ -114,18 +131,21 @@ export const LeftIconRail: React.FC = () => {
     if (id === 'leadership' || label.toLowerCase().includes('leadership')) return 'Leadership review';
     if (id === 'dashboard' || label.toLowerCase().includes('dashboard') || label.toLowerCase().includes('summary')) return 'Summary dashboard';
     if (id === 'data-review' || label.toLowerCase().includes('review')) return 'Data review';
+    if (id === 'master-data' || label.toLowerCase().includes('master data')) return labels.masterData.fullTitle;
     return label;
   };
 
-  const renderIcon = (iconName: string, isActive: boolean) => {
+  const renderIcon = (iconName: string, isActive: boolean, isMutedActive = false) => {
     const iconClass = `w-[22px] h-[22px] transition-colors shrink-0 ${
-      isActive ? 'text-[#0F0E9A]' : 'text-[#5A6078]'
+      isActive ? (isMutedActive ? 'text-primary-500' : 'text-primary-700') : 'text-text-secondary'
     }`;
     switch (iconName) {
       case 'leadership':
         return <ShieldCheck className={iconClass} />;
       case 'dashboard':
         return <LayoutDashboard className={iconClass} />;
+      case 'master-data':
+        return <Layers className={iconClass} />;
       case 'data-review':
       default:
         return <Database className={iconClass} />;
@@ -177,7 +197,7 @@ export const LeftIconRail: React.FC = () => {
         </div>
 
         {/* Nav Items (12px between them) */}
-        <div className="flex-1 overflow-y-auto flex flex-col items-center gap-3 w-full py-2 no-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center gap-3 w-full py-2 no-scrollbar">
           {pages.map(page => {
             const isActive =
               location.pathname.startsWith(page.path) ||
@@ -185,9 +205,38 @@ export const LeftIconRail: React.FC = () => {
                 (location.pathname === ROUTES.ROOT || location.pathname.startsWith(ROUTES.SUMMARY)));
             const displayLabel = getDisplayLabel(page.label, page.id);
             const fullPageName = getFullPageName(page.label, page.id);
+            const hasOpenSubsections =
+              (page.id === 'data-review' && isDataReview) ||
+              (page.id === 'master-data' && isMasterData);
+            const isMutedParentActive = isActive && hasOpenSubsections;
+
+            const subsectionItems =
+              page.id === 'data-review' && isDataReview
+                ? SECTIONS.map((s) => ({
+                    id: s.id,
+                    n: s.n,
+                    label: s.label,
+                    short: s.short,
+                    icon: s.icon,
+                    onClick: () => scrollToSection(s.id),
+                    isActive: activeSectionId === s.id,
+                    status: statuses[s.id] || { status: 'not_started' as const, detail: '', isLocked: false },
+                  }))
+                : page.id === 'master-data' && isMasterData
+                  ? MASTER_DATA_SECTIONS.map((s) => ({
+                      id: s.id,
+                      n: s.n,
+                      label: s.label,
+                      short: s.short,
+                      icon: s.icon,
+                      onClick: () => scrollToMasterDataSection(s.id),
+                      isActive: activeMasterDataSectionId === s.id,
+                      status: null,
+                    }))
+                  : null;
 
             return (
-              <React.Fragment key={page.id}>
+              <div key={page.id} className="flex flex-col items-center w-full">
                 <div
                   className="relative flex items-center justify-center w-full px-1.5"
                   onMouseEnter={() => setHoveredId(page.id)}
@@ -196,19 +245,27 @@ export const LeftIconRail: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleNavigate(page.path)}
-                    className={`w-full min-h-[60px] py-1 rounded-lg flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer relative focus-visible:ring-2 focus-visible:ring-[#0F0E9A] focus:outline-none ${
-                      isActive
-                        ? 'bg-[#F3F3FB] text-[#0F0E9A]'
-                        : 'text-[#5A6078] hover:bg-[#F3F3FB]'
+                    className={`w-full min-h-[60px] py-1 rounded-lg flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer relative focus-visible:ring-2 focus-visible:ring-primary-700 focus:outline-none ${
+                      isMutedParentActive
+                        ? 'bg-primary-50/70 text-primary-500'
+                        : isActive
+                          ? 'bg-primary-50 text-primary-700'
+                          : 'text-text-secondary hover:bg-primary-50'
                     }`}
                     aria-label={fullPageName}
                     aria-current={isActive ? 'page' : undefined}
                   >
-                    {/* Left active indicator bar: 3px primary */}
+                    {/* Left active indicator bar */}
                     {isActive && (
-                      <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 bg-[#0F0E9A] rounded-r" />
+                      <span
+                        className={`absolute left-0 top-1/2 -translate-y-1/2 rounded-r ${
+                          isMutedParentActive
+                            ? 'w-[2px] h-5 bg-primary-300'
+                            : 'w-[3px] h-6 bg-primary-700'
+                        }`}
+                      />
                     )}
-                    {renderIcon(page.icon, isActive)}
+                    {renderIcon(page.icon, isActive, isMutedParentActive)}
                     <span
                       className="text-[10.5px] font-medium leading-[1.15] text-center px-1 whitespace-normal line-clamp-2 w-full [overflow-wrap:normal] hyphens-none"
                       style={{
@@ -229,107 +286,89 @@ export const LeftIconRail: React.FC = () => {
 
                   {/* Label on Hover: floating tooltip to the right */}
                   {hoveredId === page.id && (
-                    <div className="absolute left-[76px] top-1/2 -translate-y-1/2 px-2.5 py-1.5 bg-gray-900 text-white text-xs font-medium rounded-md shadow-lg whitespace-nowrap z-50 pointer-events-none animate-in fade-in slide-in-from-left-1 duration-150">
+                    <div className="absolute left-[76px] top-1/2 -translate-y-1/2 px-2.5 py-1.5 bg-text-primary text-white text-xs font-medium rounded-md shadow-lg whitespace-nowrap z-50 pointer-events-none animate-in fade-in slide-in-from-left-1 duration-150">
                       {fullPageName}
-                      {/* Tooltip arrow */}
-                      <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900" />
+                      <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-text-primary" />
                     </div>
                   )}
                 </div>
 
-                {/* Nested 6 sections on /data-review under Data review item */}
-                {page.id === 'data-review' && isDataReview && (
-                  <div className="w-full flex flex-col items-center">
-                    {/* Thin divider above */}
-                    <div className="w-8 h-px bg-[#E0E3EC] my-1" />
-
-                    {/* 6 sections */}
-                    <div className="w-full flex flex-col items-center gap-1">
-                      {SECTIONS.map((section) => {
-                        const isSectionActive = activeSectionId === section.id;
-                        const secStatus = statuses[section.id] || { status: 'not_started', detail: '' };
+                {/* Child subsections wrapped in one light tinted rounded block directly under open parent */}
+                {subsectionItems && (
+                  <div className="w-full px-1.5 mt-1 flex flex-col items-center">
+                    <div className="w-full rounded-xl bg-primary-50 border border-primary-100 p-1 flex flex-col items-center gap-0.5">
+                      {subsectionItems.map((section) => {
                         const SectionIcon = section.icon;
-                        const isLocked = section.id === 'signoff' && secStatus.isLocked;
+                        const isLocked = section.id === 'signoff' && section.status?.isLocked;
 
                         return (
                           <div
                             key={section.id}
-                            className="relative flex items-center justify-center w-full px-1.5"
+                            className="relative flex items-center justify-center w-full"
                             onMouseEnter={() => setHoveredSectionId(section.id)}
                             onMouseLeave={() => setHoveredSectionId(null)}
                           >
                             <button
                               type="button"
-                              onClick={() => scrollToSection(section.id)}
+                              onClick={section.onClick}
                               aria-label={`${section.n}. ${section.label}`}
-                              aria-current={isSectionActive ? 'true' : undefined}
-                              className={`w-full h-[48px] py-1 rounded-lg flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer relative focus-visible:ring-2 focus-visible:ring-[#0F0E9A] focus:outline-none ${
-                                isSectionActive
-                                  ? 'bg-[#F3F3FB] text-[#0F0E9A]'
-                                  : 'text-[#5A6078] hover:bg-[#F3F3FB] hover:text-[#0F0E9A]'
+                              aria-current={section.isActive ? 'true' : undefined}
+                              className={`w-full min-h-[38px] py-1 rounded-lg flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer relative focus-visible:ring-2 focus-visible:ring-primary-700 focus:outline-none ${
+                                section.isActive
+                                  ? 'bg-primary-100 text-primary-700 font-semibold'
+                                  : 'text-text-secondary hover:bg-primary-100/60 hover:text-primary-700'
                               }`}
                             >
-                              {/* Left active indicator bar: same highlight style as rail's active item */}
-                              {isSectionActive && (
-                                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-[#0F0E9A] rounded-r" />
+                              {section.isActive && (
+                                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 bg-primary-700 rounded-r" />
                               )}
 
-                              {/* Icon with small status dot */}
                               <div className="relative flex items-center justify-center">
                                 <SectionIcon
-                                  className={`w-4 h-4 transition-colors shrink-0 ${
-                                    isSectionActive ? 'text-[#0F0E9A]' : 'text-[#5A6078]'
+                                  className={`w-3.5 h-3.5 transition-colors shrink-0 ${
+                                    section.isActive ? 'text-primary-700' : 'text-text-secondary'
                                   }`}
                                 />
-                                <span
-                                  className={`absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full ring-1 ring-white ${statusDotColor(
-                                    secStatus.status
-                                  )}`}
-                                  title={secStatus.detail}
-                                />
+                                {section.status && (
+                                  <span
+                                    className={`absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full ring-1 ring-surface ${statusDotColor(
+                                      section.status.status
+                                    )}`}
+                                    title={section.status.detail}
+                                  />
+                                )}
                               </div>
 
-                              {/* 10.5px short label, 2 lines max, no ellipsis */}
-                              <span
-                                className="text-[10.5px] font-medium leading-[1.1] text-center px-0.5 w-full [overflow-wrap:normal] hyphens-none"
-                                style={{
-                                  fontSize: '10.5px',
-                                  fontWeight: 500,
-                                  lineHeight: 1.1,
-                                  textAlign: 'center',
-                                  display: '-webkit-box',
-                                  WebkitLineClamp: 2,
-                                  WebkitBoxOrient: 'vertical',
-                                  overflow: 'hidden',
-                                  textOverflow: 'clip',
-                                }}
-                              >
+                              <span className="text-[9.5px] font-medium leading-[1.1] text-center px-0.5 w-full [overflow-wrap:normal] hyphens-none line-clamp-2">
                                 {section.short}
                               </span>
                             </button>
 
-                            {/* Tooltip on hover */}
                             {hoveredSectionId === section.id && (
-                              <div className="absolute left-[76px] top-1/2 -translate-y-1/2 px-2.5 py-1.5 bg-gray-900 text-white text-xs font-medium rounded-md shadow-lg whitespace-nowrap z-50 pointer-events-none animate-in fade-in slide-in-from-left-1 duration-150">
+                              <div className="absolute left-[76px] top-1/2 -translate-y-1/2 px-2.5 py-1.5 bg-text-primary text-white text-xs font-medium rounded-md shadow-lg whitespace-nowrap z-50 pointer-events-none animate-in fade-in slide-in-from-left-1 duration-150">
                                 <div className="flex items-center gap-1.5">
                                   <span>
                                     {section.n}. {section.label}
                                   </span>
-                                  {isLocked && <Lock className="w-3 h-3 text-amber-300" />}
+                                  {isLocked && <Lock className="w-3 h-3 text-warning" />}
                                 </div>
-                                <div className="text-[11px] text-gray-300 font-normal">
-                                  {isLocked ? 'Complete sections 1-5 first' : secStatus.detail}
-                                </div>
-                                <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900" />
+                                {section.status && (
+                                  <div className="text-[11px] text-white/75 font-normal">
+                                    {isLocked ? 'Complete sections 1-5 first' : section.status.detail}
+                                  </div>
+                                )}
+                                <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-text-primary" />
                               </div>
                             )}
                           </div>
                         );
                       })}
                     </div>
+                    {/* Divider after the block */}
+                    <div className="w-8 h-px bg-border mt-2.5" />
                   </div>
                 )}
-              </React.Fragment>
+              </div>
             );
           })}
         </div>
