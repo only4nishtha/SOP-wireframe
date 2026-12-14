@@ -8,11 +8,12 @@ import {
   MasterDataRecord,
   MasterDataTabId,
   MasterDataUpdateInput,
+  sendBackToDraftMasterDataRecord,
   updateMasterDataRecord,
 } from '@shared/masterData';
 
 const isDemoMode = (): boolean => import.meta.env.VITE_DEMO_MODE !== 'false';
-const DEMO_STORAGE_KEY = 'sop_demo_master_data_v1';
+const DEMO_STORAGE_KEY = 'sop_demo_master_data_v2';
 
 function getDemoUserName(): string {
   try {
@@ -110,6 +111,28 @@ export const masterDataService = {
       if (isDemoMode()) {
         const current = readDemoRecords();
         const { record, records } = advanceMasterDataRecordStatus(
+          current,
+          id,
+          getDemoUserName(),
+          note
+        );
+        writeDemoRecords(records);
+        return record;
+      }
+      throw err;
+    }
+  },
+
+  async sendBackToDraft(id: string, note?: string): Promise<MasterDataRecord> {
+    try {
+      return await request<MasterDataRecord>(`/master-data/${id}/send-back`, {
+        method: 'POST',
+        body: JSON.stringify({ note }),
+      });
+    } catch (err) {
+      if (isDemoMode()) {
+        const current = readDemoRecords();
+        const { record, records } = sendBackToDraftMasterDataRecord(
           current,
           id,
           getDemoUserName(),

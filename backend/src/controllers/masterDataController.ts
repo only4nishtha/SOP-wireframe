@@ -46,12 +46,30 @@ export const masterDataController = {
     }
   },
 
-  remove(req: AuthenticatedRequest, res: Response): void {
-    const ok = masterDataRepository.remove(req.params.id);
-    if (!ok) {
-      res.status(404).json({ error: 'Master data record not found' });
-      return;
+  sendBackToDraft(req: AuthenticatedRequest, res: Response): void {
+    try {
+      const updated = masterDataRepository.sendBackToDraft(
+        req.params.id,
+        getUserName(req),
+        req.body?.note
+      );
+      res.json(updated);
+    } catch (err: any) {
+      const status = err.message?.includes('not found') ? 404 : 400;
+      res.status(status).json({ error: err.message || 'Failed to send record back to Draft' });
     }
-    res.json({ success: true });
+  },
+
+  remove(req: AuthenticatedRequest, res: Response): void {
+    try {
+      const ok = masterDataRepository.remove(req.params.id);
+      if (!ok) {
+        res.status(404).json({ error: 'Master data record not found' });
+        return;
+      }
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message || 'Failed to delete master data record' });
+    }
   },
 };

@@ -75,10 +75,11 @@ export interface TransitionLaunchRecord extends MasterDataBaseRecord {
 export interface ProductChangeRecord extends MasterDataBaseRecord {
   tab: 'product_changes';
   changeType: ProductChangeType;
-  oldSkuCode: string;
-  newSkuCode: string;
+  sku: string;
+  skuCode: string;
+  currentValue: string;
+  newValue: string;
   description: string;
-  uom: string;
   effectiveDate: string;
 }
 
@@ -170,6 +171,33 @@ export function getNextMasterDataStatus(current: MasterDataStatus): MasterDataSt
   return MASTER_DATA_STATUS_ORDER[idx + 1];
 }
 
+export function canEditMasterDataRecord(record: Pick<MasterDataRecord, 'status'>): boolean {
+  return record.status === 'Draft';
+}
+
+export function canDeleteMasterDataRecord(record: Pick<MasterDataRecord, 'status'>): boolean {
+  return record.status === 'Draft';
+}
+
+export function canSendBackToDraft(record: Pick<MasterDataRecord, 'status'>): boolean {
+  return record.status === 'Submitted' || record.status === 'Approved';
+}
+
+export function generateNextDummyCode(records: MasterDataRecord[]): string {
+  const existing = new Set(
+    records
+      .filter((r): r is NewProductRecord => r.tab === 'new_products')
+      .map((r) => r.dummyCode.trim().toUpperCase())
+  );
+  let seq = existing.size + 1;
+  let candidate = `NPD-2026-${String(seq).padStart(3, '0')}`;
+  while (existing.has(candidate)) {
+    seq += 1;
+    candidate = `NPD-2026-${String(seq).padStart(3, '0')}`;
+  }
+  return candidate;
+}
+
 export function isDateInAllowedRange(value: string): boolean {
   const trimmed = (value || '').trim();
   if (!trimmed) return false;
@@ -213,7 +241,7 @@ function getAffectedSkus(record: Pick<MasterDataRecord, 'tab'> & Record<string, 
     return [normalizeCode(record.oldSkuOrDummyCode), normalizeCode(record.newSku)].filter(Boolean);
   }
   if (record.tab === 'product_changes') {
-    return [normalizeCode(record.oldSkuCode), normalizeCode(record.newSkuCode)].filter(Boolean);
+    return [normalizeCode(record.skuCode || record.sku)].filter(Boolean);
   }
   if (record.tab === 'end_of_life') {
     return [normalizeCode(record.sku)].filter(Boolean);
@@ -224,7 +252,6 @@ function getAffectedSkus(record: Pick<MasterDataRecord, 'tab'> & Record<string, 
 function getCreatedCode(record: Pick<MasterDataRecord, 'tab'> & Record<string, any>): string {
   if (record.tab === 'new_products') return normalizeCode(record.dummyCode);
   if (record.tab === 'transitions') return normalizeCode(record.newSku);
-  if (record.tab === 'product_changes') return normalizeCode(record.newSkuCode);
   return '';
 }
 
@@ -266,17 +293,18 @@ export function validateMasterDataRecord(
     }
   } else if (candidate.tab === 'product_changes') {
     if (!candidate.changeType) errors.push('Change type is required.');
-    if (!candidate.oldSkuCode?.trim()) errors.push('Old SKU code is required.');
-    if (!candidate.newSkuCode?.trim()) errors.push('New SKU code is required.');
+    if (!candidate.sku?.trim()) errors.push('SKU is required.');
+    if (!candidate.skuCode?.trim()) errors.push('SKU code is required.');
+    if (!candidate.currentValue?.trim()) errors.push('Current value is required.');
+    if (!candidate.newValue?.trim()) errors.push('New value is required.');
     if (
-      candidate.oldSkuCode?.trim() &&
-      candidate.newSkuCode?.trim() &&
-      normalizeCode(candidate.oldSkuCode) === normalizeCode(candidate.newSkuCode)
+      candidate.currentValue?.trim() &&
+      candidate.newValue?.trim() &&
+      candidate.currentValue.trim().toLowerCase() === candidate.newValue.trim().toLowerCase()
     ) {
-      errors.push('Old SKU code and New SKU code must be different.');
+      errors.push('New value must differ from the current value.');
     }
     if (!candidate.description?.trim()) errors.push('Description is required.');
-    if (!candidate.uom?.trim()) errors.push('UoM is required.');
     if (!candidate.effectiveDate?.trim()) {
       errors.push('Effective date is required.');
     } else if (!isDateInAllowedRange(candidate.effectiveDate)) {
@@ -313,6 +341,19 @@ export function validateMasterDataRecord(
       errors.push('Effective date is required.');
     } else if (!isDateInAllowedRange(candidate.effectiveDate)) {
       errors.push('Effective date must be between Jan 2025 and Dec 2027.');
+    } else if (candidate.customer?.trim()) {
+      const custNorm = candidate.customer.trim().toLowerCase();
+      const overlap = others.find(
+        (r) =>
+          r.tab === 'customer_planning' &&
+          r.customer.trim().toLowerCase() === custNorm &&
+          r.effectiveDate === candidate.effectiveDate
+      );
+      if (overlap) {
+        errors.push(
+          `Customer "${candidate.customer.trim()}" already has a planning change on ${candidate.effectiveDate}.`
+        );
+      }
     }
     const pct = Number(candidate.historyTransferPct);
     if (Number.isNaN(pct) || pct < 0 || pct > 100) {
@@ -337,6 +378,19 @@ export function validateMasterDataRecord(
       errors.push('Effective date is required.');
     } else if (!isDateInAllowedRange(candidate.effectiveDate)) {
       errors.push('Effective date must be between Jan 2025 and Dec 2027.');
+    } else if (candidate.sku?.trim()) {
+      const skuNorm = normalizeCode(candidate.sku);
+      const overlap = others.find(
+        (r) =>
+          r.tab === 'uom' &&
+          normalizeCode(r.sku) === skuNorm &&
+          r.effectiveDate === candidate.effectiveDate
+      );
+      if (overlap) {
+        errors.push(
+          `Overlapping UoM change for SKU "${skuNorm}" on ${candidate.effectiveDate}.`
+        );
+      }
     }
   } else if (candidate.tab === 'list_price') {
     if (!candidate.sku?.trim()) errors.push('SKU is required.');
@@ -491,10 +545,11 @@ export function createMasterDataRecord(
       ...base,
       tab: 'product_changes',
       changeType: input.changeType,
-      oldSkuCode: input.oldSkuCode.trim(),
-      newSkuCode: input.newSkuCode.trim(),
+      sku: input.sku.trim(),
+      skuCode: input.skuCode.trim(),
+      currentValue: input.currentValue.trim(),
+      newValue: input.newValue.trim(),
       description: input.description.trim(),
-      uom: input.uom.trim(),
       effectiveDate: input.effectiveDate,
     };
   } else if (input.tab === 'end_of_life') {
@@ -558,6 +613,9 @@ export function updateMasterDataRecord(
   const existing = records.find((r) => r.id === id);
   if (!existing) {
     throw new Error('Master data record not found.');
+  }
+  if (!canEditMasterDataRecord(existing)) {
+    throw new Error(`Cannot edit record in "${existing.status}" status. Only Draft records can be edited.`);
   }
 
   const merged = { ...existing, ...patch, tab: existing.tab } as MasterDataCreateInput;
@@ -641,10 +699,56 @@ export function advanceMasterDataRecordStatus(
   };
 }
 
+export function sendBackToDraftMasterDataRecord(
+  records: MasterDataRecord[],
+  id: string,
+  userName: string,
+  note?: string
+): { record: MasterDataRecord; records: MasterDataRecord[] } {
+  const existing = records.find((r) => r.id === id);
+  if (!existing) {
+    throw new Error('Master data record not found.');
+  }
+  if (!canSendBackToDraft(existing)) {
+    throw new Error(
+      `Cannot send record in "${existing.status}" status back to Draft. Only Submitted or Approved records can be sent back.`
+    );
+  }
+
+  const now = new Date().toISOString();
+  const updated: MasterDataRecord = {
+    ...existing,
+    status: 'Draft',
+    updatedAt: now,
+    history: [
+      ...existing.history,
+      {
+        id: `hist-${Date.now()}`,
+        action: 'Sent back to Draft',
+        status: 'Draft',
+        userName,
+        timestamp: now,
+        note: note?.trim() || undefined,
+      },
+    ],
+  };
+
+  return {
+    record: updated,
+    records: records.map((r) => (r.id === id ? updated : r)),
+  };
+}
+
 export function deleteMasterDataRecord(
   records: MasterDataRecord[],
   id: string
 ): MasterDataRecord[] {
+  const existing = records.find((r) => r.id === id);
+  if (existing && !canDeleteMasterDataRecord(existing)) {
+    throw new Error(
+      `Cannot delete record in "${existing.status}" status. Only Draft records can be deleted.`
+    );
+  }
   return records.filter((r) => r.id !== id);
 }
 
@@ -722,10 +826,11 @@ export function getInitialMasterDataSeed(): MasterDataRecord[] {
       id: 'md-seed-pc-1',
       tab: 'product_changes',
       changeType: 'pack_size',
-      oldSkuCode: 'SKU-SURF-1000G',
-      newSkuCode: 'SKU-SURF-900G',
-      description: 'Surf Excel Matic Liquid pack resize 1L to 900ml',
-      uom: 'Cases',
+      sku: 'Surf Excel Matic Liquid 1L',
+      skuCode: 'FU_SURF_POW_1KG',
+      currentValue: '1L',
+      newValue: '900ml',
+      description: 'Surf Excel Matic Liquid 1L — Pack size change from 1L to 900ml',
       effectiveDate: '2026-08-01',
       status: 'Draft',
       createdAt: '2026-11-16T11:00:00.000Z',

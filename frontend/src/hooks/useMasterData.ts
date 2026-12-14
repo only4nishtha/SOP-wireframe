@@ -39,6 +39,12 @@ export function useMasterDataMutations() {
     onSuccess: invalidate,
   });
 
+  const sendBackMutation = useMutation({
+    mutationFn: ({ id, note }: { id: string; note?: string }) =>
+      masterDataService.sendBackToDraft(id, note),
+    onSuccess: invalidate,
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (id: string) => masterDataService.remove(id),
     onSuccess: invalidate,
@@ -51,6 +57,8 @@ export function useMasterDataMutations() {
     isUpdatePending: updateMutation.isPending,
     advanceStatus: advanceMutation.mutateAsync,
     isAdvancePending: advanceMutation.isPending,
+    sendBackToDraft: sendBackMutation.mutateAsync,
+    isSendBackPending: sendBackMutation.isPending,
     deleteRecord: deleteMutation.mutateAsync,
     isDeletePending: deleteMutation.isPending,
   };

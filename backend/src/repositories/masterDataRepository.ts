@@ -7,6 +7,7 @@ import {
   MasterDataRecord,
   MasterDataTabId,
   MasterDataUpdateInput,
+  sendBackToDraftMasterDataRecord,
   updateMasterDataRecord,
 } from '../shared/masterData';
 
@@ -32,6 +33,17 @@ class MasterDataRepository {
 
   advanceStatus(id: string, userName: string, note?: string): MasterDataRecord {
     const { record, records } = advanceMasterDataRecordStatus(
+      this.records,
+      id,
+      userName,
+      note
+    );
+    this.records = records;
+    return JSON.parse(JSON.stringify(record));
+  }
+
+  sendBackToDraft(id: string, userName: string, note?: string): MasterDataRecord {
+    const { record, records } = sendBackToDraftMasterDataRecord(
       this.records,
       id,
       userName,

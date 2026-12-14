@@ -1,13 +1,27 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowRight,
+  ChevronDown,
+  Clock,
+  Copy,
+  History,
+  RotateCcw,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, Clock, History, Trash2, AlertCircle } from 'lucide-react';
 import { Drawer } from '../layout/Drawer';
 import { labels } from '../../constants/labels';
 import { metaService } from '../../services/metaService';
 import { HierarchyNode } from '../../types';
 import {
   calculatePriceChangePct,
+  canDeleteMasterDataRecord,
+  canEditMasterDataRecord,
+  canSendBackToDraft,
   CustomerPlanningAction,
+  generateNextDummyCode,
   getNextMasterDataStatus,
   MASTER_DATA_APG_OPTIONS,
   MASTER_DATA_MAX_DATE,
@@ -29,15 +43,94 @@ interface CatalogRecordDrawerProps {
   onClose: () => void;
   tab: MasterDataTabId;
   editingRecord: MasterDataRecord | null;
+  duplicateSource?: MasterDataRecord | null;
+  onDuplicate?: (record: MasterDataRecord) => void;
   allRecords: MasterDataRecord[];
   onCreate: (input: MasterDataCreateInput) => Promise<MasterDataRecord>;
   onUpdate: (id: string, patch: MasterDataUpdateInput) => Promise<MasterDataRecord>;
   onAdvanceStatus: (id: string) => Promise<MasterDataRecord>;
+  onSendBackToDraft: (id: string) => Promise<MasterDataRecord>;
   onDelete: (id: string) => Promise<void>;
   isSaving: boolean;
 }
 
-const UOM_OPTIONS = ['Units', 'Cases', 'Kg', 'Ltr', 'ml', 'g'];
+const UOM_OPTIONS = ['Units', 'Cases', 'Kg', 'Ltr', 'ml', 'g', 'Packs'];
+
+const PRODUCT_CHANGE_OPTIONS: Record<ProductChangeType, string[]> = {
+  pack_size: [
+    '50g',
+    '75g',
+    '100g',
+    '150g',
+    '180ml',
+    '200ml',
+    '250ml',
+    '340ml',
+    '400ml',
+    '500ml',
+    '650ml',
+    '900ml',
+    '1L',
+    '2L',
+    '4-Pack',
+  ],
+  flavour: [
+    'Classic',
+    'Original',
+    'Fresh Mint',
+    'Aloe & Cucumber',
+    'Rose & Jasmine',
+    'Citrus Burst',
+    'Lavender',
+    'Charcoal Detox',
+    'Herbal',
+    'Spicy Masala',
+    'Lemon Zest',
+  ],
+  uom: ['Units', 'Cases', 'Kg', 'Ltr', 'ml', 'g', 'Packs'],
+};
+
+function deriveCurrentProductValue(skuName: string, type: ProductChangeType): string {
+  const name = skuName.trim();
+  if (!name) return '';
+  if (type === 'pack_size') {
+    const match = name.match(
+      /(\d+(?:\.\d+)?\s*(?:ml|l|g|kg|pc|bags)|4-pack|\d+-pack)/i
+    );
+    return match ? match[0].replace(/\s+/g, '') : 'Standard';
+  }
+  if (type === 'flavour') {
+    const lower = name.toLowerCase();
+    if (lower.includes('black shine')) return 'Black Shine';
+    if (lower.includes('soft touch')) return 'Soft Touch';
+    if (lower.includes('velvet touch')) return 'Velvet Touch';
+    if (lower.includes('red hot')) return 'Red Hot';
+    if (lower.includes('tomato')) return 'Tomato';
+    if (lower.includes('chicken')) return 'Chicken';
+    if (lower.includes('vegetable')) return 'Vegetable';
+    if (lower.includes('green tea')) return 'Green Tea';
+    if (lower.includes('yellow label')) return 'Yellow Label';
+    return 'Original';
+  }
+  return name.toLowerCase().includes('bags') ? 'Packs' : 'Units';
+}
+
+function buildProductChangeDescription(
+  skuName: string,
+  type: ProductChangeType,
+  currentVal: string,
+  newVal: string
+): string {
+  if (!skuName.trim()) return '';
+  const typeLabel = labels.masterData.changeTypes[type];
+  if (currentVal && newVal) {
+    return `${skuName.trim()} — ${typeLabel} change from ${currentVal} to ${newVal}`;
+  }
+  if (currentVal) {
+    return `${skuName.trim()} — ${typeLabel} change (current: ${currentVal})`;
+  }
+  return `${skuName.trim()} — ${typeLabel} change`;
+}
 
 const CUSTOMER_SUGGESTIONS = [
   'Reliance Retail',
@@ -71,14 +164,23 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
   onClose,
   tab,
   editingRecord,
+  duplicateSource = null,
+  onDuplicate,
   allRecords,
   onCreate,
   onUpdate,
   onAdvanceStatus,
+  onSendBackToDraft,
   onDelete,
   isSaving,
 }) => {
   const [formError, setFormError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const isReadOnly = Boolean(editingRecord && !canEditMasterDataRecord(editingRecord));
+  const canDelete = Boolean(editingRecord && canDeleteMasterDataRecord(editingRecord));
+  const canSendBack = Boolean(editingRecord && canSendBackToDraft(editingRecord));
+  const isDuplicateMode = Boolean(!editingRecord && duplicateSource);
 
   // New product fields (reusing Innovation create pattern)
   const [dummyCode, setDummyCode] = useState('');
@@ -99,10 +201,14 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
 
   // Product change fields
   const [changeType, setChangeType] = useState<ProductChangeType>('pack_size');
-  const [oldSkuCode, setOldSkuCode] = useState('');
-  const [newSkuCode, setNewSkuCode] = useState('');
+  const [skuCode, setSkuCode] = useState('');
+  const [currentValue, setCurrentValue] = useState('');
+  const [newValue, setNewValue] = useState('');
   const [description, setDescription] = useState('');
-  const [uom, setUom] = useState('Cases');
+  const [isDescriptionManual, setIsDescriptionManual] = useState(false);
+  const [skuDropdownOpen, setSkuDropdownOpen] = useState(false);
+  const [skuSearch, setSkuSearch] = useState('');
+  const skuDropdownRef = useRef<HTMLDivElement | null>(null);
 
   // End of life fields
   const [sku, setSku] = useState('');
@@ -167,6 +273,23 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
     return productNodes.filter((n) => n.level === 3 && n.parentId === sopNode.id);
   }, [productNodes, sopNode, catNode, sopGroups]);
 
+  const skuCatalogItems = useMemo(
+    () =>
+      productNodes
+        .filter((n) => n.level === 5)
+        .map((n) => ({ id: n.id.toUpperCase(), name: n.name })),
+    [productNodes]
+  );
+
+  const filteredSkuCatalogItems = useMemo(() => {
+    const q = skuSearch.trim().toLowerCase();
+    if (!q) return skuCatalogItems;
+    return skuCatalogItems.filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) || item.id.toLowerCase().includes(q)
+    );
+  }, [skuCatalogItems, skuSearch]);
+
   const skuSuggestions = useMemo(() => {
     const l5 = productNodes.filter((n) => n.level === 5).map((n) => n.name);
     const dummyCodes = allRecords
@@ -175,68 +298,91 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
     return Array.from(new Set([...l5, ...dummyCodes].filter(Boolean)));
   }, [productNodes, allRecords]);
 
+  useEffect(() => {
+    if (!skuDropdownOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        skuDropdownRef.current &&
+        !skuDropdownRef.current.contains(e.target as Node)
+      ) {
+        setSkuDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [skuDropdownOpen]);
+
   // Populate form on open
   useEffect(() => {
     if (!isOpen) return;
     setFormError(null);
+    setConfirmDelete(false);
+    setSkuDropdownOpen(false);
+    setSkuSearch('');
 
-    if (editingRecord) {
-      if (editingRecord.tab === 'new_products') {
-        setDummyCode(editingRecord.dummyCode);
-        setName(editingRecord.name);
-        setCategory(editingRecord.category);
-        setSopGroup(editingRecord.sopGroup);
-        setBrand(editingRecord.brand);
-        setLikeItemSku(editingRecord.likeItemSku);
-        setLaunchDate(editingRecord.launchDate);
-        setUpliftPct(String(editingRecord.upliftPct ?? 0));
-      } else if (editingRecord.tab === 'transitions') {
-        setOldSkuOrDummyCode(editingRecord.oldSkuOrDummyCode);
-        setNewSku(editingRecord.newSku);
-        setEffectiveDate(editingRecord.effectiveDate);
-        setHistoryTransferPct(String(editingRecord.historyTransferPct));
-        setNotes(editingRecord.notes || '');
-      } else if (editingRecord.tab === 'product_changes') {
-        setChangeType(editingRecord.changeType);
-        setOldSkuCode(editingRecord.oldSkuCode);
-        setNewSkuCode(editingRecord.newSkuCode);
-        setDescription(editingRecord.description);
-        setUom(editingRecord.uom);
-        setEffectiveDate(editingRecord.effectiveDate);
-      } else if (editingRecord.tab === 'end_of_life') {
-        setSku(editingRecord.sku);
-        setLastSaleMonth(editingRecord.lastSaleMonth);
-        setReplacementSku(editingRecord.replacementSku || '');
-        setReason(editingRecord.reason);
-      } else if (editingRecord.tab === 'customer_planning') {
-        setCustomerAction(editingRecord.actionType);
-        setCustomer(editingRecord.customer);
-        setFromApg(editingRecord.fromApg || MASTER_DATA_APG_OPTIONS[0]);
-        setToApg(editingRecord.toApg);
-        setEffectiveDate(editingRecord.effectiveDate);
-        setHistoryTransferPct(String(editingRecord.historyTransferPct));
-      } else if (editingRecord.tab === 'uom') {
-        setSku(editingRecord.sku);
-        setBaseUom(editingRecord.baseUom);
-        setUnitsPerCase(String(editingRecord.unitsPerCase));
-        setKgOrLPerUnit(String(editingRecord.kgOrLPerUnit));
-        setNewBaseUom(editingRecord.newBaseUom);
-        setNewUnitsPerCase(String(editingRecord.newUnitsPerCase));
-        setNewKgOrLPerUnit(String(editingRecord.newKgOrLPerUnit));
-        setEffectiveDate(editingRecord.effectiveDate);
-      } else if (editingRecord.tab === 'list_price') {
-        setSku(editingRecord.sku);
-        setApg(editingRecord.apg || '');
-        setCurrentPricePerCase(String(editingRecord.currentPricePerCase));
-        setNewPricePerCase(String(editingRecord.newPricePerCase));
-        setValidFrom(editingRecord.validFrom);
+    const sourceRecord = editingRecord || duplicateSource || null;
+    if (sourceRecord) {
+      if (sourceRecord.tab === 'new_products') {
+        setDummyCode(
+          editingRecord
+            ? sourceRecord.dummyCode
+            : generateNextDummyCode(allRecords)
+        );
+        setName(sourceRecord.name);
+        setCategory(sourceRecord.category);
+        setSopGroup(sourceRecord.sopGroup);
+        setBrand(sourceRecord.brand);
+        setLikeItemSku(sourceRecord.likeItemSku);
+        setLaunchDate(sourceRecord.launchDate);
+        setUpliftPct(String(sourceRecord.upliftPct ?? 0));
+      } else if (sourceRecord.tab === 'transitions') {
+        setOldSkuOrDummyCode(sourceRecord.oldSkuOrDummyCode);
+        setNewSku(sourceRecord.newSku);
+        setEffectiveDate(sourceRecord.effectiveDate);
+        setHistoryTransferPct(String(sourceRecord.historyTransferPct));
+        setNotes(sourceRecord.notes || '');
+      } else if (sourceRecord.tab === 'product_changes') {
+        setChangeType(sourceRecord.changeType);
+        setSku(sourceRecord.sku);
+        setSkuCode(sourceRecord.skuCode);
+        setCurrentValue(sourceRecord.currentValue);
+        setNewValue(sourceRecord.newValue);
+        setDescription(sourceRecord.description);
+        setIsDescriptionManual(true);
+        setEffectiveDate(sourceRecord.effectiveDate);
+      } else if (sourceRecord.tab === 'end_of_life') {
+        setSku(sourceRecord.sku);
+        setLastSaleMonth(sourceRecord.lastSaleMonth);
+        setReplacementSku(sourceRecord.replacementSku || '');
+        setReason(sourceRecord.reason);
+      } else if (sourceRecord.tab === 'customer_planning') {
+        setCustomerAction(sourceRecord.actionType);
+        setCustomer(sourceRecord.customer);
+        setFromApg(sourceRecord.fromApg || MASTER_DATA_APG_OPTIONS[0]);
+        setToApg(sourceRecord.toApg);
+        setEffectiveDate(sourceRecord.effectiveDate);
+        setHistoryTransferPct(String(sourceRecord.historyTransferPct));
+      } else if (sourceRecord.tab === 'uom') {
+        setSku(sourceRecord.sku);
+        setBaseUom(sourceRecord.baseUom);
+        setUnitsPerCase(String(sourceRecord.unitsPerCase));
+        setKgOrLPerUnit(String(sourceRecord.kgOrLPerUnit));
+        setNewBaseUom(sourceRecord.newBaseUom);
+        setNewUnitsPerCase(String(sourceRecord.newUnitsPerCase));
+        setNewKgOrLPerUnit(String(sourceRecord.newKgOrLPerUnit));
+        setEffectiveDate(sourceRecord.effectiveDate);
+      } else if (sourceRecord.tab === 'list_price') {
+        setSku(sourceRecord.sku);
+        setApg(sourceRecord.apg || '');
+        setCurrentPricePerCase(String(sourceRecord.currentPricePerCase));
+        setNewPricePerCase(String(sourceRecord.newPricePerCase));
+        setValidFrom(sourceRecord.validFrom);
       }
       return;
     }
 
     // Defaults for create mode
-    const npdCount = allRecords.filter((r) => r.tab === 'new_products').length;
-    setDummyCode(`NPD-2026-${String(npdCount + 1).padStart(3, '0')}`);
+    setDummyCode(generateNextDummyCode(allRecords));
     setName('');
     const firstCat = categories[0];
     setCategory(firstCat?.name || 'Personal Care');
@@ -259,10 +405,11 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
     setNotes('');
 
     setChangeType('pack_size');
-    setOldSkuCode('');
-    setNewSkuCode('');
+    setSkuCode('');
+    setCurrentValue('');
+    setNewValue('');
     setDescription('');
-    setUom('Cases');
+    setIsDescriptionManual(false);
 
     setSku('');
     setLastSaleMonth('2026-12');
@@ -285,7 +432,36 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
     setCurrentPricePerCase('2000');
     setNewPricePerCase('2150');
     setValidFrom('2026-06-01');
-  }, [isOpen, editingRecord, categories, productNodes, allRecords, skuSuggestions]);
+  }, [isOpen, editingRecord, duplicateSource, categories, productNodes, allRecords, skuSuggestions]);
+
+  const handleSelectProductChangeSku = (item: { id: string; name: string }) => {
+    const derivedCurrent = deriveCurrentProductValue(item.name, changeType);
+    setSku(item.name);
+    setSkuCode(item.id);
+    setCurrentValue(derivedCurrent);
+    setNewValue('');
+    setSkuDropdownOpen(false);
+    setSkuSearch('');
+    if (!isDescriptionManual) {
+      setDescription(buildProductChangeDescription(item.name, changeType, derivedCurrent, ''));
+    }
+  };
+
+  const handleProductChangeTypeChange = (nextType: ProductChangeType) => {
+    setChangeType(nextType);
+    const derivedCurrent = deriveCurrentProductValue(sku, nextType);
+    setCurrentValue(derivedCurrent);
+    setNewValue('');
+    setIsDescriptionManual(false);
+    setDescription(buildProductChangeDescription(sku, nextType, derivedCurrent, ''));
+  };
+
+  const handleProductChangeNewValueChange = (val: string) => {
+    setNewValue(val);
+    if (!isDescriptionManual) {
+      setDescription(buildProductChangeDescription(sku, changeType, currentValue, val));
+    }
+  };
 
   const handleCategoryChange = (catName: string) => {
     setCategory(catName);
@@ -339,10 +515,11 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
       return {
         tab: 'product_changes',
         changeType,
-        oldSkuCode: oldSkuCode.trim(),
-        newSkuCode: newSkuCode.trim(),
+        sku: sku.trim(),
+        skuCode: skuCode.trim(),
+        currentValue: currentValue.trim(),
+        newValue: newValue.trim(),
         description: description.trim(),
-        uom: uom.trim(),
         effectiveDate,
       };
     }
@@ -392,6 +569,7 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) return;
     setFormError(null);
     const payload = buildPayload();
     const validation = validateMasterDataRecord(
@@ -419,8 +597,12 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
 
   const tabLabel = labels.masterData.tabs[tab];
   const title = editingRecord
-    ? labels.masterData.drawer.editTitle(tabLabel)
-    : labels.masterData.drawer.createTitle(tabLabel);
+    ? isReadOnly
+      ? labels.masterData.drawer.viewTitle(tabLabel)
+      : labels.masterData.drawer.editTitle(tabLabel)
+    : isDuplicateMode
+      ? labels.masterData.drawer.duplicateTitle(tabLabel)
+      : labels.masterData.drawer.createTitle(tabLabel);
 
   const nextStatus = editingRecord
     ? getNextMasterDataStatus(editingRecord.status)
@@ -452,8 +634,18 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
         ))}
       </datalist>
 
-      <div className="p-2.5 rounded-card bg-primary-50 border border-primary-100 text-[11px] text-primary-900">
-        {labels.masterData.drawer.recordOnlyHint}
+      <div
+        className={`p-2.5 rounded-card border text-[11px] ${
+          isReadOnly
+            ? 'bg-warning-bg border-warning/30 text-warning'
+            : 'bg-primary-50 border-primary-100 text-primary-900'
+        }`}
+      >
+        {isReadOnly
+          ? labels.masterData.drawer.readOnlyHint
+          : isDuplicateMode
+            ? labels.masterData.drawer.duplicateHint
+            : labels.masterData.drawer.recordOnlyHint}
       </div>
 
       {formError && (
@@ -503,20 +695,36 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
             })}
           </div>
 
-          {nextStatus && (
-            <button
-              type="button"
-              disabled={isSaving}
-              onClick={() => onAdvanceStatus(editingRecord.id)}
-              className="w-full py-1.5 px-3 rounded-card bg-primary-700 text-white text-xs font-semibold hover:bg-primary-900 transition-colors cursor-pointer disabled:opacity-50"
-            >
-              {labels.masterData.actions.advance(nextStatus)}
-            </button>
+          {(nextStatus || canSendBack) && (
+            <div className="flex flex-wrap gap-2">
+              {nextStatus && (
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => onAdvanceStatus(editingRecord.id)}
+                  className="flex-1 py-1.5 px-3 rounded-card bg-primary-700 text-white text-xs font-semibold hover:bg-primary-900 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {labels.masterData.actions.advance(nextStatus)}
+                </button>
+              )}
+              {canSendBack && (
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => onSendBackToDraft(editingRecord.id)}
+                  className="py-1.5 px-3 rounded-card border border-warning/30 bg-warning-bg text-warning text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{labels.masterData.actions.sendBackToDraft}</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
+        <fieldset disabled={isReadOnly} className="space-y-4 disabled:opacity-80">
         {tab === 'new_products' && (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -704,64 +912,138 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
 
         {tab === 'product_changes' && (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className={labelClass}>
-                  {labels.masterData.fields.changeType}
-                </label>
-                <select
-                  value={changeType}
-                  onChange={(e) => setChangeType(e.target.value as ProductChangeType)}
-                  className={inputClass}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2 relative" ref={skuDropdownRef}>
+                <label className={labelClass}>{labels.masterData.fields.sku}</label>
+                <button
+                  type="button"
+                  disabled={isReadOnly}
+                  onClick={() => setSkuDropdownOpen((o) => !o)}
+                  className={`${inputClass} flex items-center justify-between gap-2 text-left ${
+                    isReadOnly ? 'bg-bg-page cursor-not-allowed' : 'cursor-pointer'
+                  }`}
                 >
-                  <option value="pack_size">{labels.masterData.changeTypes.pack_size}</option>
-                  <option value="flavour">{labels.masterData.changeTypes.flavour}</option>
-                  <option value="uom">{labels.masterData.changeTypes.uom}</option>
-                </select>
+                  <span className={sku ? 'text-text-primary truncate' : 'text-text-disabled'}>
+                    {sku || labels.masterData.fields.searchSkuPlaceholder}
+                  </span>
+                  <ChevronDown className="w-3.5 h-3.5 text-text-secondary shrink-0" />
+                </button>
+                {skuDropdownOpen && !isReadOnly && (
+                  <div className="absolute z-30 mt-1 w-full bg-surface border border-border-strong rounded-card shadow-card overflow-hidden">
+                    <div className="p-2 border-b border-border flex items-center gap-1.5 bg-bg-page">
+                      <Search className="w-3.5 h-3.5 text-text-secondary shrink-0" />
+                      <input
+                        type="text"
+                        value={skuSearch}
+                        onChange={(e) => setSkuSearch(e.target.value)}
+                        placeholder={labels.masterData.fields.searchSkuPlaceholder}
+                        className="w-full text-xs bg-transparent text-text-primary focus:outline-none"
+                        autoFocus
+                      />
+                    </div>
+                    <ul className="max-h-48 overflow-y-auto divide-y divide-border">
+                      {filteredSkuCatalogItems.length === 0 ? (
+                        <li className="px-3 py-2 text-xs text-text-secondary">
+                          No matching SKUs
+                        </li>
+                      ) : (
+                        filteredSkuCatalogItems.map((item) => (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectProductChangeSku(item)}
+                              className={`w-full px-3 py-2 text-left text-xs hover:bg-primary-50 flex items-center justify-between gap-2 cursor-pointer ${
+                                sku === item.name
+                                  ? 'bg-primary-50 text-primary-700 font-semibold'
+                                  : 'text-text-primary'
+                              }`}
+                            >
+                              <span className="truncate">{item.name}</span>
+                              <span className="font-mono text-[10px] text-text-secondary shrink-0">
+                                {item.id}
+                              </span>
+                            </button>
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                  </div>
+                )}
               </div>
+
               <div>
-                <label className={labelClass}>{labels.masterData.fields.uom}</label>
-                <select
-                  value={uom}
-                  onChange={(e) => setUom(e.target.value)}
-                  className={inputClass}
-                >
-                  {UOM_OPTIONS.map((u) => (
-                    <option key={u} value={u}>
-                      {u}
-                    </option>
-                  ))}
-                </select>
+                <label className={labelClass}>{labels.masterData.fields.skuCode}</label>
+                <input
+                  type="text"
+                  value={skuCode}
+                  readOnly
+                  className={`${inputClass} font-mono bg-bg-page text-text-secondary cursor-not-allowed`}
+                  placeholder="—"
+                />
               </div>
+            </div>
+
+            <div>
+              <label className={labelClass}>{labels.masterData.fields.changeType}</label>
+              <select
+                value={changeType}
+                onChange={(e) =>
+                  handleProductChangeTypeChange(e.target.value as ProductChangeType)
+                }
+                className={inputClass}
+              >
+                <option value="pack_size">{labels.masterData.changeTypes.pack_size}</option>
+                <option value="flavour">{labels.masterData.changeTypes.flavour}</option>
+                <option value="uom">{labels.masterData.changeTypes.uom}</option>
+              </select>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className={labelClass}>
-                  {labels.masterData.fields.oldSkuCode}
+                  {labels.masterData.fields.currentChangeValue(
+                    labels.masterData.changeTypes[changeType]
+                  )}
                 </label>
                 <input
                   type="text"
-                  list="master-data-sku-suggestions"
-                  value={oldSkuCode}
-                  onChange={(e) => setOldSkuCode(e.target.value)}
-                  className={`${inputClass} font-mono`}
-                  placeholder="SKU-SURF-1000G"
-                  required
+                  value={currentValue}
+                  readOnly
+                  className={`${inputClass} bg-bg-page text-text-secondary cursor-not-allowed`}
+                  placeholder="—"
                 />
               </div>
               <div>
                 <label className={labelClass}>
-                  {labels.masterData.fields.newSkuCode}
+                  {labels.masterData.fields.newChangeValue(
+                    labels.masterData.changeTypes[changeType]
+                  )}
                 </label>
-                <input
-                  type="text"
-                  value={newSkuCode}
-                  onChange={(e) => setNewSkuCode(e.target.value)}
-                  className={`${inputClass} font-mono`}
-                  placeholder="SKU-SURF-900G"
+                <select
+                  value={newValue}
+                  onChange={(e) => handleProductChangeNewValueChange(e.target.value)}
+                  className={inputClass}
                   required
-                />
+                >
+                  <option value="">{labels.masterData.fields.selectNewOption}</option>
+                  {Array.from(
+                    new Set([
+                      ...(currentValue ? [currentValue] : []),
+                      ...PRODUCT_CHANGE_OPTIONS[changeType],
+                    ])
+                  ).map((opt) => (
+                    <option
+                      key={opt}
+                      value={opt}
+                      disabled={
+                        Boolean(currentValue) &&
+                        opt.trim().toLowerCase() === currentValue.trim().toLowerCase()
+                      }
+                    >
+                      {opt}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
@@ -772,7 +1054,10 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
               <input
                 type="text"
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  setIsDescriptionManual(true);
+                }}
                 className={inputClass}
                 placeholder="Describe pack size / flavour / UoM change"
                 required
@@ -1200,41 +1485,91 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
           </>
         )}
 
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
-          {editingRecord ? (
-            <button
-              type="button"
-              disabled={isSaving}
-              onClick={async () => {
-                await onDelete(editingRecord.id);
-                onClose();
-              }}
-              className="px-3 py-1.5 rounded-card border border-negative/30 text-negative bg-negative-bg text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer flex items-center gap-1.5"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              {labels.masterData.actions.delete}
-            </button>
+        </fieldset>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
+          {canDelete && editingRecord ? (
+            confirmDelete ? (
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-medium text-negative">
+                  {labels.masterData.drawer.deleteConfirmPrompt}
+                </span>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={async () => {
+                    await onDelete(editingRecord.id);
+                    setConfirmDelete(false);
+                    onClose();
+                  }}
+                  className="px-2.5 py-1 rounded-card border border-negative/40 text-negative bg-negative-bg text-xs font-semibold hover:opacity-90 cursor-pointer"
+                >
+                  {labels.masterData.actions.confirmDelete}
+                </button>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => setConfirmDelete(false)}
+                  className="px-2.5 py-1 rounded-card border border-border-strong bg-surface text-text-secondary text-xs font-medium hover:bg-bg-page cursor-pointer"
+                >
+                  {labels.masterData.actions.cancel}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => setConfirmDelete(true)}
+                className="px-3 py-1.5 rounded-card border border-negative/30 text-negative bg-negative-bg text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {labels.masterData.actions.delete}
+              </button>
+            )
           ) : (
             <span />
           )}
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3.5 py-1.5 rounded-card border border-border-strong bg-surface text-text-secondary text-xs font-medium hover:bg-bg-page cursor-pointer"
-            >
-              {labels.masterData.actions.cancel}
-            </button>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="px-4 py-1.5 rounded-card bg-primary-700 text-white text-xs font-semibold hover:bg-primary-900 transition-colors cursor-pointer disabled:opacity-50"
-            >
-              {editingRecord
-                ? labels.masterData.actions.saveEdit
-                : labels.masterData.actions.saveCreate}
-            </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            {editingRecord && onDuplicate && (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => onDuplicate(editingRecord)}
+                className="px-3 py-1.5 rounded-card border border-border-strong bg-surface text-text-secondary hover:text-primary-700 hover:border-primary-300 text-xs font-medium cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                {labels.masterData.actions.duplicate}
+              </button>
+            )}
+            {isReadOnly ? (
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3.5 py-1.5 rounded-card border border-border-strong bg-surface text-text-secondary text-xs font-medium hover:bg-bg-page cursor-pointer"
+              >
+                {labels.masterData.actions.close}
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-3.5 py-1.5 rounded-card border border-border-strong bg-surface text-text-secondary text-xs font-medium hover:bg-bg-page cursor-pointer"
+                >
+                  {labels.masterData.actions.cancel}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="px-4 py-1.5 rounded-card bg-primary-700 text-white text-xs font-semibold hover:bg-primary-900 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {editingRecord
+                    ? labels.masterData.actions.saveEdit
+                    : labels.masterData.actions.saveCreate}
+                </button>
+              </>
+            )}
           </div>
         </div>
       </form>

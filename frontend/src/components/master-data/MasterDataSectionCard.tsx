@@ -1,10 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowRightCircle,
   ChevronDown,
   ChevronUp,
-  Edit2,
   LucideIcon,
   Plus,
 } from 'lucide-react';
@@ -15,12 +13,12 @@ import {
 } from '../../hooks/useMasterData';
 import { useUiStore } from '../../store/uiStore';
 import {
-  getNextMasterDataStatus,
   MasterDataCreateInput,
   MasterDataRecord,
   MasterDataUpdateInput,
 } from '@shared/masterData';
 import { CatalogRecordDrawer, statusBadgeClass } from './CatalogRecordDrawer';
+import { MasterDataRowActions } from './MasterDataRowActions';
 
 export type SingleTabSectionId = 'customer_planning' | 'uom' | 'list_price';
 
@@ -49,16 +47,19 @@ export const MasterDataSectionCard: React.FC<MasterDataSectionCardProps> = ({
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [duplicateRecord, setDuplicateRecord] = useState<MasterDataRecord | null>(null);
 
   const { data: allRecords = [], isLoading } = useMasterDataRecords();
   const {
     createRecord,
     updateRecord,
     advanceStatus,
+    sendBackToDraft,
     deleteRecord,
     isCreatePending,
     isUpdatePending,
     isAdvancePending,
+    isSendBackPending,
     isDeletePending,
   } = useMasterDataMutations();
   const { addToast } = useUiStore();
@@ -80,11 +81,19 @@ export const MasterDataSectionCard: React.FC<MasterDataSectionCardProps> = ({
 
   const handleOpenCreate = () => {
     setEditingId(null);
+    setDuplicateRecord(null);
     setIsDrawerOpen(true);
   };
 
   const handleOpenEdit = (record: MasterDataRecord) => {
+    setDuplicateRecord(null);
     setEditingId(record.id);
+    setIsDrawerOpen(true);
+  };
+
+  const handleOpenDuplicate = (record: MasterDataRecord) => {
+    setEditingId(null);
+    setDuplicateRecord(record);
     setIsDrawerOpen(true);
   };
 
@@ -111,10 +120,32 @@ export const MasterDataSectionCard: React.FC<MasterDataSectionCardProps> = ({
     }
   };
 
-  const handleDelete = async (id: string) => {
-    await deleteRecord(id);
-    addToast(labels.masterData.toasts.deleted, 'info');
+  const handleSendBackToDraft = async (id: string) => {
+    try {
+      const updated = await sendBackToDraft({ id });
+      addToast(labels.masterData.toasts.sentBackToDraft, 'info');
+      return updated;
+    } catch (err: any) {
+      addToast(err.message || 'Could not send record back to Draft', 'error');
+      throw err;
+    }
   };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteRecord(id);
+      addToast(labels.masterData.toasts.deleted, 'info');
+    } catch (err: any) {
+      addToast(err.message || 'Could not delete record', 'error');
+    }
+  };
+
+  const isBusy =
+    isCreatePending ||
+    isUpdatePending ||
+    isAdvancePending ||
+    isSendBackPending ||
+    isDeletePending;
 
   return (
     <div className="bg-surface rounded-card border border-border shadow-card overflow-hidden mb-6">
@@ -226,13 +257,11 @@ export const MasterDataSectionCard: React.FC<MasterDataSectionCardProps> = ({
                     </td>
                   </tr>
                 ) : (
-                  tabRecords.map((rec) => {
-                    const nextStatus = getNextMasterDataStatus(rec.status);
-                    return (
-                      <tr
-                        key={rec.id}
-                        className="hover:bg-bg-page/60 transition-colors"
-                      >
+                  tabRecords.map((rec) => (
+                    <tr
+                      key={rec.id}
+                      className="hover:bg-bg-page/60 transition-colors"
+                    >
                         {rec.tab === 'customer_planning' && (
                           <>
                             <td className="py-2.5 px-3 whitespace-nowrap">
@@ -328,34 +357,17 @@ export const MasterDataSectionCard: React.FC<MasterDataSectionCardProps> = ({
                           </span>
                         </td>
 
-                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            {nextStatus && (
-                              <button
-                                type="button"
-                                disabled={isAdvancePending}
-                                onClick={() => handleAdvance(rec.id)}
-                                title={labels.masterData.actions.advance(nextStatus)}
-                                className="px-2 py-1 rounded border border-primary-300 bg-primary-50 text-primary-700 text-[11px] font-semibold hover:bg-primary-100 transition-colors cursor-pointer inline-flex items-center gap-1"
-                              >
-                                <ArrowRightCircle className="w-3 h-3" />
-                                <span className="hidden sm:inline">{nextStatus}</span>
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEdit(rec)}
-                              className="px-2 py-1 rounded border border-border bg-surface text-text-secondary hover:text-primary-700 hover:border-primary-300 text-[11px] font-medium transition-colors cursor-pointer inline-flex items-center gap-1"
-                              title={labels.masterData.actions.edit}
-                            >
-                              <Edit2 className="w-3 h-3" />
-                              <span>{labels.masterData.actions.edit}</span>
-                            </button>
-                          </div>
-                        </td>
+                        <MasterDataRowActions
+                          record={rec}
+                          isBusy={isBusy}
+                          onOpenRecord={handleOpenEdit}
+                          onDuplicate={handleOpenDuplicate}
+                          onAdvance={handleAdvance}
+                          onSendBackToDraft={handleSendBackToDraft}
+                          onDelete={handleDelete}
+                        />
                       </tr>
-                    );
-                  })
+                  ))
                 )}
               </tbody>
             </table>
@@ -365,17 +377,21 @@ export const MasterDataSectionCard: React.FC<MasterDataSectionCardProps> = ({
 
       <CatalogRecordDrawer
         isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        tab={editingRecord ? editingRecord.tab : tab}
+        onClose={() => {
+          setIsDrawerOpen(false);
+          setDuplicateRecord(null);
+        }}
+        tab={editingRecord ? editingRecord.tab : duplicateRecord ? duplicateRecord.tab : tab}
         editingRecord={editingRecord}
+        duplicateSource={duplicateRecord}
+        onDuplicate={handleOpenDuplicate}
         allRecords={allRecords}
         onCreate={handleCreate}
         onUpdate={handleUpdate}
         onAdvanceStatus={handleAdvance}
+        onSendBackToDraft={handleSendBackToDraft}
         onDelete={handleDelete}
-        isSaving={
-          isCreatePending || isUpdatePending || isAdvancePending || isDeletePending
-        }
+        isSaving={isBusy}
       />
     </div>
   );
