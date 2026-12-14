@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Database, Lock, ShieldCheck, FileDown } from 'lucide-react';
+import { LayoutDashboard, Database, Lock, ShieldCheck, FileDown, Layers } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useViewStore } from '../../store/viewStore';
 import { useTableStore } from '../../store/tableStore';
@@ -15,6 +15,11 @@ import {
   useSectionStatus,
   scrollToSection,
 } from '../../pages/dataReview/sections';
+import {
+  MASTER_DATA_SECTIONS,
+  useMasterDataNavStore,
+  scrollToMasterDataSection,
+} from '../../pages/masterData/sections';
 
 export const NAV_RAIL_WIDTH = 72;
 
@@ -35,15 +40,19 @@ export const LeftIconRail: React.FC = () => {
   const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false);
 
   const isDataReview = location.pathname.startsWith('/data-review');
+  const isMasterData = location.pathname.startsWith('/master-data');
   const isLeadership = location.pathname.startsWith('/leadership');
   const activeSectionId = useDataReviewNavStore((s) => s.activeSectionId);
+  const activeMasterDataSectionId = useMasterDataNavStore((s) => s.activeSectionId);
   const { statuses } = useSectionStatus();
 
   const exportTooltip = isDataReview
     ? 'Export readiness report'
-    : isLeadership
-      ? 'Cycle review pack'
-      : labels.exports.reportMenu.button;
+    : isMasterData
+      ? labels.masterData.exportTooltip
+      : isLeadership
+        ? 'Cycle review pack'
+        : labels.exports.reportMenu.button;
 
   const handleExportClick = () => {
     if (isDataReview) {
@@ -68,6 +77,13 @@ export const LeftIconRail: React.FC = () => {
       label: 'Data review',
       path: '/data-review',
       icon: 'data-review',
+      enabled: true,
+    },
+    {
+      id: 'master-data',
+      label: labels.masterData.fullTitle,
+      path: '/master-data',
+      icon: 'master-data',
       enabled: true,
     },
   ];
@@ -107,6 +123,7 @@ export const LeftIconRail: React.FC = () => {
     if (id === 'leadership' || label.toLowerCase().includes('leadership')) return 'Leadership';
     if (id === 'dashboard' || label.toLowerCase().includes('dashboard') || label.toLowerCase().includes('summary')) return 'Summary';
     if (id === 'data-review' || label.toLowerCase().includes('review')) return 'Data review';
+    if (id === 'master-data' || label.toLowerCase().includes('master data')) return labels.masterData.railLabel;
     return label;
   };
 
@@ -114,6 +131,7 @@ export const LeftIconRail: React.FC = () => {
     if (id === 'leadership' || label.toLowerCase().includes('leadership')) return 'Leadership review';
     if (id === 'dashboard' || label.toLowerCase().includes('dashboard') || label.toLowerCase().includes('summary')) return 'Summary dashboard';
     if (id === 'data-review' || label.toLowerCase().includes('review')) return 'Data review';
+    if (id === 'master-data' || label.toLowerCase().includes('master data')) return labels.masterData.fullTitle;
     return label;
   };
 
@@ -126,6 +144,8 @@ export const LeftIconRail: React.FC = () => {
         return <ShieldCheck className={iconClass} />;
       case 'dashboard':
         return <LayoutDashboard className={iconClass} />;
+      case 'master-data':
+        return <Layers className={iconClass} />;
       case 'data-review':
       default:
         return <Database className={iconClass} />;
@@ -321,6 +341,67 @@ export const LeftIconRail: React.FC = () => {
                                   {isLocked ? 'Complete sections 1-5 first' : secStatus.detail}
                                 </div>
                                 <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900" />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Nested 2 sections on /master-data under Master data item */}
+                {page.id === 'master-data' && isMasterData && (
+                  <div className="w-full flex flex-col items-center">
+                    <div className="w-8 h-px bg-border my-1" />
+                    <div className="w-full flex flex-col items-center gap-1">
+                      {MASTER_DATA_SECTIONS.map((section) => {
+                        const isSectionActive = activeMasterDataSectionId === section.id;
+                        const SectionIcon = section.icon;
+
+                        return (
+                          <div
+                            key={section.id}
+                            className="relative flex items-center justify-center w-full px-1.5"
+                            onMouseEnter={() => setHoveredSectionId(section.id)}
+                            onMouseLeave={() => setHoveredSectionId(null)}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => scrollToMasterDataSection(section.id)}
+                              aria-label={`${section.n}. ${section.label}`}
+                              aria-current={isSectionActive ? 'true' : undefined}
+                              className={`w-full h-[48px] py-1 rounded-lg flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer relative focus-visible:ring-2 focus-visible:ring-primary-700 focus:outline-none ${
+                                isSectionActive
+                                  ? 'bg-primary-50 text-primary-700'
+                                  : 'text-text-secondary hover:bg-primary-50 hover:text-primary-700'
+                              }`}
+                            >
+                              {isSectionActive && (
+                                <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-primary-700 rounded-r" />
+                              )}
+                              <SectionIcon
+                                className={`w-4 h-4 transition-colors shrink-0 ${
+                                  isSectionActive ? 'text-primary-700' : 'text-text-secondary'
+                                }`}
+                              />
+                              <span
+                                className="text-[10.5px] font-medium leading-[1.1] text-center px-0.5 w-full [overflow-wrap:normal] hyphens-none"
+                                style={{
+                                  fontSize: '10.5px',
+                                  fontWeight: 500,
+                                  lineHeight: 1.1,
+                                  textAlign: 'center',
+                                }}
+                              >
+                                {section.short}
+                              </span>
+                            </button>
+
+                            {hoveredSectionId === section.id && (
+                              <div className="absolute left-[76px] top-1/2 -translate-y-1/2 px-2.5 py-1.5 bg-text-primary text-white text-xs font-medium rounded-md shadow-lg whitespace-nowrap z-50 pointer-events-none">
+                                {section.n}. {section.label}
+                                <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-text-primary" />
                               </div>
                             )}
                           </div>

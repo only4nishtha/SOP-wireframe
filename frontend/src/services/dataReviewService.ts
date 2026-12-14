@@ -22,6 +22,51 @@ import {
 
 const isDemoMode = (): boolean => import.meta.env.VITE_DEMO_MODE !== 'false';
 const DEMO_OVERRIDES_KEY = 'sop_demo_readiness_overrides_cycle_2026_12';
+const DEMO_INNOVATIONS_KEY = 'sop_demo_innovations_v1';
+const DEMO_COMBOS_KEY = 'sop_demo_combos_v1';
+
+const DEFAULT_DEMO_INNOVATIONS: InnovationProduct[] = [
+  {
+    id: 'inn-demo-1',
+    code: 'NPD-2026-001',
+    name: 'Dove Scalp Detox Serum 150ml',
+    category: 'Personal Care',
+    sopGroup: 'Hair Care',
+    brand: 'Dove',
+    sourceForecastUnits: ['Dove Nourishing Shampoo'],
+    launchMonth: '2026-03',
+    upliftPct: 12,
+  },
+];
+
+const DEFAULT_DEMO_COMBOS: ComboPack[] = [
+  {
+    id: 'combo-demo-1',
+    name: 'Dove Hair Care Festive Duo',
+    code: 'COMBO-UNL-01',
+    components: [
+      { id: 'c-1', name: 'Dove Nourishing Shampoo', code: 'SKU-DOVE-SHP', quantity: 1 },
+      { id: 'c-2', name: 'Dove Intensive Repair Conditioner', code: 'SKU-DOVE-CND', quantity: 1 },
+    ],
+  },
+];
+
+function readDemoList<T>(key: string, fallback: T[]): T[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) return JSON.parse(raw) as T[];
+  } catch {}
+  try {
+    localStorage.setItem(key, JSON.stringify(fallback));
+  } catch {}
+  return fallback;
+}
+
+function writeDemoList<T>(key: string, items: T[]): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(items));
+  } catch {}
+}
 
 function getDemoUserId(): string {
   try {
@@ -295,45 +340,103 @@ export const dataReviewService = {
     });
   },
 
-  getInnovations(): Promise<InnovationProduct[]> {
-    return request<InnovationProduct[]>('/data-review/innovations');
+  async getInnovations(): Promise<InnovationProduct[]> {
+    try {
+      return await request<InnovationProduct[]>('/data-review/innovations');
+    } catch (err) {
+      if (isDemoMode()) return readDemoList(DEMO_INNOVATIONS_KEY, DEFAULT_DEMO_INNOVATIONS);
+      throw err;
+    }
   },
 
-  addInnovation(product: Omit<InnovationProduct, 'id'>): Promise<InnovationProduct> {
-    return request<InnovationProduct>('/data-review/innovations', {
-      method: 'POST',
-      body: JSON.stringify(product),
-    });
+  async addInnovation(product: Omit<InnovationProduct, 'id'>): Promise<InnovationProduct> {
+    try {
+      return await request<InnovationProduct>('/data-review/innovations', {
+        method: 'POST',
+        body: JSON.stringify(product),
+      });
+    } catch (err) {
+      if (isDemoMode()) {
+        const list = readDemoList(DEMO_INNOVATIONS_KEY, DEFAULT_DEMO_INNOVATIONS);
+        const created: InnovationProduct = { ...product, id: `inn-${Date.now()}` };
+        writeDemoList(DEMO_INNOVATIONS_KEY, [...list, created]);
+        return created;
+      }
+      throw err;
+    }
   },
 
-  deleteInnovation(id: string): Promise<{ success: boolean }> {
-    return request<{ success: boolean }>(`/data-review/innovations/${id}`, {
-      method: 'DELETE',
-    });
+  async deleteInnovation(id: string): Promise<{ success: boolean }> {
+    try {
+      return await request<{ success: boolean }>(`/data-review/innovations/${id}`, {
+        method: 'DELETE',
+      });
+    } catch (err) {
+      if (isDemoMode()) {
+        const list = readDemoList(DEMO_INNOVATIONS_KEY, DEFAULT_DEMO_INNOVATIONS);
+        writeDemoList(DEMO_INNOVATIONS_KEY, list.filter((i) => i.id !== id));
+        return { success: true };
+      }
+      throw err;
+    }
   },
 
-  getCombos(): Promise<ComboPack[]> {
-    return request<ComboPack[]>('/data-review/combos');
+  async getCombos(): Promise<ComboPack[]> {
+    try {
+      return await request<ComboPack[]>('/data-review/combos');
+    } catch (err) {
+      if (isDemoMode()) return readDemoList(DEMO_COMBOS_KEY, DEFAULT_DEMO_COMBOS);
+      throw err;
+    }
   },
 
-  createCombo(combo: Omit<ComboPack, 'id'>): Promise<ComboPack> {
-    return request<ComboPack>('/data-review/combos', {
-      method: 'POST',
-      body: JSON.stringify(combo),
-    });
+  async createCombo(combo: Omit<ComboPack, 'id'>): Promise<ComboPack> {
+    try {
+      return await request<ComboPack>('/data-review/combos', {
+        method: 'POST',
+        body: JSON.stringify(combo),
+      });
+    } catch (err) {
+      if (isDemoMode()) {
+        const list = readDemoList(DEMO_COMBOS_KEY, DEFAULT_DEMO_COMBOS);
+        const created: ComboPack = { ...combo, id: `combo-${Date.now()}` };
+        writeDemoList(DEMO_COMBOS_KEY, [...list, created]);
+        return created;
+      }
+      throw err;
+    }
   },
 
-  updateCombo(id: string, combo: Partial<ComboPack>): Promise<ComboPack> {
-    return request<ComboPack>(`/data-review/combos/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(combo),
-    });
+  async updateCombo(id: string, combo: Partial<ComboPack>): Promise<ComboPack> {
+    try {
+      return await request<ComboPack>(`/data-review/combos/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(combo),
+      });
+    } catch (err) {
+      if (isDemoMode()) {
+        const list = readDemoList(DEMO_COMBOS_KEY, DEFAULT_DEMO_COMBOS);
+        const updated = list.map((c) => (c.id === id ? { ...c, ...combo } : c));
+        writeDemoList(DEMO_COMBOS_KEY, updated);
+        return updated.find((c) => c.id === id)!;
+      }
+      throw err;
+    }
   },
 
-  deleteCombo(id: string): Promise<{ success: boolean }> {
-    return request<{ success: boolean }>(`/data-review/combos/${id}`, {
-      method: 'DELETE',
-    });
+  async deleteCombo(id: string): Promise<{ success: boolean }> {
+    try {
+      return await request<{ success: boolean }>(`/data-review/combos/${id}`, {
+        method: 'DELETE',
+      });
+    } catch (err) {
+      if (isDemoMode()) {
+        const list = readDemoList(DEMO_COMBOS_KEY, DEFAULT_DEMO_COMBOS);
+        writeDemoList(DEMO_COMBOS_KEY, list.filter((c) => c.id !== id));
+        return { success: true };
+      }
+      throw err;
+    }
   },
 };
 

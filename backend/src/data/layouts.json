@@ -16,6 +16,13 @@
         "path": "/data-review",
         "icon": "data-review",
         "enabled": true
+      },
+      {
+        "id": "master-data",
+        "label": "Master data management",
+        "path": "/master-data",
+        "icon": "master-data",
+        "enabled": true
       }
     ],
     "headerControls": {
@@ -91,6 +98,13 @@
         "label": "Data review",
         "path": "/data-review",
         "icon": "data-review",
+        "enabled": false
+      },
+      {
+        "id": "master-data",
+        "label": "Master data management",
+        "path": "/master-data",
+        "icon": "master-data",
         "enabled": false
       }
     ],

@@ -1,0 +1,584 @@
+export type MasterDataTabId =
+  | 'new_products'
+  | 'transitions'
+  | 'product_changes'
+  | 'end_of_life';
+
+export type MasterDataStatus = 'Draft' | 'Submitted' | 'Approved' | 'Applied';
+
+export type ProductChangeType = 'pack_size' | 'flavour' | 'uom';
+
+export const MASTER_DATA_STATUS_ORDER: MasterDataStatus[] = [
+  'Draft',
+  'Submitted',
+  'Approved',
+  'Applied',
+];
+
+export const MASTER_DATA_MIN_MONTH = '2025-01';
+export const MASTER_DATA_MAX_MONTH = '2027-12';
+export const MASTER_DATA_MIN_DATE = '2025-01-01';
+export const MASTER_DATA_MAX_DATE = '2027-12-31';
+
+export interface MasterDataHistoryEntry {
+  id: string;
+  action: string;
+  status: MasterDataStatus;
+  userName: string;
+  timestamp: string;
+  note?: string;
+}
+
+interface MasterDataBaseRecord {
+  id: string;
+  tab: MasterDataTabId;
+  status: MasterDataStatus;
+  history: MasterDataHistoryEntry[];
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+}
+
+export interface NewProductRecord extends MasterDataBaseRecord {
+  tab: 'new_products';
+  dummyCode: string;
+  name: string;
+  category: string;
+  sopGroup: string;
+  brand: string;
+  likeItemSku: string;
+  launchDate: string;
+  upliftPct: number;
+}
+
+export interface TransitionLaunchRecord extends MasterDataBaseRecord {
+  tab: 'transitions';
+  oldSkuOrDummyCode: string;
+  newSku: string;
+  effectiveDate: string;
+  historyTransferPct: number;
+  notes?: string;
+}
+
+export interface ProductChangeRecord extends MasterDataBaseRecord {
+  tab: 'product_changes';
+  changeType: ProductChangeType;
+  oldSkuCode: string;
+  newSkuCode: string;
+  description: string;
+  uom: string;
+  effectiveDate: string;
+}
+
+export interface EndOfLifeRecord extends MasterDataBaseRecord {
+  tab: 'end_of_life';
+  sku: string;
+  lastSaleMonth: string;
+  replacementSku?: string;
+  reason: string;
+}
+
+export type MasterDataRecord =
+  | NewProductRecord
+  | TransitionLaunchRecord
+  | ProductChangeRecord
+  | EndOfLifeRecord;
+
+export type MasterDataCreateInput =
+  | Omit<NewProductRecord, 'id' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'>
+  | Omit<TransitionLaunchRecord, 'id' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'>
+  | Omit<ProductChangeRecord, 'id' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'>
+  | Omit<EndOfLifeRecord, 'id' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'>;
+
+export type MasterDataUpdateInput = Partial<
+  Omit<NewProductRecord, 'id' | 'tab' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'> &
+    Omit<TransitionLaunchRecord, 'id' | 'tab' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'> &
+    Omit<ProductChangeRecord, 'id' | 'tab' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'> &
+    Omit<EndOfLifeRecord, 'id' | 'tab' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'>
+>;
+
+export interface MasterDataValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+export function getNextMasterDataStatus(current: MasterDataStatus): MasterDataStatus | null {
+  const idx = MASTER_DATA_STATUS_ORDER.indexOf(current);
+  if (idx === -1 || idx >= MASTER_DATA_STATUS_ORDER.length - 1) return null;
+  return MASTER_DATA_STATUS_ORDER[idx + 1];
+}
+
+export function isDateInAllowedRange(value: string): boolean {
+  const trimmed = (value || '').trim();
+  if (!trimmed) return false;
+  if (/^\d{4}-\d{2}$/.test(trimmed)) {
+    const [y, m] = trimmed.split('-').map(Number);
+    if (m < 1 || m > 12) return false;
+    return trimmed >= MASTER_DATA_MIN_MONTH && trimmed <= MASTER_DATA_MAX_MONTH;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (
+      dt.getUTCFullYear() !== y ||
+      dt.getUTCMonth() !== m - 1 ||
+      dt.getUTCDate() !== d
+    ) {
+      return false;
+    }
+    return trimmed >= MASTER_DATA_MIN_DATE && trimmed <= MASTER_DATA_MAX_DATE;
+  }
+  return false;
+}
+
+function normalizeCode(code: string | undefined): string {
+  return (code || '').trim().toUpperCase();
+}
+
+function getEffectiveMonth(record: Pick<MasterDataRecord, 'tab'> & Record<string, any>): string {
+  if (record.tab === 'new_products') return (record.launchDate || '').slice(0, 7);
+  if (record.tab === 'transitions') return (record.effectiveDate || '').slice(0, 7);
+  if (record.tab === 'product_changes') return (record.effectiveDate || '').slice(0, 7);
+  if (record.tab === 'end_of_life') return (record.lastSaleMonth || '').slice(0, 7);
+  return '';
+}
+
+function getAffectedSkus(record: Pick<MasterDataRecord, 'tab'> & Record<string, any>): string[] {
+  if (record.tab === 'new_products') {
+    return [normalizeCode(record.dummyCode)].filter(Boolean);
+  }
+  if (record.tab === 'transitions') {
+    return [normalizeCode(record.oldSkuOrDummyCode), normalizeCode(record.newSku)].filter(Boolean);
+  }
+  if (record.tab === 'product_changes') {
+    return [normalizeCode(record.oldSkuCode), normalizeCode(record.newSkuCode)].filter(Boolean);
+  }
+  if (record.tab === 'end_of_life') {
+    return [normalizeCode(record.sku)].filter(Boolean);
+  }
+  return [];
+}
+
+function getCreatedCode(record: Pick<MasterDataRecord, 'tab'> & Record<string, any>): string {
+  if (record.tab === 'new_products') return normalizeCode(record.dummyCode);
+  if (record.tab === 'transitions') return normalizeCode(record.newSku);
+  if (record.tab === 'product_changes') return normalizeCode(record.newSkuCode);
+  return '';
+}
+
+export function validateMasterDataRecord(
+  candidate: MasterDataCreateInput,
+  existingRecords: MasterDataRecord[],
+  excludeId?: string
+): MasterDataValidationResult {
+  const errors: string[] = [];
+  const others = existingRecords.filter((r) => r.id !== excludeId);
+
+  if (candidate.tab === 'new_products') {
+    if (!candidate.dummyCode?.trim()) errors.push('Dummy SKU code is required.');
+    if (!candidate.name?.trim()) errors.push('Product name is required.');
+    if (!candidate.likeItemSku?.trim()) errors.push('Like-item SKU is required.');
+    if (!candidate.launchDate?.trim()) {
+      errors.push('Launch date is required.');
+    } else if (!isDateInAllowedRange(candidate.launchDate)) {
+      errors.push('Launch date must be between Jan 2025 and Dec 2027.');
+    }
+  } else if (candidate.tab === 'transitions') {
+    if (!candidate.oldSkuOrDummyCode?.trim()) errors.push('Old SKU or dummy code is required.');
+    if (!candidate.newSku?.trim()) errors.push('New SKU code is required.');
+    if (
+      candidate.oldSkuOrDummyCode?.trim() &&
+      candidate.newSku?.trim() &&
+      normalizeCode(candidate.oldSkuOrDummyCode) === normalizeCode(candidate.newSku)
+    ) {
+      errors.push('Old SKU / dummy code and New SKU must be different.');
+    }
+    if (!candidate.effectiveDate?.trim()) {
+      errors.push('Effective date is required.');
+    } else if (!isDateInAllowedRange(candidate.effectiveDate)) {
+      errors.push('Effective date must be between Jan 2025 and Dec 2027.');
+    }
+    const pct = Number(candidate.historyTransferPct);
+    if (Number.isNaN(pct) || pct < 0 || pct > 100) {
+      errors.push('History transfer % must be between 0 and 100.');
+    }
+  } else if (candidate.tab === 'product_changes') {
+    if (!candidate.changeType) errors.push('Change type is required.');
+    if (!candidate.oldSkuCode?.trim()) errors.push('Old SKU code is required.');
+    if (!candidate.newSkuCode?.trim()) errors.push('New SKU code is required.');
+    if (
+      candidate.oldSkuCode?.trim() &&
+      candidate.newSkuCode?.trim() &&
+      normalizeCode(candidate.oldSkuCode) === normalizeCode(candidate.newSkuCode)
+    ) {
+      errors.push('Old SKU code and New SKU code must be different.');
+    }
+    if (!candidate.description?.trim()) errors.push('Description is required.');
+    if (!candidate.uom?.trim()) errors.push('UoM is required.');
+    if (!candidate.effectiveDate?.trim()) {
+      errors.push('Effective date is required.');
+    } else if (!isDateInAllowedRange(candidate.effectiveDate)) {
+      errors.push('Effective date must be between Jan 2025 and Dec 2027.');
+    }
+  } else if (candidate.tab === 'end_of_life') {
+    if (!candidate.sku?.trim()) errors.push('SKU is required.');
+    if (!candidate.lastSaleMonth?.trim()) {
+      errors.push('Last sale month is required.');
+    } else if (!isDateInAllowedRange(candidate.lastSaleMonth)) {
+      errors.push('Last sale month must be between Jan 2025 and Dec 2027.');
+    }
+    if (
+      candidate.replacementSku?.trim() &&
+      normalizeCode(candidate.replacementSku) === normalizeCode(candidate.sku)
+    ) {
+      errors.push('Replacement SKU must differ from the retiring SKU.');
+    }
+    if (!candidate.reason?.trim()) errors.push('Reason is required.');
+  }
+
+  // Duplicate SKU code checks
+  const createdCode = getCreatedCode(candidate);
+  if (createdCode) {
+    const dup = others.find((r) => getCreatedCode(r) === createdCode);
+    if (dup) {
+      errors.push(`Duplicate SKU code "${createdCode}" already exists in master data changes.`);
+    }
+  }
+  if (candidate.tab === 'end_of_life' && candidate.sku?.trim()) {
+    const eolSku = normalizeCode(candidate.sku);
+    const dupEol = others.find(
+      (r) => r.tab === 'end_of_life' && normalizeCode(r.sku) === eolSku
+    );
+    if (dupEol) {
+      errors.push(`End of life record for SKU "${eolSku}" already exists.`);
+    }
+  }
+
+  // Overlapping changes on one SKU
+  const candidateMonth = getEffectiveMonth(candidate);
+  const candidateSkus = getAffectedSkus(candidate);
+  if (candidateMonth && candidateSkus.length > 0) {
+    for (const other of others) {
+      const otherMonth = getEffectiveMonth(other);
+      const otherSkus = getAffectedSkus(other);
+      const sharedSku = candidateSkus.find((s) => otherSkus.includes(s));
+      if (!sharedSku) continue;
+
+      if (otherMonth && otherMonth === candidateMonth) {
+        errors.push(
+          `Overlapping change on SKU "${sharedSku}" in ${candidateMonth}.`
+        );
+        break;
+      }
+
+      if (
+        other.tab === 'end_of_life' &&
+        normalizeCode(other.sku) === sharedSku &&
+        candidateMonth > otherMonth
+      ) {
+        errors.push(
+          `SKU "${sharedSku}" is scheduled for End of life in ${otherMonth}; cannot schedule a change in ${candidateMonth}.`
+        );
+        break;
+      }
+
+      if (
+        candidate.tab === 'end_of_life' &&
+        normalizeCode(candidate.sku) === sharedSku &&
+        otherMonth > candidateMonth
+      ) {
+        errors.push(
+          `SKU "${sharedSku}" has a planned change in ${otherMonth}; End of life cannot precede it (${candidateMonth}).`
+        );
+        break;
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+export function createMasterDataRecord(
+  records: MasterDataRecord[],
+  input: MasterDataCreateInput,
+  userName: string
+): { record: MasterDataRecord; records: MasterDataRecord[] } {
+  const validation = validateMasterDataRecord(input, records);
+  if (!validation.valid) {
+    throw new Error(validation.errors[0]);
+  }
+
+  const now = new Date().toISOString();
+  const base: MasterDataBaseRecord = {
+    id: `md-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    tab: input.tab,
+    status: 'Draft',
+    createdAt: now,
+    updatedAt: now,
+    createdBy: userName,
+    history: [
+      {
+        id: `hist-${Date.now()}`,
+        action: 'Created',
+        status: 'Draft',
+        userName,
+        timestamp: now,
+      },
+    ],
+  };
+
+  let record: MasterDataRecord;
+  if (input.tab === 'new_products') {
+    record = {
+      ...base,
+      tab: 'new_products',
+      dummyCode: input.dummyCode.trim(),
+      name: input.name.trim(),
+      category: input.category,
+      sopGroup: input.sopGroup,
+      brand: input.brand,
+      likeItemSku: input.likeItemSku.trim(),
+      launchDate: input.launchDate,
+      upliftPct: Number(input.upliftPct) || 0,
+    };
+  } else if (input.tab === 'transitions') {
+    record = {
+      ...base,
+      tab: 'transitions',
+      oldSkuOrDummyCode: input.oldSkuOrDummyCode.trim(),
+      newSku: input.newSku.trim(),
+      effectiveDate: input.effectiveDate,
+      historyTransferPct:
+        input.historyTransferPct === undefined ? 100 : Number(input.historyTransferPct),
+      notes: input.notes?.trim() || undefined,
+    };
+  } else if (input.tab === 'product_changes') {
+    record = {
+      ...base,
+      tab: 'product_changes',
+      changeType: input.changeType,
+      oldSkuCode: input.oldSkuCode.trim(),
+      newSkuCode: input.newSkuCode.trim(),
+      description: input.description.trim(),
+      uom: input.uom.trim(),
+      effectiveDate: input.effectiveDate,
+    };
+  } else {
+    record = {
+      ...base,
+      tab: 'end_of_life',
+      sku: input.sku.trim(),
+      lastSaleMonth: input.lastSaleMonth,
+      replacementSku: input.replacementSku?.trim() || undefined,
+      reason: input.reason.trim(),
+    };
+  }
+
+  return { record, records: [record, ...records] };
+}
+
+export function updateMasterDataRecord(
+  records: MasterDataRecord[],
+  id: string,
+  patch: MasterDataUpdateInput,
+  userName: string
+): { record: MasterDataRecord; records: MasterDataRecord[] } {
+  const existing = records.find((r) => r.id === id);
+  if (!existing) {
+    throw new Error('Master data record not found.');
+  }
+
+  const merged = { ...existing, ...patch, tab: existing.tab } as MasterDataCreateInput;
+  const validation = validateMasterDataRecord(merged, records, id);
+  if (!validation.valid) {
+    throw new Error(validation.errors[0]);
+  }
+
+  const now = new Date().toISOString();
+  const updated: MasterDataRecord = {
+    ...existing,
+    ...patch,
+    id: existing.id,
+    tab: existing.tab,
+    updatedAt: now,
+    history: [
+      ...existing.history,
+      {
+        id: `hist-${Date.now()}`,
+        action: 'Updated',
+        status: existing.status,
+        userName,
+        timestamp: now,
+      },
+    ],
+  } as MasterDataRecord;
+
+  return {
+    record: updated,
+    records: records.map((r) => (r.id === id ? updated : r)),
+  };
+}
+
+export function advanceMasterDataRecordStatus(
+  records: MasterDataRecord[],
+  id: string,
+  userName: string,
+  note?: string
+): { record: MasterDataRecord; records: MasterDataRecord[] } {
+  const existing = records.find((r) => r.id === id);
+  if (!existing) {
+    throw new Error('Master data record not found.');
+  }
+
+  const nextStatus = getNextMasterDataStatus(existing.status);
+  if (!nextStatus) {
+    throw new Error(`Record is already in final status "${existing.status}".`);
+  }
+
+  const now = new Date().toISOString();
+  const updated: MasterDataRecord = {
+    ...existing,
+    status: nextStatus,
+    updatedAt: now,
+    history: [
+      ...existing.history,
+      {
+        id: `hist-${Date.now()}`,
+        action: `Moved to ${nextStatus}`,
+        status: nextStatus,
+        userName,
+        timestamp: now,
+        note: note?.trim() || undefined,
+      },
+    ],
+  };
+
+  return {
+    record: updated,
+    records: records.map((r) => (r.id === id ? updated : r)),
+  };
+}
+
+export function deleteMasterDataRecord(
+  records: MasterDataRecord[],
+  id: string
+): MasterDataRecord[] {
+  return records.filter((r) => r.id !== id);
+}
+
+export function getInitialMasterDataSeed(): MasterDataRecord[] {
+  return [
+    {
+      id: 'md-seed-npd-1',
+      tab: 'new_products',
+      dummyCode: 'NPD-2026-001',
+      name: 'Dove Scalp Detox Serum 150ml',
+      category: 'Personal Care',
+      sopGroup: 'Hair Care',
+      brand: 'Dove',
+      likeItemSku: 'Dove Nourishing Shampoo',
+      launchDate: '2026-03-01',
+      upliftPct: 12,
+      status: 'Approved',
+      createdAt: '2026-11-10T09:15:00.000Z',
+      updatedAt: '2026-11-14T14:20:00.000Z',
+      createdBy: 'Nishtha Agarwal',
+      history: [
+        {
+          id: 'h-1',
+          action: 'Created',
+          status: 'Draft',
+          userName: 'Nishtha Agarwal',
+          timestamp: '2026-11-10T09:15:00.000Z',
+        },
+        {
+          id: 'h-2',
+          action: 'Moved to Submitted',
+          status: 'Submitted',
+          userName: 'Nishtha Agarwal',
+          timestamp: '2026-11-12T11:00:00.000Z',
+        },
+        {
+          id: 'h-3',
+          action: 'Moved to Approved',
+          status: 'Approved',
+          userName: 'Nishtha Agarwal',
+          timestamp: '2026-11-14T14:20:00.000Z',
+        },
+      ],
+    },
+    {
+      id: 'md-seed-tr-1',
+      tab: 'transitions',
+      oldSkuOrDummyCode: 'NPD-2026-002',
+      newSku: 'SKU-DOVE-450ML-R2',
+      effectiveDate: '2026-06-01',
+      historyTransferPct: 100,
+      notes: 'Dummy NPD code transition to SAP material code',
+      status: 'Submitted',
+      createdAt: '2026-11-15T10:30:00.000Z',
+      updatedAt: '2026-11-16T08:45:00.000Z',
+      createdBy: 'Nishtha Agarwal',
+      history: [
+        {
+          id: 'h-4',
+          action: 'Created',
+          status: 'Draft',
+          userName: 'Nishtha Agarwal',
+          timestamp: '2026-11-15T10:30:00.000Z',
+        },
+        {
+          id: 'h-5',
+          action: 'Moved to Submitted',
+          status: 'Submitted',
+          userName: 'Nishtha Agarwal',
+          timestamp: '2026-11-16T08:45:00.000Z',
+        },
+      ],
+    },
+    {
+      id: 'md-seed-pc-1',
+      tab: 'product_changes',
+      changeType: 'pack_size',
+      oldSkuCode: 'SKU-SURF-1000G',
+      newSkuCode: 'SKU-SURF-900G',
+      description: 'Surf Excel Matic Liquid pack resize 1L to 900ml',
+      uom: 'Cases',
+      effectiveDate: '2026-08-01',
+      status: 'Draft',
+      createdAt: '2026-11-16T11:00:00.000Z',
+      updatedAt: '2026-11-16T11:00:00.000Z',
+      createdBy: 'Nishtha Agarwal',
+      history: [
+        {
+          id: 'h-6',
+          action: 'Created',
+          status: 'Draft',
+          userName: 'Nishtha Agarwal',
+          timestamp: '2026-11-16T11:00:00.000Z',
+        },
+      ],
+    },
+    {
+      id: 'md-seed-eol-1',
+      tab: 'end_of_life',
+      sku: 'SKU-KNORR-SOUP-LEGACY',
+      lastSaleMonth: '2026-12',
+      replacementSku: 'SKU-KNORR-SOUP-V2',
+      reason: 'Formula & packaging consolidation',
+      status: 'Draft',
+      createdAt: '2026-11-17T09:00:00.000Z',
+      updatedAt: '2026-11-17T09:00:00.000Z',
+      createdBy: 'Nishtha Agarwal',
+      history: [
+        {
+          id: 'h-7',
+          action: 'Created',
+          status: 'Draft',
+          userName: 'Nishtha Agarwal',
+          timestamp: '2026-11-17T09:00:00.000Z',
+        },
+      ],
+    },
+  ];
+}

@@ -7,6 +7,7 @@ export const ROUTES = {
   DASHBOARD: '/dashboard',
   LEADERSHIP: '/leadership',
   DATA_REVIEW: '/data-review',
+  MASTER_DATA: '/master-data',
   NOT_FOUND: '/404',
 } as const;
 
