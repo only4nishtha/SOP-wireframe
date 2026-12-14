@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Users, Scale, IndianRupee } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { CycleFrozenBanner } from '../components/layout/CycleFrozenBanner';
 import { CatalogPlanningCard } from '../components/master-data/CatalogPlanningCard';
+import { MasterDataSectionCard } from '../components/master-data/MasterDataSectionCard';
 import { SpecialPacksCard } from '../components/data-review/SpecialPacksCard';
 import { labels } from '../constants/labels';
 import { useAuthStore } from '../store/authStore';
@@ -17,6 +19,9 @@ export const MasterDataPage: React.FC = () => {
   const [collapsedMap, setCollapsedMap] = useState<Record<string, boolean>>({
     catalog: false,
     packs: false,
+    customer: false,
+    uom: false,
+    list_price: false,
   });
 
   const toggleSectionCollapse = useCallback((id: string) => {
@@ -110,6 +115,42 @@ export const MasterDataPage: React.FC = () => {
             orderNumber={2}
             isCollapsed={collapsedMap.packs}
             onToggleCollapse={() => toggleSectionCollapse('packs')}
+          />
+        </div>
+
+        <div id="customer" className="scroll-mt-[72px]">
+          <MasterDataSectionCard
+            tab="customer_planning"
+            orderNumber={3}
+            title={labels.masterData.sections.customer.label}
+            subtitle={labels.masterData.sections.customer.subtitle}
+            icon={Users}
+            isCollapsed={collapsedMap.customer}
+            onToggleCollapse={() => toggleSectionCollapse('customer')}
+          />
+        </div>
+
+        <div id="uom" className="scroll-mt-[72px]">
+          <MasterDataSectionCard
+            tab="uom"
+            orderNumber={4}
+            title={labels.masterData.sections.uom.label}
+            subtitle={labels.masterData.sections.uom.subtitle}
+            icon={Scale}
+            isCollapsed={collapsedMap.uom}
+            onToggleCollapse={() => toggleSectionCollapse('uom')}
+          />
+        </div>
+
+        <div id="list_price" className="scroll-mt-[72px]">
+          <MasterDataSectionCard
+            tab="list_price"
+            orderNumber={5}
+            title={labels.masterData.sections.listPrice.label}
+            subtitle={labels.masterData.sections.listPrice.subtitle}
+            icon={IndianRupee}
+            isCollapsed={collapsedMap.list_price}
+            onToggleCollapse={() => toggleSectionCollapse('list_price')}
           />
         </div>
       </div>

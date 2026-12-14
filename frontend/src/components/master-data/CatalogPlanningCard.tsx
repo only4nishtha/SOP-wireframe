@@ -72,17 +72,24 @@ export const CatalogPlanningCard: React.FC<CatalogPlanningCardProps> = ({
   );
 
   const countsByTab = useMemo(() => {
-    const map: Record<MasterDataTabId, number> = {
+    const map: Record<string, number> = {
       new_products: 0,
       transitions: 0,
       product_changes: 0,
       end_of_life: 0,
     };
     for (const r of allRecords) {
-      map[r.tab] = (map[r.tab] || 0) + 1;
+      if (TABS.includes(r.tab)) {
+        map[r.tab] = (map[r.tab] || 0) + 1;
+      }
     }
     return map;
   }, [allRecords]);
+
+  const catalogCount = useMemo(
+    () => allRecords.filter((r) => TABS.includes(r.tab)).length,
+    [allRecords]
+  );
 
   const handleToggle = () => {
     if (onToggleCollapse) onToggleCollapse();
@@ -196,7 +203,7 @@ export const CatalogPlanningCard: React.FC<CatalogPlanningCardProps> = ({
 
         <div className="flex items-center gap-3 shrink-0">
           <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-primary-50 text-primary-700 border border-primary-100">
-            {allRecords.length} records
+            {catalogCount} records
           </span>
           {isCollapsed ? (
             <ChevronDown className="w-5 h-5 text-text-disabled" />

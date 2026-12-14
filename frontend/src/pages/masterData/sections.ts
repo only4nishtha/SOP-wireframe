@@ -1,9 +1,9 @@
-import { ClipboardList, Package, LucideIcon } from 'lucide-react';
+import { ClipboardList, Package, Users, Scale, IndianRupee, LucideIcon } from 'lucide-react';
 import { create } from 'zustand';
 import { labels } from '../../constants/labels';
 
 export interface MasterDataSection {
-  id: 'catalog' | 'packs';
+  id: 'catalog' | 'packs' | 'customer' | 'uom' | 'list_price';
   n: number;
   label: string;
   short: string;
@@ -24,6 +24,27 @@ export const MASTER_DATA_SECTIONS: MasterDataSection[] = [
     label: labels.masterData.sections.packs.label,
     short: labels.masterData.sections.packs.short,
     icon: Package,
+  },
+  {
+    id: 'customer',
+    n: 3,
+    label: labels.masterData.sections.customer.label,
+    short: labels.masterData.sections.customer.short,
+    icon: Users,
+  },
+  {
+    id: 'uom',
+    n: 4,
+    label: labels.masterData.sections.uom.label,
+    short: labels.masterData.sections.uom.short,
+    icon: Scale,
+  },
+  {
+    id: 'list_price',
+    n: 5,
+    label: labels.masterData.sections.listPrice.label,
+    short: labels.masterData.sections.listPrice.short,
+    icon: IndianRupee,
   },
 ];
 

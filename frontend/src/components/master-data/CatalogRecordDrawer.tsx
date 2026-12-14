@@ -6,7 +6,10 @@ import { labels } from '../../constants/labels';
 import { metaService } from '../../services/metaService';
 import { HierarchyNode } from '../../types';
 import {
+  calculatePriceChangePct,
+  CustomerPlanningAction,
   getNextMasterDataStatus,
+  MASTER_DATA_APG_OPTIONS,
   MASTER_DATA_MAX_DATE,
   MASTER_DATA_MAX_MONTH,
   MASTER_DATA_MIN_DATE,
@@ -35,6 +38,19 @@ interface CatalogRecordDrawerProps {
 }
 
 const UOM_OPTIONS = ['Units', 'Cases', 'Kg', 'Ltr', 'ml', 'g'];
+
+const CUSTOMER_SUGGESTIONS = [
+  'Reliance Retail',
+  'DMart',
+  'Amazon',
+  'Flipkart',
+  'Blinkit',
+  'BigBasket',
+  'Zepto',
+  'South Region Distributors',
+  'North Region Distributors',
+  'West Region Distributors',
+];
 
 export const statusBadgeClass = (status: MasterDataStatus): string => {
   switch (status) {
@@ -93,6 +109,26 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
   const [lastSaleMonth, setLastSaleMonth] = useState('2026-12');
   const [replacementSku, setReplacementSku] = useState('');
   const [reason, setReason] = useState('');
+
+  // Customer planning fields
+  const [customerAction, setCustomerAction] = useState<CustomerPlanningAction>('move_apg');
+  const [customer, setCustomer] = useState('');
+  const [fromApg, setFromApg] = useState<string>(MASTER_DATA_APG_OPTIONS[0]);
+  const [toApg, setToApg] = useState<string>(MASTER_DATA_APG_OPTIONS[1]);
+
+  // UoM fields
+  const [baseUom, setBaseUom] = useState('Units');
+  const [unitsPerCase, setUnitsPerCase] = useState('12');
+  const [kgOrLPerUnit, setKgOrLPerUnit] = useState('0.25');
+  const [newBaseUom, setNewBaseUom] = useState('Units');
+  const [newUnitsPerCase, setNewUnitsPerCase] = useState('16');
+  const [newKgOrLPerUnit, setNewKgOrLPerUnit] = useState('0.25');
+
+  // List price fields
+  const [apg, setApg] = useState('');
+  const [currentPricePerCase, setCurrentPricePerCase] = useState('2000');
+  const [newPricePerCase, setNewPricePerCase] = useState('2150');
+  const [validFrom, setValidFrom] = useState('2026-06-01');
 
   const hierarchyQuery = useQuery({
     queryKey: ['hierarchy', 'product'],
@@ -172,6 +208,28 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
         setLastSaleMonth(editingRecord.lastSaleMonth);
         setReplacementSku(editingRecord.replacementSku || '');
         setReason(editingRecord.reason);
+      } else if (editingRecord.tab === 'customer_planning') {
+        setCustomerAction(editingRecord.actionType);
+        setCustomer(editingRecord.customer);
+        setFromApg(editingRecord.fromApg || MASTER_DATA_APG_OPTIONS[0]);
+        setToApg(editingRecord.toApg);
+        setEffectiveDate(editingRecord.effectiveDate);
+        setHistoryTransferPct(String(editingRecord.historyTransferPct));
+      } else if (editingRecord.tab === 'uom') {
+        setSku(editingRecord.sku);
+        setBaseUom(editingRecord.baseUom);
+        setUnitsPerCase(String(editingRecord.unitsPerCase));
+        setKgOrLPerUnit(String(editingRecord.kgOrLPerUnit));
+        setNewBaseUom(editingRecord.newBaseUom);
+        setNewUnitsPerCase(String(editingRecord.newUnitsPerCase));
+        setNewKgOrLPerUnit(String(editingRecord.newKgOrLPerUnit));
+        setEffectiveDate(editingRecord.effectiveDate);
+      } else if (editingRecord.tab === 'list_price') {
+        setSku(editingRecord.sku);
+        setApg(editingRecord.apg || '');
+        setCurrentPricePerCase(String(editingRecord.currentPricePerCase));
+        setNewPricePerCase(String(editingRecord.newPricePerCase));
+        setValidFrom(editingRecord.validFrom);
       }
       return;
     }
@@ -210,6 +268,23 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
     setLastSaleMonth('2026-12');
     setReplacementSku('');
     setReason('');
+
+    setCustomerAction('move_apg');
+    setCustomer('');
+    setFromApg(MASTER_DATA_APG_OPTIONS[0]);
+    setToApg(MASTER_DATA_APG_OPTIONS[1]);
+
+    setBaseUom('Units');
+    setUnitsPerCase('12');
+    setKgOrLPerUnit('0.25');
+    setNewBaseUom('Units');
+    setNewUnitsPerCase('16');
+    setNewKgOrLPerUnit('0.25');
+
+    setApg('');
+    setCurrentPricePerCase('2000');
+    setNewPricePerCase('2150');
+    setValidFrom('2026-06-01');
   }, [isOpen, editingRecord, categories, productNodes, allRecords, skuSuggestions]);
 
   const handleCategoryChange = (catName: string) => {
@@ -271,12 +346,47 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
         effectiveDate,
       };
     }
+    if (tab === 'end_of_life') {
+      return {
+        tab: 'end_of_life',
+        sku: sku.trim(),
+        lastSaleMonth,
+        replacementSku: replacementSku.trim() || undefined,
+        reason: reason.trim(),
+      };
+    }
+    if (tab === 'customer_planning') {
+      return {
+        tab: 'customer_planning',
+        actionType: customerAction,
+        customer: customer.trim(),
+        fromApg: customerAction === 'move_apg' ? fromApg : undefined,
+        toApg,
+        effectiveDate,
+        historyTransferPct:
+          historyTransferPct.trim() === '' ? 100 : Number(historyTransferPct),
+      };
+    }
+    if (tab === 'uom') {
+      return {
+        tab: 'uom',
+        sku: sku.trim(),
+        baseUom: baseUom.trim(),
+        unitsPerCase: Number(unitsPerCase),
+        kgOrLPerUnit: Number(kgOrLPerUnit),
+        newBaseUom: newBaseUom.trim(),
+        newUnitsPerCase: Number(newUnitsPerCase),
+        newKgOrLPerUnit: Number(newKgOrLPerUnit),
+        effectiveDate,
+      };
+    }
     return {
-      tab: 'end_of_life',
+      tab: 'list_price',
       sku: sku.trim(),
-      lastSaleMonth,
-      replacementSku: replacementSku.trim() || undefined,
-      reason: reason.trim(),
+      apg: apg.trim() || undefined,
+      currentPricePerCase: Number(currentPricePerCase),
+      newPricePerCase: Number(newPricePerCase),
+      validFrom,
     };
   };
 
@@ -315,6 +425,15 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
   const nextStatus = editingRecord
     ? getNextMasterDataStatus(editingRecord.status)
     : null;
+
+  const calculatedPctChange = useMemo(
+    () =>
+      calculatePriceChangePct(
+        Number(currentPricePerCase),
+        Number(newPricePerCase)
+      ),
+    [currentPricePerCase, newPricePerCase]
+  );
 
   const inputClass =
     'w-full px-3 py-2 text-xs bg-surface text-text-primary border border-border-strong rounded-card focus:outline-none focus:ring-2 focus:ring-primary-500';
@@ -730,6 +849,351 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
                 onChange={(e) => setReason(e.target.value)}
                 className={inputClass}
                 placeholder="Reason for retirement / phase-out"
+                required
+              />
+            </div>
+          </>
+        )}
+
+        {tab === 'customer_planning' && (
+          <>
+            <datalist id="master-data-customer-suggestions">
+              {CUSTOMER_SUGGESTIONS.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+
+            <div>
+              <label className={labelClass}>
+                {labels.masterData.fields.customerAction}
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {(['add_customer', 'move_apg'] as CustomerPlanningAction[]).map(
+                  (act) => (
+                    <button
+                      key={act}
+                      type="button"
+                      onClick={() => setCustomerAction(act)}
+                      className={`px-3 py-2 rounded-card text-xs font-semibold border transition-colors cursor-pointer ${
+                        customerAction === act
+                          ? 'bg-primary-700 text-white border-primary-700'
+                          : 'bg-surface text-text-secondary border-border-strong hover:bg-bg-page'
+                      }`}
+                    >
+                      {act === 'add_customer'
+                        ? labels.masterData.actions.addCustomer
+                        : labels.masterData.actions.moveApg}
+                    </button>
+                  )
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label className={labelClass}>{labels.masterData.fields.customer}</label>
+              <input
+                type="text"
+                list="master-data-customer-suggestions"
+                value={customer}
+                onChange={(e) => setCustomer(e.target.value)}
+                className={inputClass}
+                placeholder="e.g. Blinkit or DMart"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {customerAction === 'move_apg' && (
+                <div>
+                  <label className={labelClass}>
+                    {labels.masterData.fields.fromApg}
+                  </label>
+                  <select
+                    value={fromApg}
+                    onChange={(e) => setFromApg(e.target.value)}
+                    className={inputClass}
+                  >
+                    {MASTER_DATA_APG_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div className={customerAction === 'add_customer' ? 'sm:col-span-2' : ''}>
+                <label className={labelClass}>{labels.masterData.fields.toApg}</label>
+                <select
+                  value={toApg}
+                  onChange={(e) => setToApg(e.target.value)}
+                  className={inputClass}
+                >
+                  {MASTER_DATA_APG_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass}>
+                  {labels.masterData.fields.effectiveDate}
+                </label>
+                <input
+                  type="date"
+                  value={effectiveDate}
+                  min={MASTER_DATA_MIN_DATE}
+                  max={MASTER_DATA_MAX_DATE}
+                  onChange={(e) => setEffectiveDate(e.target.value)}
+                  className={inputClass}
+                  required
+                />
+              </div>
+              <div>
+                <label className={labelClass}>
+                  {labels.masterData.fields.historyTransferPct}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={historyTransferPct}
+                  onChange={(e) => setHistoryTransferPct(e.target.value)}
+                  className={inputClass}
+                  required
+                />
+              </div>
+            </div>
+          </>
+        )}
+
+        {tab === 'uom' && (
+          <>
+            <div>
+              <label className={labelClass}>{labels.masterData.fields.sku}</label>
+              <input
+                type="text"
+                list="master-data-sku-suggestions"
+                value={sku}
+                onChange={(e) => setSku(e.target.value)}
+                className={inputClass}
+                placeholder="Select or enter SKU"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className={labelClass}>
+                  {labels.masterData.fields.baseUom}
+                </label>
+                <select
+                  value={baseUom}
+                  onChange={(e) => setBaseUom(e.target.value)}
+                  className={inputClass}
+                >
+                  {UOM_OPTIONS.map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>
+                  {labels.masterData.fields.unitsPerCase}
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0.001"
+                  value={unitsPerCase}
+                  onChange={(e) => setUnitsPerCase(e.target.value)}
+                  className={inputClass}
+                  required
+                />
+              </div>
+              <div>
+                <label className={labelClass}>
+                  {labels.masterData.fields.kgOrLPerUnit}
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0.001"
+                  value={kgOrLPerUnit}
+                  onChange={(e) => setKgOrLPerUnit(e.target.value)}
+                  className={inputClass}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className={labelClass}>
+                  {labels.masterData.fields.newBaseUom}
+                </label>
+                <select
+                  value={newBaseUom}
+                  onChange={(e) => setNewBaseUom(e.target.value)}
+                  className={inputClass}
+                >
+                  {UOM_OPTIONS.map((u) => (
+                    <option key={u} value={u}>
+                      {u}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>
+                  {labels.masterData.fields.newUnitsPerCase}
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0.001"
+                  value={newUnitsPerCase}
+                  onChange={(e) => setNewUnitsPerCase(e.target.value)}
+                  className={inputClass}
+                  required
+                />
+              </div>
+              <div>
+                <label className={labelClass}>
+                  {labels.masterData.fields.newKgOrLPerUnit}
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0.001"
+                  value={newKgOrLPerUnit}
+                  onChange={(e) => setNewKgOrLPerUnit(e.target.value)}
+                  className={inputClass}
+                  required
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className={labelClass}>
+                {labels.masterData.fields.effectiveDate}
+              </label>
+              <input
+                type="date"
+                value={effectiveDate}
+                min={MASTER_DATA_MIN_DATE}
+                max={MASTER_DATA_MAX_DATE}
+                onChange={(e) => setEffectiveDate(e.target.value)}
+                className={inputClass}
+                required
+              />
+            </div>
+          </>
+        )}
+
+        {tab === 'list_price' && (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass}>{labels.masterData.fields.sku}</label>
+                <input
+                  type="text"
+                  list="master-data-sku-suggestions"
+                  value={sku}
+                  onChange={(e) => setSku(e.target.value)}
+                  className={inputClass}
+                  placeholder="Select or enter SKU"
+                  required
+                />
+              </div>
+              <div>
+                <label className={labelClass}>
+                  {labels.masterData.fields.apgOptional}
+                </label>
+                <select
+                  value={apg}
+                  onChange={(e) => setApg(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">{labels.masterData.fields.allApgs}</option>
+                  {MASTER_DATA_APG_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className={labelClass}>
+                  {labels.masterData.fields.currentPricePerCase}
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0.01"
+                  value={currentPricePerCase}
+                  onChange={(e) => setCurrentPricePerCase(e.target.value)}
+                  className={inputClass}
+                  required
+                />
+              </div>
+              <div>
+                <label className={labelClass}>
+                  {labels.masterData.fields.newPricePerCase}
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0.01"
+                  value={newPricePerCase}
+                  onChange={(e) => setNewPricePerCase(e.target.value)}
+                  className={inputClass}
+                  required
+                />
+              </div>
+              <div>
+                <label className={labelClass}>
+                  {labels.masterData.fields.pctChange}
+                </label>
+                <div
+                  className={`px-3 py-2 text-xs font-semibold rounded-card border ${
+                    Math.abs(calculatedPctChange) > 10
+                      ? 'bg-warning-bg text-warning border-warning/30'
+                      : 'bg-bg-page text-text-primary border-border'
+                  }`}
+                >
+                  {calculatedPctChange > 0 ? '+' : ''}
+                  {calculatedPctChange}%
+                </div>
+              </div>
+            </div>
+
+            {Math.abs(calculatedPctChange) > 10 && (
+              <div className="flex items-start gap-2 p-2.5 rounded-card bg-warning-bg border border-warning/30 text-warning text-xs">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{labels.masterData.drawer.priceChangeWarning(calculatedPctChange)}</span>
+              </div>
+            )}
+
+            <div>
+              <label className={labelClass}>
+                {labels.masterData.fields.validFrom}
+              </label>
+              <input
+                type="date"
+                value={validFrom}
+                min={MASTER_DATA_MIN_DATE}
+                max={MASTER_DATA_MAX_DATE}
+                onChange={(e) => setValidFrom(e.target.value)}
+                className={inputClass}
                 required
               />
             </div>

@@ -2,11 +2,23 @@ export type MasterDataTabId =
   | 'new_products'
   | 'transitions'
   | 'product_changes'
-  | 'end_of_life';
+  | 'end_of_life'
+  | 'customer_planning'
+  | 'uom'
+  | 'list_price';
 
 export type MasterDataStatus = 'Draft' | 'Submitted' | 'Approved' | 'Applied';
 
 export type ProductChangeType = 'pack_size' | 'flavour' | 'uom';
+
+export type CustomerPlanningAction = 'add_customer' | 'move_apg';
+
+export const MASTER_DATA_APG_OPTIONS = [
+  'Modern trade',
+  'General trade',
+  'E-commerce',
+  'Quick commerce',
+] as const;
 
 export const MASTER_DATA_STATUS_ORDER: MasterDataStatus[] = [
   'Draft',
@@ -78,24 +90,74 @@ export interface EndOfLifeRecord extends MasterDataBaseRecord {
   reason: string;
 }
 
+export interface CustomerPlanningRecord extends MasterDataBaseRecord {
+  tab: 'customer_planning';
+  actionType: CustomerPlanningAction;
+  customer: string;
+  fromApg?: string;
+  toApg: string;
+  effectiveDate: string;
+  historyTransferPct: number;
+}
+
+export interface UomRecord extends MasterDataBaseRecord {
+  tab: 'uom';
+  sku: string;
+  baseUom: string;
+  unitsPerCase: number;
+  kgOrLPerUnit: number;
+  newBaseUom: string;
+  newUnitsPerCase: number;
+  newKgOrLPerUnit: number;
+  effectiveDate: string;
+}
+
+export interface ListPriceRecord extends MasterDataBaseRecord {
+  tab: 'list_price';
+  sku: string;
+  apg?: string;
+  currentPricePerCase: number;
+  newPricePerCase: number;
+  pctChange: number;
+  validFrom: string;
+}
+
 export type MasterDataRecord =
   | NewProductRecord
   | TransitionLaunchRecord
   | ProductChangeRecord
-  | EndOfLifeRecord;
+  | EndOfLifeRecord
+  | CustomerPlanningRecord
+  | UomRecord
+  | ListPriceRecord;
 
 export type MasterDataCreateInput =
   | Omit<NewProductRecord, 'id' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'>
   | Omit<TransitionLaunchRecord, 'id' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'>
   | Omit<ProductChangeRecord, 'id' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'>
-  | Omit<EndOfLifeRecord, 'id' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'>;
+  | Omit<EndOfLifeRecord, 'id' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'>
+  | Omit<CustomerPlanningRecord, 'id' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'>
+  | Omit<UomRecord, 'id' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'>
+  | Omit<ListPriceRecord, 'id' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy' | 'pctChange'> & {
+      pctChange?: number;
+    };
 
 export type MasterDataUpdateInput = Partial<
   Omit<NewProductRecord, 'id' | 'tab' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'> &
     Omit<TransitionLaunchRecord, 'id' | 'tab' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'> &
     Omit<ProductChangeRecord, 'id' | 'tab' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'> &
-    Omit<EndOfLifeRecord, 'id' | 'tab' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'>
+    Omit<EndOfLifeRecord, 'id' | 'tab' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'> &
+    Omit<CustomerPlanningRecord, 'id' | 'tab' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'> &
+    Omit<UomRecord, 'id' | 'tab' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'> &
+    Omit<ListPriceRecord, 'id' | 'tab' | 'status' | 'history' | 'createdAt' | 'updatedAt' | 'createdBy'>
 >;
+
+export function calculatePriceChangePct(currentPrice: number, newPrice: number): number {
+  if (!currentPrice || currentPrice <= 0 || Number.isNaN(currentPrice) || Number.isNaN(newPrice)) {
+    return 0;
+  }
+  return Math.round(((newPrice - currentPrice) / currentPrice) * 10000) / 100;
+}
 
 export interface MasterDataValidationResult {
   valid: boolean;
@@ -234,6 +296,78 @@ export function validateMasterDataRecord(
       errors.push('Replacement SKU must differ from the retiring SKU.');
     }
     if (!candidate.reason?.trim()) errors.push('Reason is required.');
+  } else if (candidate.tab === 'customer_planning') {
+    if (!candidate.customer?.trim()) errors.push('Customer is required.');
+    if (!candidate.toApg?.trim()) errors.push('To APG is required.');
+    if (candidate.actionType === 'move_apg') {
+      if (!candidate.fromApg?.trim()) errors.push('From APG is required when moving a customer.');
+      if (
+        candidate.fromApg?.trim() &&
+        candidate.toApg?.trim() &&
+        candidate.fromApg.trim().toLowerCase() === candidate.toApg.trim().toLowerCase()
+      ) {
+        errors.push('From APG and To APG must be different.');
+      }
+    }
+    if (!candidate.effectiveDate?.trim()) {
+      errors.push('Effective date is required.');
+    } else if (!isDateInAllowedRange(candidate.effectiveDate)) {
+      errors.push('Effective date must be between Jan 2025 and Dec 2027.');
+    }
+    const pct = Number(candidate.historyTransferPct);
+    if (Number.isNaN(pct) || pct < 0 || pct > 100) {
+      errors.push('History transfer % must be between 0 and 100.');
+    }
+  } else if (candidate.tab === 'uom') {
+    if (!candidate.sku?.trim()) errors.push('SKU is required.');
+    if (!candidate.baseUom?.trim()) errors.push('Current base UoM is required.');
+    if (!candidate.newBaseUom?.trim()) errors.push('New base UoM is required.');
+    const uomNums = [
+      { val: Number(candidate.unitsPerCase), label: 'Current units per case' },
+      { val: Number(candidate.kgOrLPerUnit), label: 'Current kg/L per unit' },
+      { val: Number(candidate.newUnitsPerCase), label: 'New units per case' },
+      { val: Number(candidate.newKgOrLPerUnit), label: 'New kg/L per unit' },
+    ];
+    for (const item of uomNums) {
+      if (Number.isNaN(item.val) || item.val <= 0) {
+        errors.push(`${item.label} must be greater than 0.`);
+      }
+    }
+    if (!candidate.effectiveDate?.trim()) {
+      errors.push('Effective date is required.');
+    } else if (!isDateInAllowedRange(candidate.effectiveDate)) {
+      errors.push('Effective date must be between Jan 2025 and Dec 2027.');
+    }
+  } else if (candidate.tab === 'list_price') {
+    if (!candidate.sku?.trim()) errors.push('SKU is required.');
+    const curr = Number(candidate.currentPricePerCase);
+    const next = Number(candidate.newPricePerCase);
+    if (Number.isNaN(curr) || curr <= 0) {
+      errors.push('Current ₹ per case must be greater than 0.');
+    }
+    if (Number.isNaN(next) || next <= 0) {
+      errors.push('New ₹ per case must be greater than 0.');
+    }
+    if (!candidate.validFrom?.trim()) {
+      errors.push('Valid from date is required.');
+    } else if (!isDateInAllowedRange(candidate.validFrom)) {
+      errors.push('Valid from date must be between Jan 2025 and Dec 2027.');
+    } else if (candidate.sku?.trim()) {
+      const skuNorm = normalizeCode(candidate.sku);
+      const candApg = (candidate.apg || '').trim().toLowerCase();
+      const overlap = others.find((r) => {
+        if (r.tab !== 'list_price') return false;
+        if (normalizeCode(r.sku) !== skuNorm) return false;
+        if (r.validFrom !== candidate.validFrom) return false;
+        const otherApg = (r.apg || '').trim().toLowerCase();
+        return !candApg || !otherApg || candApg === otherApg;
+      });
+      if (overlap) {
+        errors.push(
+          `Overlapping list price date for SKU "${skuNorm}" (${candidate.apg || 'All APGs'}) on ${candidate.validFrom}.`
+        );
+      }
+    }
   }
 
   // Duplicate SKU code checks
@@ -363,7 +497,7 @@ export function createMasterDataRecord(
       uom: input.uom.trim(),
       effectiveDate: input.effectiveDate,
     };
-  } else {
+  } else if (input.tab === 'end_of_life') {
     record = {
       ...base,
       tab: 'end_of_life',
@@ -371,6 +505,44 @@ export function createMasterDataRecord(
       lastSaleMonth: input.lastSaleMonth,
       replacementSku: input.replacementSku?.trim() || undefined,
       reason: input.reason.trim(),
+    };
+  } else if (input.tab === 'customer_planning') {
+    record = {
+      ...base,
+      tab: 'customer_planning',
+      actionType: input.actionType,
+      customer: input.customer.trim(),
+      fromApg: input.actionType === 'move_apg' ? input.fromApg?.trim() : undefined,
+      toApg: input.toApg.trim(),
+      effectiveDate: input.effectiveDate,
+      historyTransferPct:
+        input.historyTransferPct === undefined ? 100 : Number(input.historyTransferPct),
+    };
+  } else if (input.tab === 'uom') {
+    record = {
+      ...base,
+      tab: 'uom',
+      sku: input.sku.trim(),
+      baseUom: input.baseUom.trim(),
+      unitsPerCase: Number(input.unitsPerCase),
+      kgOrLPerUnit: Number(input.kgOrLPerUnit),
+      newBaseUom: input.newBaseUom.trim(),
+      newUnitsPerCase: Number(input.newUnitsPerCase),
+      newKgOrLPerUnit: Number(input.newKgOrLPerUnit),
+      effectiveDate: input.effectiveDate,
+    };
+  } else {
+    const curr = Number(input.currentPricePerCase);
+    const next = Number(input.newPricePerCase);
+    record = {
+      ...base,
+      tab: 'list_price',
+      sku: input.sku.trim(),
+      apg: input.apg?.trim() || undefined,
+      currentPricePerCase: curr,
+      newPricePerCase: next,
+      pctChange: calculatePriceChangePct(curr, next),
+      validFrom: input.validFrom,
     };
   }
 
@@ -395,9 +567,19 @@ export function updateMasterDataRecord(
   }
 
   const now = new Date().toISOString();
+  const extraPatch: Record<string, any> = {};
+  if (existing.tab === 'list_price') {
+    const curr = Number((merged as any).currentPricePerCase);
+    const next = Number((merged as any).newPricePerCase);
+    extraPatch.pctChange = calculatePriceChangePct(curr, next);
+  } else if (existing.tab === 'customer_planning' && (merged as any).actionType === 'add_customer') {
+    extraPatch.fromApg = undefined;
+  }
+
   const updated: MasterDataRecord = {
     ...existing,
     ...patch,
+    ...extraPatch,
     id: existing.id,
     tab: existing.tab,
     updatedAt: now,
@@ -577,6 +759,98 @@ export function getInitialMasterDataSeed(): MasterDataRecord[] {
           status: 'Draft',
           userName: 'Nishtha Agarwal',
           timestamp: '2026-11-17T09:00:00.000Z',
+        },
+      ],
+    },
+    {
+      id: 'md-seed-cust-1',
+      tab: 'customer_planning',
+      actionType: 'move_apg',
+      customer: 'Blinkit',
+      fromApg: 'E-commerce',
+      toApg: 'Quick commerce',
+      effectiveDate: '2026-04-01',
+      historyTransferPct: 100,
+      status: 'Submitted',
+      createdAt: '2026-11-18T09:00:00.000Z',
+      updatedAt: '2026-11-18T10:15:00.000Z',
+      createdBy: 'Nishtha Agarwal',
+      history: [
+        {
+          id: 'h-8',
+          action: 'Created',
+          status: 'Draft',
+          userName: 'Nishtha Agarwal',
+          timestamp: '2026-11-18T09:00:00.000Z',
+        },
+        {
+          id: 'h-9',
+          action: 'Moved to Submitted',
+          status: 'Submitted',
+          userName: 'Nishtha Agarwal',
+          timestamp: '2026-11-18T10:15:00.000Z',
+        },
+      ],
+    },
+    {
+      id: 'md-seed-uom-1',
+      tab: 'uom',
+      sku: 'Dove Nourishing Shampoo',
+      baseUom: 'Units',
+      unitsPerCase: 12,
+      kgOrLPerUnit: 0.25,
+      newBaseUom: 'Units',
+      newUnitsPerCase: 16,
+      newKgOrLPerUnit: 0.25,
+      effectiveDate: '2026-05-01',
+      status: 'Draft',
+      createdAt: '2026-11-19T09:00:00.000Z',
+      updatedAt: '2026-11-19T09:00:00.000Z',
+      createdBy: 'Nishtha Agarwal',
+      history: [
+        {
+          id: 'h-10',
+          action: 'Created',
+          status: 'Draft',
+          userName: 'Nishtha Agarwal',
+          timestamp: '2026-11-19T09:00:00.000Z',
+        },
+      ],
+    },
+    {
+      id: 'md-seed-lp-1',
+      tab: 'list_price',
+      sku: 'Surf Excel Matic Liquid 1L',
+      apg: 'Modern trade',
+      currentPricePerCase: 2400,
+      newPricePerCase: 2592,
+      pctChange: 8,
+      validFrom: '2026-06-01',
+      status: 'Approved',
+      createdAt: '2026-11-20T09:00:00.000Z',
+      updatedAt: '2026-11-21T11:30:00.000Z',
+      createdBy: 'Nishtha Agarwal',
+      history: [
+        {
+          id: 'h-11',
+          action: 'Created',
+          status: 'Draft',
+          userName: 'Nishtha Agarwal',
+          timestamp: '2026-11-20T09:00:00.000Z',
+        },
+        {
+          id: 'h-12',
+          action: 'Moved to Submitted',
+          status: 'Submitted',
+          userName: 'Nishtha Agarwal',
+          timestamp: '2026-11-20T14:00:00.000Z',
+        },
+        {
+          id: 'h-13',
+          action: 'Moved to Approved',
+          status: 'Approved',
+          userName: 'Nishtha Agarwal',
+          timestamp: '2026-11-21T11:30:00.000Z',
         },
       ],
     },
