@@ -805,6 +805,11 @@ export const labels = {
       duplicate: 'Duplicate',
       sendBackToDraft: 'Send back to Draft',
       advance: (nextStatus: string) => `Move to ${nextStatus}`,
+      nextStep: {
+        Draft: 'Submit',
+        Submitted: 'Approve',
+        Approved: 'Apply',
+      },
       saveCreate: 'Create record',
       saveEdit: 'Save changes',
       cancel: 'Cancel',

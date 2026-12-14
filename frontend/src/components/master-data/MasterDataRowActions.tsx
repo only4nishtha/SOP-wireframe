@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  ArrowRightCircle,
   Copy,
   Edit2,
   Eye,
@@ -26,6 +25,9 @@ interface MasterDataRowActionsProps {
   onDelete: (id: string) => Promise<void> | void;
 }
 
+const iconBtnBase =
+  'w-8 h-8 rounded inline-flex items-center justify-center shrink-0 transition-colors cursor-pointer disabled:opacity-50';
+
 export const MasterDataRowActions: React.FC<MasterDataRowActionsProps> = ({
   record,
   isBusy,
@@ -41,11 +43,15 @@ export const MasterDataRowActions: React.FC<MasterDataRowActionsProps> = ({
   const canDelete = canDeleteMasterDataRecord(record);
   const canSendBack = canSendBackToDraft(record);
   const nextStatus = getNextMasterDataStatus(record.status);
+  const nextStepLabel =
+    record.status !== 'Applied'
+      ? labels.masterData.actions.nextStep[record.status]
+      : undefined;
 
   if (confirmingDelete && canDelete) {
     return (
-      <td className="py-2.5 px-3 text-right whitespace-nowrap">
-        <div className="inline-flex items-center gap-1.5">
+      <td className="py-2 px-3 text-right whitespace-nowrap align-middle">
+        <div className="inline-flex items-center justify-end gap-1.5 flex-nowrap">
           <span className="text-[11px] font-medium text-negative hidden sm:inline">
             {labels.masterData.drawer.deleteConfirmPrompt}
           </span>
@@ -56,7 +62,7 @@ export const MasterDataRowActions: React.FC<MasterDataRowActionsProps> = ({
               await onDelete(record.id);
               setConfirmingDelete(false);
             }}
-            className="px-2 py-1 rounded border border-negative/40 bg-negative-bg text-negative text-[11px] font-semibold hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+            className="h-8 px-2.5 rounded border border-negative/40 bg-negative-bg text-negative text-[11px] font-semibold hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50 whitespace-nowrap"
           >
             {labels.masterData.actions.confirmDelete}
           </button>
@@ -64,7 +70,7 @@ export const MasterDataRowActions: React.FC<MasterDataRowActionsProps> = ({
             type="button"
             disabled={isBusy}
             onClick={() => setConfirmingDelete(false)}
-            className="px-2 py-1 rounded border border-border bg-surface text-text-secondary text-[11px] font-medium hover:bg-bg-page transition-colors cursor-pointer"
+            className="h-8 px-2.5 rounded border border-border bg-surface text-text-secondary text-[11px] font-medium hover:bg-bg-page transition-colors cursor-pointer whitespace-nowrap"
           >
             {labels.masterData.actions.cancel}
           </button>
@@ -74,54 +80,46 @@ export const MasterDataRowActions: React.FC<MasterDataRowActionsProps> = ({
   }
 
   return (
-    <td className="py-2.5 px-3 text-right whitespace-nowrap">
-      <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
-        {nextStatus && (
+    <td className="py-2 px-3 text-right whitespace-nowrap align-middle">
+      <div className="inline-flex items-center justify-end gap-1 flex-nowrap">
+        {nextStatus && nextStepLabel ? (
           <button
             type="button"
             disabled={isBusy}
             onClick={() => onAdvance(record.id)}
             title={labels.masterData.actions.advance(nextStatus)}
-            className="px-2 py-1 rounded border border-primary-300 bg-primary-50 text-primary-700 text-[11px] font-semibold hover:bg-primary-100 transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-50"
+            aria-label={labels.masterData.actions.advance(nextStatus)}
+            className="w-[72px] h-8 px-2 rounded border border-primary-300 bg-primary-50 text-primary-700 text-[11px] font-semibold hover:bg-primary-100 transition-colors cursor-pointer inline-flex items-center justify-center shrink-0 whitespace-nowrap disabled:opacity-50"
           >
-            <ArrowRightCircle className="w-3 h-3" />
-            <span className="hidden sm:inline">{nextStatus}</span>
-          </button>
-        )}
-
-        {canEdit ? (
-          <button
-            type="button"
-            onClick={() => onOpenRecord(record)}
-            className="px-2 py-1 rounded border border-border bg-surface text-text-secondary hover:text-primary-700 hover:border-primary-300 text-[11px] font-medium transition-colors cursor-pointer inline-flex items-center gap-1"
-            title={labels.masterData.actions.edit}
-          >
-            <Edit2 className="w-3 h-3" />
-            <span>{labels.masterData.actions.edit}</span>
+            {nextStepLabel}
           </button>
         ) : (
-          <button
-            type="button"
-            onClick={() => onOpenRecord(record)}
-            className="px-2 py-1 rounded border border-border bg-surface text-text-secondary hover:text-primary-700 hover:border-primary-300 text-[11px] font-medium transition-colors cursor-pointer inline-flex items-center gap-1"
-            title={labels.masterData.actions.view}
-          >
-            <Eye className="w-3 h-3" />
-            <span>{labels.masterData.actions.view}</span>
-          </button>
+          <span className="w-[72px] h-8 shrink-0" aria-hidden="true" />
         )}
 
-        {canSendBack && (
+        <button
+          type="button"
+          onClick={() => onOpenRecord(record)}
+          title={canEdit ? labels.masterData.actions.edit : labels.masterData.actions.view}
+          aria-label={canEdit ? labels.masterData.actions.edit : labels.masterData.actions.view}
+          className={`${iconBtnBase} text-text-secondary hover:text-primary-700 hover:bg-primary-50`}
+        >
+          {canEdit ? <Edit2 className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+        </button>
+
+        {canSendBack ? (
           <button
             type="button"
             disabled={isBusy}
             onClick={() => onSendBackToDraft(record.id)}
             title={labels.masterData.actions.sendBackToDraft}
-            className="px-2 py-1 rounded border border-warning/30 bg-warning-bg text-warning text-[11px] font-medium hover:opacity-90 transition-opacity cursor-pointer inline-flex items-center gap-1 disabled:opacity-50"
+            aria-label={labels.masterData.actions.sendBackToDraft}
+            className={`${iconBtnBase} text-text-secondary hover:text-primary-700 hover:bg-primary-50`}
           >
-            <RotateCcw className="w-3 h-3" />
-            <span className="hidden md:inline">{labels.masterData.actions.sendBackToDraft}</span>
+            <RotateCcw className="w-4 h-4" />
           </button>
+        ) : (
+          <span className="w-8 h-8 shrink-0" aria-hidden="true" />
         )}
 
         <button
@@ -129,23 +127,25 @@ export const MasterDataRowActions: React.FC<MasterDataRowActionsProps> = ({
           disabled={isBusy}
           onClick={() => onDuplicate(record)}
           title={labels.masterData.actions.duplicate}
-          className="px-2 py-1 rounded border border-border bg-surface text-text-secondary hover:text-primary-700 hover:border-primary-300 text-[11px] font-medium transition-colors cursor-pointer inline-flex items-center gap-1 disabled:opacity-50"
+          aria-label={labels.masterData.actions.duplicate}
+          className={`${iconBtnBase} text-text-secondary hover:text-primary-700 hover:bg-primary-50`}
         >
-          <Copy className="w-3 h-3" />
-          <span className="hidden lg:inline">{labels.masterData.actions.duplicate}</span>
+          <Copy className="w-4 h-4" />
         </button>
 
-        {canDelete && (
+        {canDelete ? (
           <button
             type="button"
             disabled={isBusy}
             onClick={() => setConfirmingDelete(true)}
             title={labels.masterData.actions.delete}
-            className="px-2 py-1 rounded border border-negative/30 bg-negative-bg text-negative text-[11px] font-medium hover:opacity-90 transition-opacity cursor-pointer inline-flex items-center gap-1 disabled:opacity-50"
+            aria-label={labels.masterData.actions.delete}
+            className={`${iconBtnBase} text-negative hover:bg-negative-bg`}
           >
-            <Trash2 className="w-3 h-3" />
-            <span className="hidden lg:inline">{labels.masterData.actions.delete}</span>
+            <Trash2 className="w-4 h-4" />
           </button>
+        ) : (
+          <span className="w-8 h-8 shrink-0" aria-hidden="true" />
         )}
       </div>
     </td>
