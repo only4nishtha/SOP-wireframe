@@ -11,6 +11,16 @@ function parseEdits(raw: unknown): DataQueryParams['edits'] {
   return raw as DataQueryParams['edits'];
 }
 
+function parseItemIds(raw: unknown): string[] | undefined {
+  if (!raw) return undefined;
+  const list = typeof raw === 'string'
+    ? raw.split(',').map((s) => s.trim()).filter(Boolean)
+    : Array.isArray(raw)
+      ? raw.map(String).filter(Boolean)
+      : [];
+  return list.length > 0 ? list : undefined;
+}
+
 function extractParams(req: AuthenticatedRequest): DataQueryParams {
   return {
     productLevel: req.query.productLevel ? Number(req.query.productLevel) as any : undefined,
@@ -23,6 +33,8 @@ function extractParams(req: AuthenticatedRequest): DataQueryParams {
     planningCycle: req.query.planningCycle as string | undefined,
     compareTo: req.query.compareTo as string | undefined,
     activity: req.query.activity as string | undefined,
+    scenarioId: req.query.scenarioId as string | undefined,
+    itemIds: parseItemIds(req.query.itemIds),
     // TODO: apply salesBasis & packView when backend data supports it
     salesBasis: req.query.salesBasis as string | undefined,
     packView: req.query.packView as string | undefined,

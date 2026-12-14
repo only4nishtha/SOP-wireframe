@@ -168,36 +168,58 @@ export const HierarchyTreePicker: React.FC<HierarchyTreePickerProps> = ({
   const expandAll = () => setExpanded(new Set(nodes.filter(n => childMap[n.id]).map(n => n.id)));
   const collapseAll = () => setExpanded(new Set());
 
-  // Search filter: visible nodes = nodes matching + their ancestors
-  const matchIds = useMemo(() => {
-    if (!search.trim()) return null;
-    const q = search.toLowerCase();
+  const trimmedQuery = search.trim().toLowerCase();
+
+  // Search filter: visible nodes = matching nodes + all their ancestors
+  const searchState = useMemo(() => {
+    if (!trimmedQuery) return null;
     const matched = new Set<string>();
+    const ancestors = new Set<string>();
     for (const n of nodes) {
-      if (n.name.toLowerCase().includes(q)) {
+      if (n.name.toLowerCase().includes(trimmedQuery)) {
         matched.add(n.id);
-        // Add ancestors
-        let cur = n;
-        while (cur.parentId) {
+        let cur: HierarchyNode | undefined = n;
+        while (cur?.parentId) {
           matched.add(cur.parentId);
-          cur = nodeById.get(cur.parentId)!;
-          if (!cur) break;
+          ancestors.add(cur.parentId);
+          cur = nodeById.get(cur.parentId);
         }
       }
     }
-    return matched;
-  }, [search, nodes, nodeById]);
+    return { matched, ancestors };
+  }, [trimmedQuery, nodes, nodeById]);
 
-  // Auto-expand when searching
+  const matchIds = searchState?.matched ?? null;
+
+  // Auto-expand all ancestors of matching nodes when searching; clearing search restores `expanded`
   const visibleExpanded = useMemo(() => {
-    if (!matchIds) return expanded;
+    if (!searchState) return expanded;
     const ex = new Set(expanded);
-    for (const id of matchIds) {
-      const n = nodeById.get(id);
-      if (n?.parentId) ex.add(id);
+    for (const id of searchState.ancestors) {
+      ex.add(id);
     }
     return ex;
-  }, [matchIds, expanded, nodeById]);
+  }, [searchState, expanded]);
+
+  function highlightMatch(text: string, query: string): React.ReactNode {
+    if (!query) return text;
+    const lowerText = text.toLowerCase();
+    const parts: React.ReactNode[] = [];
+    let start = 0;
+    let idx = lowerText.indexOf(query, start);
+    while (idx !== -1) {
+      if (idx > start) parts.push(text.slice(start, idx));
+      parts.push(
+        <mark key={idx} className="bg-yellow-200 text-text-primary rounded-sm px-0.5">
+          {text.slice(idx, idx + query.length)}
+        </mark>
+      );
+      start = idx + query.length;
+      idx = lowerText.indexOf(query, start);
+    }
+    if (start < text.length) parts.push(text.slice(start));
+    return parts.length > 0 ? parts : text;
+  }
 
   function renderNode(nodeId: string, depth = 0): React.ReactNode {
     const n = nodeById.get(nodeId);
@@ -209,7 +231,7 @@ export const HierarchyTreePicker: React.FC<HierarchyTreePickerProps> = ({
     const isExpanded = visibleExpanded.has(nodeId);
     const checkState = getCheckState(nodeId);
     const lv = LEVEL_MAP[n.level];
-    const isMatch = matchIds && search && n.name.toLowerCase().includes(search.toLowerCase());
+    const isMatch = Boolean(matchIds && trimmedQuery && n.name.toLowerCase().includes(trimmedQuery));
 
     const handleKey = (e: KeyboardEvent<HTMLDivElement>) => {
       if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(nodeId); }
@@ -274,7 +296,7 @@ export const HierarchyTreePicker: React.FC<HierarchyTreePickerProps> = ({
 
           {/* Name */}
           <span className={`text-xs text-text-primary truncate ${isMatch ? 'font-semibold' : ''}`}>
-            {n.name}
+            {isMatch ? highlightMatch(n.name, trimmedQuery) : n.name}
           </span>
         </div>
 

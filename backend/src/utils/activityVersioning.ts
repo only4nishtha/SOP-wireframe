@@ -2,29 +2,44 @@ export interface SharedActivityScope {
   productLevel: 1 | 2 | 3 | 4 | 5;
   nodeIds: string[];
   apgs: string[];
+  timeGrain?: 'year' | 'half' | 'half_year' | 'quarter' | 'month' | 'week';
   monthRange: {
     from: string;
     to: string;
   };
 }
 
+export interface SharedActivityRowEntry {
+  nodeId: string;
+  apg: string;
+  sameInAllPeriods?: boolean;
+  uniformValue?: number;
+  byPeriod: Record<string, number>;
+}
+
 export interface SharedActivityUplift {
   mode: 'pct' | 'abs';
+  sameInAllPeriods?: boolean;
   byPeriod: Record<string, number>;
+  byRow?: Record<string, SharedActivityRowEntry>;
 }
 
 export interface SharedActivityOverride {
   level: 1 | 2 | 3 | 4 | 5;
   nodeId: string;
+  apg?: string;
   period: string;
   value: number;
 }
+
+export type SharedActivityKind = 'activity' | 'adjustment';
 
 export interface SharedActivityVersionSnapshot {
   version: number;
   savedAt: string;
   savedBy: string;
   note: string;
+  kind?: SharedActivityKind;
   name: string;
   driverIds: string[];
   notes: string;
@@ -36,6 +51,7 @@ export interface SharedActivityVersionSnapshot {
 
 export interface SharedActivityRecord {
   id: string;
+  kind?: SharedActivityKind;
   name: string;
   driverIds: string[];
   notes: string;
@@ -55,6 +71,7 @@ export interface SharedActivityRecord {
 }
 
 export interface ActivityPayloadInput {
+  kind?: SharedActivityKind;
   name: string;
   driverIds?: string[];
   notes?: string;
@@ -77,6 +94,7 @@ function cloneScope(scope: SharedActivityScope): SharedActivityScope {
     productLevel: scope.productLevel,
     nodeIds: [...(scope.nodeIds || [])],
     apgs: [...(scope.apgs || [])],
+    ...(scope.timeGrain ? { timeGrain: scope.timeGrain } : {}),
     monthRange: {
       from: scope.monthRange.from,
       to: scope.monthRange.to,
@@ -85,9 +103,19 @@ function cloneScope(scope: SharedActivityScope): SharedActivityScope {
 }
 
 function cloneUplift(uplift: SharedActivityUplift): SharedActivityUplift {
+  const clonedByRow: Record<string, SharedActivityRowEntry> | undefined = uplift.byRow
+    ? Object.fromEntries(
+        Object.entries(uplift.byRow).map(([k, v]) => [
+          k,
+          { ...v, byPeriod: { ...(v.byPeriod || {}) } },
+        ])
+      )
+    : undefined;
   return {
     mode: uplift.mode,
+    ...(uplift.sameInAllPeriods !== undefined ? { sameInAllPeriods: uplift.sameInAllPeriods } : {}),
     byPeriod: { ...(uplift.byPeriod || {}) },
+    ...(clonedByRow ? { byRow: clonedByRow } : {}),
   };
 }
 
@@ -103,8 +131,9 @@ export function createVersionedActivity<T extends SharedActivityRecord>(
   now: string,
   summary?: ActivityUpliftSummary
 ): T {
+  const kind: SharedActivityKind = input.kind === 'adjustment' ? 'adjustment' : 'activity';
   const trimmedName = input.name.trim();
-  const driverIds = [...(input.driverIds || [])];
+  const driverIds = input.driverIds && input.driverIds.length > 0 ? [input.driverIds[0]] : [];
   const notes = input.notes || '';
   const scope = cloneScope(input.scope);
   const inputLevel = input.inputLevel || scope.productLevel || 3;
@@ -116,6 +145,7 @@ export function createVersionedActivity<T extends SharedActivityRecord>(
     savedAt: now,
     savedBy,
     note: (input.note || '').trim(),
+    kind,
     name: trimmedName,
     driverIds: [...driverIds],
     notes,
@@ -127,6 +157,7 @@ export function createVersionedActivity<T extends SharedActivityRecord>(
 
   return {
     id,
+    kind,
     name: trimmedName,
     driverIds,
     notes,
@@ -155,8 +186,9 @@ export function applyActivityVersion<T extends SharedActivityRecord>(
 ): T {
   const existingVersions = Array.isArray(existing.versions) ? existing.versions : [];
   const nextVersion = (existing.version || existingVersions.length || 1) + 1;
+  const kind: SharedActivityKind = input.kind === 'adjustment' ? 'adjustment' : (input.kind === 'activity' ? 'activity' : (existing.kind || 'activity'));
   const trimmedName = input.name.trim();
-  const driverIds = [...(input.driverIds || [])];
+  const driverIds = input.driverIds && input.driverIds.length > 0 ? [input.driverIds[0]] : [];
   const notes = input.notes || '';
   const scope = cloneScope(input.scope);
   const inputLevel = input.inputLevel || scope.productLevel || 3;
@@ -168,6 +200,7 @@ export function applyActivityVersion<T extends SharedActivityRecord>(
     savedAt: now,
     savedBy,
     note: (input.note || '').trim(),
+    kind,
     name: trimmedName,
     driverIds: [...driverIds],
     notes,
@@ -179,6 +212,7 @@ export function applyActivityVersion<T extends SharedActivityRecord>(
 
   return {
     ...existing,
+    kind,
     name: trimmedName,
     driverIds,
     notes,
@@ -200,17 +234,19 @@ export function duplicateActivity<T extends SharedActivityRecord>(
   savedBy: string,
   now: string
 ): T {
+  const kind: SharedActivityKind = existing.kind || 'activity';
   const copyName = `${existing.name} (copy)`;
   const scope = cloneScope(existing.scope);
   const uplift = cloneUplift(existing.uplift);
   const overrides = cloneOverrides(existing.overrides);
-  const driverIds = [...(existing.driverIds || [])];
+  const driverIds = existing.driverIds && existing.driverIds.length > 0 ? [existing.driverIds[0]] : [];
 
   const snapshot: SharedActivityVersionSnapshot = {
     version: 1,
     savedAt: now,
     savedBy,
     note: `Duplicated from ${existing.name} v${existing.version || 1}`,
+    kind,
     name: copyName,
     driverIds: [...driverIds],
     notes: existing.notes || '',
@@ -223,6 +259,7 @@ export function duplicateActivity<T extends SharedActivityRecord>(
   return {
     ...existing,
     id: newId,
+    kind,
     name: copyName,
     driverIds,
     scope,

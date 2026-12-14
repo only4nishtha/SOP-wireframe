@@ -15,6 +15,13 @@ export class TableController {
       const planningCycle = req.query.planningCycle as string | undefined;
       const compareTo = req.query.compareTo as string | undefined;
       const activity = req.query.activity as string | undefined;
+      const scenarioId = req.query.scenarioId as string | undefined;
+      const rawItemIds = req.query.itemIds;
+      const itemIds = typeof rawItemIds === 'string'
+        ? rawItemIds.split(',').map((s) => s.trim()).filter(Boolean)
+        : Array.isArray(rawItemIds)
+          ? rawItemIds.map(String).filter(Boolean)
+          : undefined;
       // TODO: apply salesBasis & packView when backend data supports it
       const _salesBasis = req.query.salesBasis as string | undefined;
       const _packView = req.query.packView as string | undefined;
@@ -26,7 +33,7 @@ export class TableController {
       } else if (req.body?.edits) {
         edits = req.body.edits;
       }
-      const data = await tableService.getTable({ productLevel, scope, apg, timeGrain, measure, from, to, planningCycle, compareTo, activity, userId: req.user?.id, edits, filters: req.query });
+      const data = await tableService.getTable({ productLevel, scope, apg, timeGrain, measure, from, to, planningCycle, compareTo, activity, scenarioId, itemIds: itemIds && itemIds.length > 0 ? itemIds : undefined, userId: req.user?.id, edits, filters: req.query });
       res.json(data);
     } catch (err: any) {
       res.status(500).json({ error: err.message || 'Error fetching table data' });

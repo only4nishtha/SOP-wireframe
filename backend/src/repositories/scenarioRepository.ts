@@ -1,18 +1,13 @@
-import masterData from '../data/masterData.json';
 import { Scenario } from '../types';
 
 export class ScenarioRepository {
-  private scenarios: Scenario[] = masterData.scenarios.map((s) => {
-    if (s.id === 'scen_1') {
-      return { ...s, lastModified: new Date(Date.now() - 120000).toISOString() } as Scenario;
-    }
-    if (s.id === 'scen_2') {
-      return { ...s, lastModified: new Date(Date.now() - 86400000).toISOString() } as Scenario;
-    }
-    return s as Scenario;
-  });
+  private scenarios: Scenario[] = [];
 
   async listAll(): Promise<Scenario[]> {
+    return [...this.scenarios];
+  }
+
+  listAllSync(): Scenario[] {
     return [...this.scenarios];
   }
 
@@ -24,11 +19,18 @@ export class ScenarioRepository {
     return this.scenarios.find((s) => s.id === id);
   }
 
+  findByIdSync(id: string): Scenario | undefined {
+    return this.scenarios.find((s) => s.id === id);
+  }
+
   async findByNameForUser(name: string, userId: string): Promise<Scenario | undefined> {
     return this.scenarios.find((s) => s.userId === userId && s.name.trim().toLowerCase() === name.trim().toLowerCase());
   }
 
   async create(scenario: Scenario): Promise<Scenario> {
+    if (scenario.status === 'committed') {
+      this.uncommitAll();
+    }
     this.scenarios.unshift(scenario);
     return scenario;
   }
@@ -40,9 +42,18 @@ export class ScenarioRepository {
     return this.scenarios[index];
   }
 
+  private uncommitAll(): void {
+    for (const s of this.scenarios) {
+      if (s.status === 'committed') {
+        s.status = 'saved';
+      }
+    }
+  }
+
   async commit(id: string): Promise<Scenario | undefined> {
     const scenario = await this.findById(id);
     if (!scenario) return undefined;
+    this.uncommitAll();
     scenario.status = 'committed';
     scenario.lastModified = new Date().toISOString();
     return scenario;

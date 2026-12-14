@@ -9,6 +9,7 @@ import {
   CartesianGrid,
   Legend,
   LabelList,
+  Cell,
 } from 'recharts';
 import { StackedBarItem, ProductLevel } from '../../types';
 import { formatCompactNumber } from '../../utils/formatters';
@@ -119,11 +120,12 @@ export const StackedBarChart: React.FC<StackedBarChartProps> = ({
   isFullscreen = false,
 }) => {
   const { charts } = labels;
-  const { productLevel, scope, apg, measure, timeGrain, compare } = useViewStore();
+  const { productLevel, scope, apg, measure, timeGrain, compare, highlightChanges } = useViewStore();
   const measureLabel = measure === 'value' ? 'Value (₹)' : measure === 'cases' ? 'Cases' : 'Units';
 
   const [zoomRange, setZoomRange] = useState<[number, number]>([0, 100]);
   const [hoveredLabel, setHoveredLabel] = useState<AxisLabelHover | null>(null);
+  const [hoveredBarId, setHoveredBarId] = useState<string | null>(null);
   const plotContainerRef = useRef<HTMLDivElement>(null);
   const [plotSize, setPlotSize] = useState({ width: 0, height: 0 });
   const shownDeltaBoxesRef = useRef<Array<{ left: number; right: number; top: number; bottom: number }>>([]);
@@ -144,6 +146,7 @@ export const StackedBarChart: React.FC<StackedBarChartProps> = ({
   }, []);
 
   const isComparing = compare.on && Boolean(compare.b);
+  const isHighlightActive = highlightChanges && !isComparing;
   const categories = useMemo(() => data.map((d) => d.category), [data]);
   const xAxisLayout = useMemo(
     () =>
@@ -233,6 +236,10 @@ export const StackedBarChart: React.FC<StackedBarChartProps> = ({
       delta,
       segmentsA: normSegmentsA,
       segmentsB: normSegmentsB,
+      _inScope: item.inScope ?? true,
+      _inScopeSegments: item.inScopeSegments,
+      _changeDelta: item.changeDelta,
+      _changePct: item.changePct,
     };
   });
 
@@ -304,6 +311,11 @@ export const StackedBarChart: React.FC<StackedBarChartProps> = ({
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={chartData}
+                onMouseMove={(state: any) => {
+                  const activeId = state?.activePayload?.[0]?.payload?.id ?? null;
+                  if (activeId !== hoveredBarId) setHoveredBarId(activeId);
+                }}
+                onMouseLeave={() => setHoveredBarId(null)}
                 margin={{
                   top: isFullscreen ? (isComparing ? 26 : 18) : 4,
                   right: 15,
@@ -421,11 +433,23 @@ export const StackedBarChart: React.FC<StackedBarChartProps> = ({
                       }
 
                       const total = payload.reduce((acc, p) => acc + (Number(p.value) || 0), 0);
+                      const showChange = isHighlightActive && item._inScope && item._changeDelta !== undefined;
+                      const changeDelta = (item._changeDelta as number | undefined) ?? 0;
+                      const changePct = (item._changePct as number | undefined) ?? 0;
+                      const isChangePos = changeDelta >= 0;
+
                       return (
                         <div className="bg-surface border border-border p-2.5 text-xs shadow-md rounded-card space-y-1.5 z-50">
                           <div className="font-semibold text-text-primary border-b border-border pb-1">{item.category || label}</div>
                           {payload.map((p: any) => {
-                            const dotColor = p.color || APG_COLORS[p.name] || APG_COLOR_FALLBACK;
+                            const segInScope = item._inScopeSegments
+                              ? Boolean(item._inScopeSegments[p.name])
+                              : item._inScope;
+                            const isHovered = hoveredBarId !== null && hoveredBarId === item.id;
+                            const dotColor =
+                              !isHighlightActive || segInScope || isHovered
+                                ? APG_COLORS[p.name] || APG_COLOR_FALLBACK
+                                : 'var(--color-chart-muted)';
                             return (
                               <div key={p.name} className="flex justify-between items-center gap-4">
                                 <span className="flex items-center gap-1.5 font-medium text-text-primary">
@@ -443,6 +467,14 @@ export const StackedBarChart: React.FC<StackedBarChartProps> = ({
                             <span>{charts.tooltip.total}:</span>
                             <span className="tabular-nums">{formatCompactNumber(total, { isNeutral: true, measure })}</span>
                           </div>
+                          {showChange && (
+                            <div className={`flex justify-between gap-4 font-semibold ${isChangePos ? 'text-positive' : 'text-negative'}`}>
+                              <span>Change:</span>
+                              <span className="tabular-nums">
+                                {changeDelta === 0 ? '+0' : formatCompactNumber(changeDelta, { withSign: true, measure })} ({isChangePos ? '+' : ''}{changePct.toFixed(1)}%)
+                              </span>
+                            </div>
+                          )}
                         </div>
                       );
                     }
@@ -535,7 +567,20 @@ export const StackedBarChart: React.FC<StackedBarChartProps> = ({
                           if (idOrCategory) onDrillDown(idOrCategory);
                         }
                       }}
-                    />
+                    >
+                      {isHighlightActive &&
+                        chartData.map((entry, idx) => {
+                          const segInScope = entry._inScopeSegments
+                            ? Boolean(entry._inScopeSegments[cg])
+                            : entry._inScope;
+                          const isHovered = hoveredBarId !== null && hoveredBarId === entry.id;
+                          const segColor =
+                            segInScope || isHovered
+                              ? APG_COLORS[cg] || APG_COLOR_FALLBACK
+                              : 'var(--color-chart-muted)';
+                          return <Cell key={`cell-${cg}-${entry.id || idx}`} fill={segColor} />;
+                        })}
+                    </Bar>
                   ))
                 )}
               </BarChart>

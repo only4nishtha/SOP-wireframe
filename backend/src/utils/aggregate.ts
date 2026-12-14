@@ -3,13 +3,14 @@
  * One function ensures KPIs, charts, treemap and table always match.
  */
 import masterData from '../data/masterData.json';
-import { DATA_RANGE } from '../config';
+import { ACTUALS_CUTOFF, DATA_RANGE } from '../config';
 import { DraftEditOverlay } from '../types';
 import { activityRepository } from '../repositories/activityRepository';
+import { scenarioRepository } from '../repositories/scenarioRepository';
 
 export type MasterItem = typeof masterData.items[number];
 
-const TODAY = '2026-11-17';
+const TODAY = ACTUALS_CUTOFF;
 
 export interface PeriodInfo {
   label: string;
@@ -321,8 +322,11 @@ export interface AggregateParams {
   pastPeriodsOnly?: boolean;
   edits?: DraftEditOverlay[] | Record<string, DraftEditOverlay>;
   userId?: string;
+  scenarioId?: string;
+  itemIds?: string[];
   includeActivities?: boolean;
-  activityOverlay?: Array<{ fuId: string; apg: string; period: string; deltaUnits: number }>;
+  activityOverlay?: Array<{ fuId: string; apg: string; period: string; grain?: string; deltaUnits: number }>;
+  overlayKind?: 'activity' | 'adjustment';
 }
 
 export interface AggregatedGroup {
@@ -499,58 +503,138 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
     return delta;
   };
 
-  // Build activity delta lookup (enabled saved activities + optional preview overlay)
-  const activityDeltasByItem = new Map<string, Map<string, number>>();
-  const addActivityEntry = (fuId: string, apgName: string, period: string, deltaUnits: number) => {
+  // Build activity & adjustment delta lookups (enabled saved items + optional preview overlay)
+  type DeltaEntry = { period: string; grain: 'year' | 'half' | 'quarter' | 'month' | 'week'; deltaUnits: number };
+  const activityEntriesByItem = new Map<string, DeltaEntry[]>();
+  const adjOppEntriesByItem = new Map<string, DeltaEntry[]>();
+  const adjRiskEntriesByItem = new Map<string, DeltaEntry[]>();
+
+  const pushDelta = (
+    map: Map<string, DeltaEntry[]>,
+    fuId: string,
+    apgName: string,
+    period: string,
+    grain: 'year' | 'half' | 'quarter' | 'month' | 'week',
+    deltaUnits: number
+  ) => {
     if (!deltaUnits) return;
     const itemKey = `${fuId}__${apgName}`;
-    let pMap = activityDeltasByItem.get(itemKey);
-    if (!pMap) {
-      pMap = new Map<string, number>();
-      activityDeltasByItem.set(itemKey, pMap);
+    let list = map.get(itemKey);
+    if (!list) {
+      list = [];
+      map.set(itemKey, list);
     }
-    pMap.set(period, (pMap.get(period) || 0) + deltaUnits);
+    list.push({ period, grain, deltaUnits });
   };
+
   if (params.includeActivities !== false) {
-    for (const act of activityRepository.getEnabledActivitiesSync(params.userId)) {
-      for (const d of act.fuDeltas || []) {
-        addActivityEntry(d.fuId, d.apg, d.period, d.deltaUnits);
+    const refs: Array<{ activityId: string; version: number }> = [];
+    const committedScenario = scenarioRepository.listAllSync().find((s) => s.status === 'committed');
+    if (committedScenario) {
+      for (const ref of committedScenario.items || []) {
+        refs.push({ activityId: ref.activityId, version: ref.version });
+      }
+    }
+
+    if (params.scenarioId && params.scenarioId !== 'baseline') {
+      const scenario = scenarioRepository.findByIdSync(params.scenarioId);
+      if (scenario) {
+        for (const ref of scenario.items || []) {
+          refs.push({ activityId: ref.activityId, version: ref.version });
+        }
+      }
+    } else if (params.itemIds && params.itemIds.length > 0) {
+      for (const id of params.itemIds) {
+        const act = activityRepository.findByIdSync(id);
+        if (act) {
+          refs.push({ activityId: act.id, version: act.version || 1 });
+        }
+      }
+    } else if (!params.scenarioId) {
+      for (const act of activityRepository.getEnabledActivitiesSync(params.userId)) {
+        refs.push({ activityId: act.id, version: act.version || 1 });
+      }
+    }
+
+    const seen = new Set<string>();
+    const entries: Array<{ kind: string; timeGrain?: string; fuDeltas: Array<{ fuId: string; apg: string; period: string; grain?: string; deltaUnits: number }> }> = [];
+    for (const ref of refs) {
+      const key = `${ref.activityId}::${ref.version}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const act = activityRepository.findByIdSync(ref.activityId);
+      if (!act) continue;
+      const deltas = activityRepository.getVersionFuDeltasSync(ref.activityId, ref.version) || [];
+      entries.push({ kind: act.kind, timeGrain: act.scope?.timeGrain, fuDeltas: deltas });
+    }
+
+    for (const act of entries) {
+      const actGrain = normalizeGrain(act.timeGrain || 'month');
+      const isAdj = act.kind === 'adjustment';
+      for (const d of act.fuDeltas) {
+        const dGrain = normalizeGrain(d.grain || actGrain);
+        if (isAdj) {
+          if (d.deltaUnits > 0) pushDelta(adjOppEntriesByItem, d.fuId, d.apg, d.period, dGrain, d.deltaUnits);
+          else if (d.deltaUnits < 0) pushDelta(adjRiskEntriesByItem, d.fuId, d.apg, d.period, dGrain, d.deltaUnits);
+        } else {
+          pushDelta(activityEntriesByItem, d.fuId, d.apg, d.period, dGrain, d.deltaUnits);
+        }
       }
     }
   }
   if (params.activityOverlay) {
+    const isAdjOverlay = params.overlayKind === 'adjustment';
     for (const d of params.activityOverlay) {
-      addActivityEntry(d.fuId, d.apg, d.period, d.deltaUnits);
+      const dGrain = normalizeGrain(d.grain || 'month');
+      if (isAdjOverlay) {
+        if (d.deltaUnits > 0) pushDelta(adjOppEntriesByItem, d.fuId, d.apg, d.period, dGrain, d.deltaUnits);
+        else if (d.deltaUnits < 0) pushDelta(adjRiskEntriesByItem, d.fuId, d.apg, d.period, dGrain, d.deltaUnits);
+      } else {
+        pushDelta(activityEntriesByItem, d.fuId, d.apg, d.period, dGrain, d.deltaUnits);
+      }
     }
   }
-  const monthWeightsForActivity = activityDeltasByItem.size > 0 && normGrain === 'week'
-    ? getWeekWeightsForGrain('month')
-    : null;
-  const getActivityDeltaBase = (it: any, periodLabel: string, pWeights: WeekWeight[]): number => {
-    if (activityDeltasByItem.size === 0) return 0;
-    const pMap = activityDeltasByItem.get(`${it.fuId}__${it.apg}`);
-    if (!pMap) return 0;
-    if (normGrain === 'month') {
-      return pMap.get(periodLabel) || 0;
+
+  const weekWeightsCache: Partial<Record<'year' | 'half' | 'quarter' | 'month' | 'week', Record<string, WeekWeight[]>>> = {};
+  const getCachedWeekWeights = (g: 'year' | 'half' | 'quarter' | 'month' | 'week') => {
+    if (!weekWeightsCache[g]) {
+      weekWeightsCache[g] = g === normGrain ? periodWeights : getWeekWeightsForGrain(g);
     }
+    return weekWeightsCache[g]!;
+  };
+
+  const resolveDeltaForPeriod = (
+    entries: DeltaEntry[] | undefined,
+    periodLabel: string,
+    pWeights: WeekWeight[]
+  ): number => {
+    if (!entries || entries.length === 0) return 0;
     let total = 0;
-    if (normGrain === 'week' && monthWeightsForActivity) {
-      const wLabel = pWeights[0]?.week?.wLabel;
-      if (!wLabel) return 0;
-      for (const [mLabel, delta] of pMap.entries()) {
-        const mw = monthWeightsForActivity[mLabel];
-        if (!mw) continue;
-        const match = mw.find(x => x.week.wLabel === wLabel);
-        if (match) {
-          const totalW = mw.reduce((s, x) => s + x.weight, 0) || 1;
-          total += delta * (match.weight / totalW);
-        }
+    for (const e of entries) {
+      if (e.grain === normGrain) {
+        if (e.period === periodLabel) total += e.deltaUnits;
+        continue;
       }
-      return total;
-    }
-    for (const [mLabel, delta] of pMap.entries()) {
-      if (editPeriodMatches(mLabel, periodLabel)) {
-        total += delta;
+      if (e.grain === 'week' && normGrain !== 'week') {
+        const match = pWeights.find((tw) => tw.week.wLabel === e.period);
+        if (match) total += e.deltaUnits * match.weight;
+        continue;
+      }
+      const srcWeights = getCachedWeekWeights(e.grain)[e.period];
+      if (!srcWeights || srcWeights.length === 0) continue;
+      const totalSrcW = srcWeights.reduce((s, x) => s + x.weight, 0) || 1;
+      if (normGrain === 'week') {
+        const wLabel = pWeights[0]?.week?.wLabel;
+        if (!wLabel) continue;
+        const match = srcWeights.find((x) => x.week.wLabel === wLabel);
+        if (match) total += e.deltaUnits * (match.weight / totalSrcW);
+      } else {
+        for (const sw of srcWeights) {
+          const tw = pWeights.find((x) => x.week.wLabel === sw.week.wLabel);
+          if (tw) {
+            total += e.deltaUnits * (sw.weight / totalSrcW) * tw.weight;
+          }
+        }
       }
     }
     return total;
@@ -737,17 +821,30 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
         pPlanUnits += editDeltaBase;
       }
 
-      // Activity layer: adds activityDelta on top of selected forecast
-      const actDeltaBase = getActivityDeltaBase(it, p.label, pWeights);
+      const itemKey = `${it.fuId}__${it.apg}`;
+      const pSelectedUnits = pUnits;
+
+      // Activity layer: adds to Total assumptions (so Total header forecast moves) & total forecast
+      const actDeltaBase = resolveDeltaForPeriod(activityEntriesByItem.get(itemKey), p.label, pWeights);
       if (actDeltaBase !== 0) {
         pUnits += actDeltaBase;
         pPlanUnits += actDeltaBase;
+        pTotalAssumptionsUnits += actDeltaBase;
       }
       const actUpliftVal = convert(actDeltaBase);
       g.periodActivityUplift[p.label] = (g.periodActivityUplift[p.label] || 0) + actUpliftVal;
       g.totalActivityUplift += actUpliftVal;
 
+      // Adjustment layer: per cell, + goes to opportunity, - goes to risk; forecast unchanged
+      const adjOppBase = resolveDeltaForPeriod(adjOppEntriesByItem.get(itemKey), p.label, pWeights);
+      const adjRiskBase = resolveDeltaForPeriod(adjRiskEntriesByItem.get(itemKey), p.label, pWeights);
+      if (!p.isActual || (params.pureForecast && !isActualsCycle)) {
+        pOpp += adjOppBase;
+        pRisk += adjRiskBase;
+      }
+
       const val = convert(pUnits);
+      const selectedVal = convert(pSelectedUnits);
       const opp = convert(pOpp);
       const rsk = convert(pRisk);
       const planVal = convert(pPlanUnits);
@@ -758,6 +855,7 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
       const cdForecastVal = convert(pCdForecastUnits);
       const afVal = p.isActual ? actVal : val;
 
+      g.periodSelectedForecast[p.label] = (g.periodSelectedForecast[p.label] || 0) + selectedVal;
       g.periodPlanForecast[p.label] = (g.periodPlanForecast[p.label] || 0) + planVal;
       g.periodActuals[p.label] = (g.periodActuals[p.label] || 0) + actVal;
       g.periodTotalAssumptions[p.label] = (g.periodTotalAssumptions[p.label] || 0) + totalAssumptionsVal;
@@ -883,7 +981,7 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
     g.priorYtgForecast = Math.round(g.priorYtgForecast);
     for (const k of Object.keys(g.periodForecast)) {
       g.periodForecast[k] = Math.round(g.periodForecast[k]);
-      g.periodSelectedForecast[k] = g.periodForecast[k];
+      g.periodSelectedForecast[k] = Math.round(g.periodSelectedForecast[k] || 0);
       g.periodActivityUplift[k] = Math.round(g.periodActivityUplift[k] || 0);
       g.monthlyForecast[k] = g.periodForecast[k];
 

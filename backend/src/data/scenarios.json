@@ -1,33 +1,19 @@
 [
   {
-    "id": "scen_1",
-    "name": "Festive Season Upside",
-    "status": "saved",
+    "id": "scen_q1_committed",
+    "name": "Q1 Committed Plan",
+    "status": "committed",
+    "items": [],
     "lastModified": "2026-11-12T07:31:00.000Z",
     "userId": "usr_dp_1",
     "userName": "Nishtha Agarwal"
   },
   {
-    "id": "scen_2",
-    "name": "Base Forecast Refresh",
+    "id": "scen_upside",
+    "name": "Upside case",
     "status": "saved",
+    "items": [],
     "lastModified": "2026-11-11T09:30:00.000Z",
-    "userId": "usr_dp_1",
-    "userName": "Nishtha Agarwal"
-  },
-  {
-    "id": "scen_3",
-    "name": "Q3 Committed Plan",
-    "status": "committed",
-    "lastModified": "2026-07-15T14:30:00.000Z",
-    "userId": "usr_dp_1",
-    "userName": "Nishtha Agarwal"
-  },
-  {
-    "id": "scen_4",
-    "name": "Raw Material Delay Risk",
-    "status": "saved",
-    "lastModified": "2026-07-18T10:15:00.000Z",
     "userId": "usr_dp_1",
     "userName": "Nishtha Agarwal"
   }

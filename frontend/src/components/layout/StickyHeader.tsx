@@ -7,13 +7,15 @@ import { HeaderActions } from '../header/HeaderActions';
 import { ReadinessChip } from '../header/ReadinessChip';
 import { CycleStatusChip } from '../header/CycleStatusChip';
 import { HeaderIconButton } from '../header/HeaderIconButton';
+import { Tooltip } from '../common/Tooltip';
 import { CalendarPopover } from '../header/CalendarPopover';
 import { ComparePopover } from '../header/ComparePopover';
+import { ActiveScenarioChip } from '../header/ActiveScenarioChip';
 import { DataReviewNav } from '../header/DataReviewNav';
-import { Uom, ProductLevelNum, TimeGrain } from '../../types';
+import { Uom, ProductLevelNum, TimeGrain, ActivityKind } from '../../types';
 import { CustomerViewOption, useViewStore } from '../../store/viewStore';
 import { useComments } from '../../hooks/useComments';
-import { SlidersHorizontal, X, RotateCcw, Megaphone, Filter, MessageSquare } from 'lucide-react';
+import { SlidersHorizontal, X, RotateCcw, Filter, MessageSquare } from 'lucide-react';
 import { labels } from '../../constants/labels';
 import { LEVEL_MAP } from '../../constants/hierarchy';
 
@@ -34,13 +36,9 @@ interface StickyHeaderProps {
   onResetHeaderOnly?: () => void;
   onSaveScenario?: () => void;
   onCommitScenario?: () => void;
-  onToggleTable?: () => void;
   onOpenFilter?: () => void;
   onOpenScenarios?: () => void;
-  onCreateActivity?: () => void;
-  onConfirmActivityScope?: () => void;
-  onCancelActivity?: () => void;
-  isTableActive?: boolean;
+  onCreateActivity?: (kind: ActivityKind) => void;
   activeFilterCount?: number;
   selectionRow?: React.ReactNode;
   isReviewMode?: boolean;
@@ -64,13 +62,9 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
   onResetHeaderOnly,
   onSaveScenario,
   onCommitScenario,
-  onToggleTable,
   onOpenFilter,
   onOpenScenarios,
   onCreateActivity,
-  onConfirmActivityScope,
-  onCancelActivity,
-  isTableActive = false,
   activeFilterCount = 0,
   selectionRow,
   isReviewMode = false,
@@ -81,13 +75,16 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
   const isDataReview = location.pathname.startsWith('/data-review');
   const isLeadership = location.pathname.startsWith('/leadership');
   const { selects } = labels.header;
-  const { activityMode, activityDraft } = useViewStore();
+  const { activityMode } = useViewStore();
+  const isEntryOpen = activityMode === 'edit';
+  const entryLockTooltip = 'Finish or cancel the entry to change this';
   const { openCount: openCommentCount } = useComments();
 
   const commentsButton = onOpenComments ? (
     <HeaderIconButton
       icon={<MessageSquare className="w-4 h-4" />}
       tooltip={labels.header.actions.comments}
+      tooltipAlign="right"
       onClick={onOpenComments}
       badge={
         openCommentCount > 0 ? (
@@ -156,6 +153,8 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
         value={timeGrain}
         options={resolvedTimeGrains}
         onChange={(v) => onTimeGrainChange?.(v as TimeGrain)}
+        disabled={isEntryOpen}
+        title={isEntryOpen ? entryLockTooltip : undefined}
       />
       {/* Customer view */}
       <LabeledSelect
@@ -170,12 +169,17 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
         value={measure}
         options={resolvedMeasures}
         onChange={(v) => onMeasureChange?.(v as Uom)}
+        disabled={isEntryOpen}
+        title={isEntryOpen ? entryLockTooltip : undefined}
       />
       {/* Sales view (>= 1280px; moves to More menu below 1280px) */}
-      <SalesViewSelect />
+      <SalesViewSelect
+        disabled={isEntryOpen}
+        title={isEntryOpen ? entryLockTooltip : undefined}
+      />
       {/* Reset header */}
       {onResetHeaderOnly && (
-        <div className="relative group shrink-0">
+        <Tooltip content={selects.resetView} className="relative inline-flex shrink-0">
           <button
             type="button"
             onClick={onResetHeaderOnly}
@@ -184,12 +188,7 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
-          <div className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 hidden group-hover:block group-focus-within:block z-50 pointer-events-none">
-            <div className="bg-text-primary text-white text-[11px] font-medium py-1 px-2.5 rounded-card whitespace-nowrap shadow-md">
-              {selects.resetView}
-            </div>
-          </div>
-        </div>
+        </Tooltip>
       )}
     </div>
   ) : (
@@ -220,6 +219,7 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
             <ReadinessChip />
             {isLeadership && <CycleStatusChip />}
             <CalendarPopover />
+            {!isDataReview && !isLeadership && <ActiveScenarioChip />}
             {!isDataReview && !isLeadership && <ComparePopover />}
 
             {isLeadership && onOpenFilter && (
@@ -246,16 +246,12 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
               </div>
             )}
 
-            {!isDataReview && !isLeadership && onSaveScenario && onCommitScenario && onToggleTable && onOpenFilter && onOpenScenarios && (
+            {!isDataReview && !isLeadership && onOpenFilter && onOpenScenarios && (
               <div className="hidden sm:flex items-center gap-1.5 min-[1500px]:gap-2 pl-1.5 min-[1500px]:pl-2 border-l border-white/20">
                 <HeaderActions
-                  onSaveScenario={onSaveScenario}
-                  onCommitScenario={onCommitScenario}
-                  onToggleTable={onToggleTable}
                   onOpenFilter={onOpenFilter}
                   onOpenScenarios={onOpenScenarios}
                   onCreateActivity={onCreateActivity}
-                  isTableActive={isTableActive}
                   activeFilterCount={activeFilterCount}
                   isReviewMode={isReviewMode}
                 />
@@ -297,6 +293,8 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
                 value={timeGrain}
                 options={resolvedTimeGrains}
                 onChange={(v) => onTimeGrainChange?.(v as TimeGrain)}
+                disabled={isEntryOpen}
+                title={isEntryOpen ? entryLockTooltip : undefined}
               />
               <LabeledSelect
                 label={selects.customerView}
@@ -309,18 +307,16 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
                 value={measure}
                 options={resolvedMeasures}
                 onChange={(v) => onMeasureChange?.(v as Uom)}
+                disabled={isEntryOpen}
+                title={isEntryOpen ? entryLockTooltip : undefined}
               />
             </div>
-            {!isLeadership && onSaveScenario && onCommitScenario && onToggleTable && onOpenFilter && onOpenScenarios && (
+            {!isLeadership && onOpenFilter && onOpenScenarios && (
               <div className="flex sm:hidden justify-end gap-2 pt-2 border-t border-white/20">
                 <HeaderActions
-                  onSaveScenario={onSaveScenario}
-                  onCommitScenario={onCommitScenario}
-                  onToggleTable={onToggleTable}
                   onOpenFilter={onOpenFilter}
                   onOpenScenarios={onOpenScenarios}
                   onCreateActivity={onCreateActivity}
-                  isTableActive={isTableActive}
                   activeFilterCount={activeFilterCount}
                   isReviewMode={isReviewMode}
                 />
@@ -342,35 +338,7 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
         )}
       </div>
 
-      {/* 2. Activity scope banner */}
-      {!isDataReview && activityMode === 'scope' && activityDraft && (
-        <div className="w-full bg-primary-50 border-b border-primary-200 px-4 md:px-6 py-2">
-          <div className="max-w-[1600px] mx-auto flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs font-medium text-primary-900">
-              <Megaphone className="w-4 h-4 text-primary-700 shrink-0" />
-              <span>{labels.activity.scopeBanner.creating(activityDraft.name)}</span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={onCancelActivity}
-                className="px-3 py-1 text-xs font-medium text-text-secondary bg-surface border border-border rounded-card hover:bg-bg-subtle"
-              >
-                {labels.activity.scopeBanner.cancel}
-              </button>
-              <button
-                type="button"
-                onClick={onConfirmActivityScope}
-                className="px-3.5 py-1 text-xs font-semibold text-white bg-primary-700 rounded-card hover:bg-primary-900"
-              >
-                {labels.activity.scopeBanner.confirmScope}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 3. Selection row (Summary dashboard only) */}
+      {/* 2. Selection row (Summary dashboard only) */}
       {selectionRow && (
         <div className="w-full bg-bg-page border-b border-border shadow-xs px-4 md:px-6 py-2 select-none">
           <div className="max-w-[1600px] mx-auto">

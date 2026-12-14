@@ -11,8 +11,11 @@ import { labels } from '../constants/labels';
 export function useKpis() {
   const { productLevel, scope, apg, measure, timeGrain, compare, salesBasis, packView } = useViewStore();
   const { appliedFilters } = useFilterStore();
-  const { activeScenario } = useScenarioStore();
+  const { activeScenario, isBaselineOnly, customMixIds } = useScenarioStore();
   const { draftEdits, savedEdits } = useTableStore();
+  const isBaseline = isBaselineOnly || !activeScenario || activeScenario.status === 'committed';
+  const scenarioId = isBaseline ? 'baseline' : activeScenario.id;
+  const itemIds = isBaseline && customMixIds.length > 0 ? customMixIds.join(',') : undefined;
 
   const scopeStr = scope.join(',') || undefined;
   const apgStr = apg.join(',') || undefined;
@@ -27,7 +30,8 @@ export function useKpis() {
     timeGrain,
     from: appliedFilters.startDate,
     to: appliedFilters.endDate,
-    scenarioId: activeScenario?.id,
+    scenarioId,
+    itemIds,
     planningCycle: appliedFilters.planningCycle,
     compareTo,
     activity: appliedFilters.activity,

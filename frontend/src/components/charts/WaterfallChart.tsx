@@ -35,6 +35,8 @@ const COLORS = {
 /** Map waterfall step name → display label (from labels.ts) */
 const STEP_LABELS: Record<string, string> = {
   Baseline: labels.charts.waterfall.baseline,
+  Activities: labels.charts.waterfall.activities,
+  Adjustments: labels.charts.waterfall.adjustments,
   DD: labels.charts.waterfall.demandDrivers,
   'Demand drivers': labels.charts.waterfall.demandDrivers,
   Adjust: labels.charts.waterfall.manualAdjustment,

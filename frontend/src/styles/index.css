@@ -134,6 +134,12 @@
     /* Grid / axis */
     --color-chart-grid: #E8EAF1;
 
+    /* Highlight-changes muted grey tokens */
+    --color-chart-muted: #D4D7E2;
+    --color-chart-muted-tile: #ECEEF4;
+    --color-chart-muted-header: #DFE2EC;
+    --color-chart-muted-accent: #9AA0B4;
+
     /* ── Focus ring ─────────────────────────────────────────── */
     --focus-ring-color: var(--color-primary-500);
     --focus-ring: 0 0 0 2px var(--focus-ring-color);

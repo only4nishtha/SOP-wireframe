@@ -18,7 +18,7 @@ import {
 } from '../../../backend/src/utils/activityVersioning';
 
 const isDemoMode = (): boolean =>
-  import.meta.env.VITE_DEMO_MODE !== 'false';
+  import.meta.env.VITE_DEMO_MODE === 'true';
 
 const DEMO_DRIVERS: DemandDriver[] = [
   { id: 'promotion_discount', label: 'Promotion / Discount' },
@@ -45,10 +45,19 @@ function getDemoStorageKey(): string {
   return `sop_demo_activities_${getDemoUser().id}`;
 }
 
+function normalizeActivity(a: Activity): Activity {
+  return {
+    ...a,
+    kind: a.kind ?? 'activity',
+    driverIds: a.driverIds && a.driverIds.length > 0 ? [a.driverIds[0]] : [],
+  };
+}
+
 function readDemoActivities(): Activity[] {
   try {
     const raw = localStorage.getItem(getDemoStorageKey());
-    return raw ? (JSON.parse(raw) as Activity[]) : [];
+    const list = raw ? (JSON.parse(raw) as Activity[]) : [];
+    return list.map(normalizeActivity);
   } catch {
     return [];
   }
@@ -68,7 +77,8 @@ export const activityService = {
 
   async list(): Promise<Activity[]> {
     if (isDemoMode()) return readDemoActivities();
-    return request<Activity[]>('/activities');
+    const list = await request<Activity[]>('/activities');
+    return list.map(normalizeActivity);
   },
 
   async preview(payload: ActivityPreviewRequest): Promise<ActivityPreviewResponse> {

@@ -1,15 +1,22 @@
 import { request } from './apiClient';
-import { Scenario } from '../types';
+import { CreateScenarioDto, Scenario, UpdateScenarioDto } from '../types';
 
 export const scenarioService = {
   async list(): Promise<Scenario[]> {
     return request<Scenario[]>('/scenarios');
   },
 
-  async create(name: string): Promise<Scenario> {
+  async create(dto: CreateScenarioDto): Promise<Scenario> {
     return request<Scenario>('/scenarios', {
       method: 'POST',
-      body: JSON.stringify({ name }),
+      body: JSON.stringify(dto),
+    });
+  },
+
+  async update(id: string, dto: UpdateScenarioDto): Promise<Scenario> {
+    return request<Scenario>(`/scenarios/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(dto),
     });
   },
 

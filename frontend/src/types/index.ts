@@ -182,6 +182,10 @@ export interface StackedBarItem {
   delta?: number;
   segmentsA?: Record<string, number>;
   segmentsB?: Record<string, number>;
+  inScope?: boolean;
+  inScopeSegments?: Record<string, boolean>;
+  changeDelta?: number;
+  changePct?: number;
 }
 
 export interface StackedBarResponse {
@@ -229,6 +233,9 @@ export interface TreemapNode {
   parentName?: string;
   children?: TreemapNode[];
   color?: string;
+  inScope?: boolean;
+  changeDelta?: number;
+  changePct?: number;
 }
 
 export interface TreemapResponse {
@@ -240,10 +247,16 @@ export interface TreemapResponse {
 
 export type ScenarioStatus = 'saved' | 'committed';
 
+export interface ScenarioItemRef {
+  activityId: string;
+  version: number;
+}
+
 export interface Scenario {
   id: string;
   name: string;
   status: ScenarioStatus;
+  items: ScenarioItemRef[];
   lastModified: string;
   userId: string;
   userName: string;
@@ -251,6 +264,13 @@ export interface Scenario {
 
 export interface CreateScenarioDto {
   name: string;
+  items: ScenarioItemRef[];
+  commit?: boolean;
+}
+
+export interface UpdateScenarioDto {
+  name?: string;
+  items?: ScenarioItemRef[];
 }
 
 export interface PresetTimeRange {
@@ -393,6 +413,7 @@ export interface DataQueryParams {
   planningCycle?: string;
   compareTo?: string;
   activity?: string;
+  scenarioId?: string;
   edits?: DraftEditOverlay[] | Record<string, DraftEditOverlay>;
 }
 
@@ -596,29 +617,44 @@ export interface ActivityScope {
   productLevel: ProductLevelNum;
   nodeIds: string[];
   apgs: string[];
+  timeGrain?: TimeGrain;
   monthRange: {
     from: string;
     to: string;
   };
 }
 
+export interface ActivityRowEntry {
+  nodeId: string;
+  apg: string;
+  sameInAllPeriods?: boolean;
+  uniformValue?: number;
+  byPeriod: Record<string, number>;
+}
+
 export interface ActivityUplift {
   mode: 'pct' | 'abs';
+  sameInAllPeriods?: boolean;
   byPeriod: Record<string, number>;
+  byRow?: Record<string, ActivityRowEntry>;
 }
 
 export interface ActivityOverride {
   level: ProductLevelNum;
   nodeId: string;
+  apg?: string;
   period: string;
   value: number;
 }
+
+export type ActivityKind = 'activity' | 'adjustment';
 
 export interface ActivityVersionSnapshot {
   version: number;
   savedAt: string;
   savedBy: string;
   note: string;
+  kind?: ActivityKind;
   name: string;
   driverIds: DemandDriverId[];
   notes: string;
@@ -630,6 +666,7 @@ export interface ActivityVersionSnapshot {
 
 export interface Activity {
   id: string;
+  kind: ActivityKind;
   name: string;
   driverIds: DemandDriverId[];
   notes: string;
@@ -691,11 +728,17 @@ export interface ActivityPreviewRequest {
   overrides?: ActivityOverride[];
   measure?: Measure | string;
   planningCycle?: string;
+  editingActivityId?: string;
+  autoBalance?: boolean | { nodeId?: string; apg?: string; period?: string };
 }
 
 export interface ActivityPreviewResponse {
+  periods?: string[];
   fuLines: ActivityFuLine[];
   rollupsByLevel: Record<number, any[]>;
+  rowsByLevel?: Record<number, import('@shared/activityDisaggregation').ActivityEntryTableRow[]>;
+  reconciliation?: import('@shared/activityDisaggregation').ActivityReconciliationSummary;
+  balancedOverrides?: ActivityOverride[];
   delta: {
     total: number;
     byPeriod: Record<string, number>;
@@ -706,6 +749,7 @@ export interface ActivityPreviewResponse {
 }
 
 export interface CreateActivityDto {
+  kind?: ActivityKind;
   name: string;
   driverIds?: DemandDriverId[];
   notes?: string;
@@ -722,12 +766,13 @@ export interface CreateActivityDto {
 
 export type UpdateActivityDto = CreateActivityDto;
 
-export type ActivityMode = 'none' | 'scope' | 'edit';
+export type ActivityMode = 'none' | 'edit';
 
 export interface ActivityDraft {
   editingActivityId?: string;
   editingVersion?: number;
   baseVersion?: number;
+  kind: ActivityKind;
   name: string;
   driverIds: DemandDriverId[];
   notes: string;

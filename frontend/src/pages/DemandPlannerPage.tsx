@@ -17,8 +17,8 @@ import { BuildupChart, BuildupSeriesPopover, useBuildupVisibility } from '../com
 import { DrillToolbar } from '../components/charts/DrillToolbar';
 import { WaterfallChart } from '../components/charts/WaterfallChart';
 import { TreemapChart } from '../components/charts/TreemapChart';
-import { BottomDock } from '../components/table/BottomDock';
 import { BottomDockInline } from '../components/table/BottomDockInline';
+import { ActivityEntryTable } from '../components/activities/ActivityEntryTable';
 
 import { useAuthStore } from '../store/authStore';
 import { useViewStore } from '../store/viewStore';
@@ -45,7 +45,6 @@ import {
   buildWaterfallExportData,
 } from '../exports/chartExport';
 import { useFullscreen } from '../hooks/useFullscreen';
-import { useCycle } from '../hooks/useCycle';
 import { metaService } from '../services/metaService';
 import { leadershipService } from '../services/leadershipService';
 import { labels } from '../constants/labels';
@@ -53,7 +52,7 @@ import { allowedLevels } from '../utils/allowedLevels';
 import { setDataRange, formatAppliedRange } from '../utils/dateRange';
 import { LEVELS, LEVEL_MAP } from '../constants/hierarchy';
 import { ROW_DEFS } from '../constants/tableRows';
-import { ProductLevelNum } from '../types';
+import { ActivityKind, ProductLevelNum } from '../types';
 
 export const DemandPlannerPage: React.FC = () => {
   const { user } = useAuthStore();
@@ -85,26 +84,31 @@ export const DemandPlannerPage: React.FC = () => {
     drillUp,
     drillHistory,
     resetHeaderOnly,
-    confirmActivityScope,
     resetActivity,
+    activityMode,
+    activityDraft,
+    highlightChanges,
+    setHighlightChanges,
     tableVisible,
     setTableVisible,
   } = useViewStore();
 
   const [isActivityDetailsOpen, setIsActivityDetailsOpen] = React.useState(false);
+  const [returnToActivityModal, setReturnToActivityModal] = React.useState(false);
+  const [createKind, setCreateKind] = React.useState<ActivityKind>('activity');
+  const [entryDockHeight, setEntryDockHeight] = React.useState(0);
 
   const [barDrillOn, setBarDrillOn] = React.useState(false);
   const [treemapDrillOn, setTreemapDrillOn] = React.useState(false);
 
   const { appliedFilters, applyFilters, resetAll, syncWithGrain } = useFilterStore();
-  const { activeScenario } = useScenarioStore();
+  const { activeScenario, isBaselineOnly, customMixIds } = useScenarioStore();
   const {
     setDesegregated,
     discardEdits,
     mode,
     setMode,
     hiddenRows,
-    hasUnsavedEdits,
   } = useTableStore();
 
   const {
@@ -112,10 +116,6 @@ export const DemandPlannerPage: React.FC = () => {
     setFilterDrawerOpen,
     isScenarioDrawerOpen,
     setScenarioDrawerOpen,
-    isSaveScenarioModalOpen,
-    setSaveScenarioModalOpen,
-    isCommitModalOpen,
-    setCommitModalOpen,
     isDiscardConfirmModalOpen,
     setDiscardConfirmModalOpen,
     isExportReportModalOpen,
@@ -126,47 +126,23 @@ export const DemandPlannerPage: React.FC = () => {
     addToast,
   } = useUiStore();
 
-  const { cycle } = useCycle();
-  const isCycleFrozen = cycle?.status === 'frozen' || cycle?.status === 'locked';
-  const canEditTable = !isReviewMode && !isCycleFrozen && !compare.on && (timeGrain === 'month' || timeGrain === 'week');
-
   const chartsSectionRef = React.useRef<HTMLElement>(null);
   const prevScrollYRef = React.useRef<number>(0);
   const prevFullscreenIdRef = React.useRef<string | null>(null);
   const prevTableVisibleRef = React.useRef<boolean>(tableVisible);
-  const pendingCloseFullscreenRef = React.useRef<boolean>(false);
-  const pendingHideTableRef = React.useRef<boolean>(false);
 
   const handleRequestCloseFullscreen = React.useCallback(() => {
-    if (hasUnsavedEdits()) {
-      pendingCloseFullscreenRef.current = true;
-      setDiscardConfirmModalOpen(true);
-      return;
-    }
     setFullscreenChartId(null);
     setTableVisible(false);
-  }, [hasUnsavedEdits, setDiscardConfirmModalOpen, setFullscreenChartId, setTableVisible]);
+  }, [setFullscreenChartId, setTableVisible]);
 
   const handleRequestHideTable = React.useCallback(() => {
-    if (hasUnsavedEdits()) {
-      pendingHideTableRef.current = true;
-      setDiscardConfirmModalOpen(true);
-      return;
-    }
     setTableVisible(false);
-  }, [hasUnsavedEdits, setDiscardConfirmModalOpen, setTableVisible]);
+  }, [setTableVisible]);
 
   const handleShowFullscreenTable = React.useCallback(() => {
     setTableVisible(true);
   }, [setTableVisible]);
-
-  const handleToggleTable = React.useCallback(() => {
-    if (tableVisible) {
-      handleRequestHideTable();
-    } else {
-      setTableVisible(true);
-    }
-  }, [tableVisible, handleRequestHideTable, setTableVisible]);
 
   const { fullscreenChartId, openFullscreen } = useFullscreen(handleRequestCloseFullscreen);
 
@@ -179,9 +155,7 @@ export const DemandPlannerPage: React.FC = () => {
     if (!prev && fullscreenChartId) {
       prevScrollYRef.current = window.scrollY;
       setTableVisible(true);
-      if (canEditTable) {
-        setMode('edit');
-      } else if (mode === 'edit') {
+      if (mode !== 'view' && activityMode !== 'edit') {
         setMode('view');
       }
       requestAnimationFrame(() => {
@@ -192,9 +166,7 @@ export const DemandPlannerPage: React.FC = () => {
         window.scrollTo({ top: targetY, behavior: 'smooth' });
       });
     } else if (prev && fullscreenChartId && !prevTableVisible && tableVisible) {
-      if (canEditTable) {
-        setMode('edit');
-      } else if (mode === 'edit') {
+      if (mode !== 'view' && activityMode !== 'edit') {
         setMode('view');
       }
       requestAnimationFrame(() => {
@@ -202,15 +174,12 @@ export const DemandPlannerPage: React.FC = () => {
       });
     } else if (prev && !fullscreenChartId) {
       setTableVisible(false);
-      if (mode === 'edit' && !hasUnsavedEdits()) {
-        setMode('view');
-      }
       const savedY = prevScrollYRef.current;
       requestAnimationFrame(() => {
         window.scrollTo({ top: savedY, behavior: 'smooth' });
       });
     }
-  }, [fullscreenChartId, tableVisible, setTableVisible, canEditTable, mode, setMode, hasUnsavedEdits]);
+  }, [fullscreenChartId, tableVisible, setTableVisible, activityMode, mode, setMode]);
 
   // Data fetching
   const metaQuery = useQuery({
@@ -247,9 +216,9 @@ export const DemandPlannerPage: React.FC = () => {
   const hierarchyNodes = hierarchyQuery.data || [];
 
   const { data: kpis, isLoading: isKpisLoading, isError: isKpisError, error: kpisError, refetch: refetchKpis } = useKpis();
-  const chartData = useChartData();
+  const chartData = useChartData(hierarchyNodes);
   const { data: tableData, isLoading: isTableLoading } = useTableData();
-  const { createScenario, commitScenario, deleteScenario } = useScenarios();
+  const { deleteScenario } = useScenarios();
   const { presets, isLoading: isPresetsLoading } = usePresets();
   const { applyPreset } = useApplyPreset(hierarchyNodes);
 
@@ -268,8 +237,11 @@ export const DemandPlannerPage: React.FC = () => {
     } catch {}
   }, [user, isPresetsLoading, presets, hierarchyNodes.length, applyPreset]);
 
-  // Allowed product levels given current scope
-  const allowed = allowedLevels(scope, hierarchyNodes);
+  // Allowed product levels given current scope (all 1..5 in activity edit mode or highlight-changes mode)
+  const allowed: ProductLevelNum[] =
+    activityMode === 'edit' || highlightChanges
+      ? [1, 2, 3, 4, 5]
+      : allowedLevels(scope, hierarchyNodes);
   // If current level is below min allowed, auto-snap
   React.useEffect(() => {
     if (allowed.length > 0 && !allowed.includes(productLevel)) {
@@ -310,51 +282,7 @@ export const DemandPlannerPage: React.FC = () => {
     syncWithGrain('month');
   };
 
-  const handleConfirmActivityScope = () => {
-    const nodeIds =
-      scope.length > 0
-        ? scope
-        : hierarchyNodes.filter((n) => n.level === productLevel).map((n) => n.id);
-    confirmActivityScope(
-      {
-        productLevel,
-        nodeIds,
-        apgs: apg,
-        monthRange: {
-          from: appliedFilters.startDate,
-          to: appliedFilters.endDate,
-        },
-      },
-      productLevel
-    );
-    setTableVisible(true);
-  };
-
-  const handleCancelActivity = () => {
-    resetActivity();
-  };
-
   // Scenario operations
-  const handleSaveScenario = async (name: string) => {
-    try { await createScenario(name); addToast(labels.toasts.saveSuccess, 'success'); }
-    catch { addToast(labels.toasts.saveError, 'error'); }
-  };
-
-  const handleCommitScenario = async () => {
-    if (activeScenario) {
-      try {
-        await commitScenario(activeScenario.id);
-        addToast(labels.toasts.commitSuccess, 'success');
-      } catch (err: any) {
-        if (err?.data?.code === 'CYCLE_FROZEN' || err?.message?.includes('CYCLE_FROZEN')) {
-          addToast(labels.leadership.plannerFrozenBanner.commitBlocked, 'error');
-        } else {
-          addToast(labels.toasts.commitError, 'error');
-        }
-      }
-    }
-  };
-
   const handleDeleteScenario = async () => {
     if (deleteScenarioTarget) {
       try { await deleteScenario(deleteScenarioTarget.id); addToast(labels.toasts.deleteSuccess, 'success'); }
@@ -366,15 +294,6 @@ export const DemandPlannerPage: React.FC = () => {
   const handleConfirmDiscard = () => {
     discardEdits();
     setDiscardConfirmModalOpen(false);
-    if (pendingCloseFullscreenRef.current) {
-      pendingCloseFullscreenRef.current = false;
-      setFullscreenChartId(null);
-      setTableVisible(false);
-    }
-    if (pendingHideTableRef.current) {
-      pendingHideTableRef.current = false;
-      setTableVisible(false);
-    }
   };
 
   // Filter badge = scope nodes count + apg filters + non-default planning cycle / activity
@@ -389,6 +308,42 @@ export const DemandPlannerPage: React.FC = () => {
   const { charts: cl } = labels;
   const levelLabel = LEVEL_MAP[productLevel]?.label || 'Brand';
   const isCompareActive = compare.on && Boolean(compare.b);
+
+  // Auto-ON / Auto-OFF highlightChanges based on entry panel, Viewing selection, and Compare
+  const isEntryPanelOpen = activityMode !== 'none' && Boolean(activityDraft?.scope);
+  const isBaselineSelected = isBaselineOnly || !activeScenario || activeScenario.status === 'committed';
+  const highlightContextKey = isCompareActive
+    ? 'compare'
+    : isEntryPanelOpen
+      ? `entry:${activityDraft?.editingActivityId || 'new'}`
+      : !isBaselineSelected && activeScenario
+        ? `scenario:${activeScenario.id}`
+        : customMixIds.length > 0
+          ? `mix:${customMixIds.slice().sort().join(',')}`
+          : 'none';
+  const prevHighlightContextKeyRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (prevHighlightContextKeyRef.current === highlightContextKey) return;
+    prevHighlightContextKeyRef.current = highlightContextKey;
+    setHighlightChanges(highlightContextKey !== 'compare' && highlightContextKey !== 'none');
+  }, [highlightContextKey, setHighlightChanges]);
+
+  const highlightBanner =
+    highlightChanges && !isCompareActive ? (
+      <div className="px-3.5 py-1 border-b border-border bg-primary-50/50 flex items-center justify-between gap-2 text-[11px] shrink-0">
+        <span className="inline-flex items-center gap-1.5 font-medium text-text-secondary">
+          <span className="w-1.5 h-1.5 rounded-full bg-primary-700 shrink-0" />
+          In context · all products
+        </span>
+        <button
+          type="button"
+          onClick={() => setHighlightChanges(false)}
+          className="text-primary-700 hover:text-primary-900 font-medium underline cursor-pointer"
+        >
+          Back to filtered view
+        </button>
+      </div>
+    ) : undefined;
   const [barChartMode, setBarChartMode] = React.useState<'buildup' | 'byLevel'>(() =>
     isCompareActive ? 'byLevel' : 'buildup',
   );
@@ -559,9 +514,11 @@ export const DemandPlannerPage: React.FC = () => {
       hierarchyNodes={hierarchyNodes}
       productLevel={productLevel}
       allowedLevels={allowed}
-      onCreateActivity={isReviewMode ? undefined : () => setIsActivityDetailsOpen(true)}
-      onConfirmActivityScope={handleConfirmActivityScope}
-      onCancelActivity={handleCancelActivity}
+      onCreateActivity={isReviewMode ? undefined : (kind) => {
+        setCreateKind(kind);
+        setReturnToActivityModal(false);
+        setIsActivityDetailsOpen(true);
+      }}
       isReviewMode={isReviewMode}
       reviewAdjustmentId={reviewId}
       customerView={customerView}
@@ -574,8 +531,7 @@ export const DemandPlannerPage: React.FC = () => {
       onTimeGrainChange={handleTimeGrainChange}
       onApgChange={setApg}
       onResetHeaderOnly={handleResetHeader}
-      isTableActive={tableVisible}
-      onToggleTable={handleToggleTable}
+      isTableActive={false}
       activeFilterCount={activeFilterCount}
       isFilterOpen={isFilterDrawerOpen}
       onCloseFilter={() => setFilterDrawerOpen(!isFilterDrawerOpen)}
@@ -583,21 +539,11 @@ export const DemandPlannerPage: React.FC = () => {
       onResetFilter={() => { resetAll(); }}
       isScenarioOpen={isScenarioDrawerOpen}
       onCloseScenario={() => setScenarioDrawerOpen(!isScenarioDrawerOpen)}
-      isSaveModalOpen={isSaveScenarioModalOpen}
-      onCloseSaveModal={() => setSaveScenarioModalOpen(!isSaveScenarioModalOpen)}
-      onSaveScenario={handleSaveScenario}
-      isCommitModalOpen={isCommitModalOpen}
-      onCloseCommitModal={() => setCommitModalOpen(!isCommitModalOpen)}
-      onConfirmCommit={handleCommitScenario}
       deleteTarget={deleteScenarioTarget}
       onCloseDeleteModal={() => setDeleteScenarioTarget(null)}
       onConfirmDelete={handleDeleteScenario}
       isDiscardModalOpen={isDiscardConfirmModalOpen}
-      onCloseDiscardModal={() => {
-        pendingCloseFullscreenRef.current = false;
-        pendingHideTableRef.current = false;
-        setDiscardConfirmModalOpen(false);
-      }}
+      onCloseDiscardModal={() => setDiscardConfirmModalOpen(false)}
       onConfirmDiscard={handleConfirmDiscard}
       selectionRow={<SelectionKpiRow hierarchyNodes={hierarchyNodes} />}
     >
@@ -640,7 +586,11 @@ export const DemandPlannerPage: React.FC = () => {
       </section>
 
       {/* 2. Charts */}
-      <section ref={chartsSectionRef} aria-label="Forecast visualisations">
+      <section
+        ref={chartsSectionRef}
+        aria-label="Forecast visualisations"
+        style={!isReviewMode && !fullscreenChartId && entryDockHeight > 0 ? { paddingBottom: `${entryDockHeight + 12}px` } : undefined}
+      >
         {fullscreenChartId ? (
           (() => {
             const visibleRowCount = Math.max(1, ROW_DEFS.length - hiddenRows.length);
@@ -650,7 +600,6 @@ export const DemandPlannerPage: React.FC = () => {
                 level={legacyLevel}
                 productLevelNum={productLevel}
                 isLoading={isTableLoading}
-                isReviewMode={isReviewMode}
                 isFullscreen={true}
                 onClose={handleRequestHideTable}
               />
@@ -688,6 +637,7 @@ export const DemandPlannerPage: React.FC = () => {
                 subtitle={stackedBarSubtitle}
                 onClose={handleRequestCloseFullscreen}
                 headerAction={renderBarHeaderAction(false)}
+                contextBanner={effectiveBarChartMode === 'byLevel' ? highlightBanner : undefined}
                 exportConfig={stackedExportConfig}
                 tableSlot={fullscreenTableSlot}
                 visibleRowCount={visibleRowCount}
@@ -741,6 +691,7 @@ export const DemandPlannerPage: React.FC = () => {
                 subtitle={totalRangeText}
                 onClose={handleRequestCloseFullscreen}
                 headerAction={treemapDrillToolbar}
+                contextBanner={highlightBanner}
                 exportConfig={treemapExportConfig}
                 tableSlot={fullscreenTableSlot}
                 visibleRowCount={visibleRowCount}
@@ -788,6 +739,7 @@ export const DemandPlannerPage: React.FC = () => {
               subtitle={stackedBarSubtitle}
               onToggleFullscreen={() => openFullscreen('chart-stacked')}
               headerAction={renderBarHeaderAction(true)}
+              contextBanner={effectiveBarChartMode === 'byLevel' ? highlightBanner : undefined}
               exportConfig={stackedExportConfig}
             >
               {effectiveBarChartMode === 'buildup' ? (
@@ -830,6 +782,7 @@ export const DemandPlannerPage: React.FC = () => {
               subtitle={totalRangeText}
               onToggleFullscreen={() => openFullscreen('chart-treemap')}
               headerAction={treemapDrillToolbar}
+              contextBanner={highlightBanner}
               exportConfig={treemapExportConfig}
             >
               <TreemapChart
@@ -847,14 +800,11 @@ export const DemandPlannerPage: React.FC = () => {
         )}
       </section>
 
-      {/* 3. Bottom table dock */}
-      {!fullscreenChartId && (
-        <BottomDock
-          tableData={tableData}
-          level={legacyLevel}
-          productLevelNum={productLevel}
-          isLoading={isTableLoading}
-          isReviewMode={isReviewMode}
+      {/* 3. Docked activity / adjustment entry panel (only in this flow) */}
+      {!isReviewMode && !fullscreenChartId && (
+        <ActivityEntryTable
+          hierarchyNodes={hierarchyNodes}
+          onHeightChange={setEntryDockHeight}
         />
       )}
 
@@ -862,7 +812,17 @@ export const DemandPlannerPage: React.FC = () => {
       {!isReviewMode && (
         <ActivityDetailsModal
           isOpen={isActivityDetailsOpen}
-          onClose={() => setIsActivityDetailsOpen(false)}
+          isHidden={returnToActivityModal && isFilterDrawerOpen}
+          onClose={() => {
+            setIsActivityDetailsOpen(false);
+            setReturnToActivityModal(false);
+          }}
+          onChangeScope={() => {
+            setReturnToActivityModal(true);
+            setFilterDrawerOpen(true);
+          }}
+          hierarchyNodes={hierarchyNodes}
+          initialKind={createKind}
         />
       )}
       <ExportReportModal

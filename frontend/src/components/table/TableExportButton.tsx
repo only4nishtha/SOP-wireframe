@@ -5,6 +5,7 @@ import { TableResponse } from '../../types';
 import { useViewStore } from '../../store/viewStore';
 import { useFilterStore } from '../../store/filterStore';
 import { useTableStore } from '../../store/tableStore';
+import { useScenarioStore } from '../../store/scenarioStore';
 import { useUiStore } from '../../store/uiStore';
 import { tableService } from '../../services/tableService';
 import { labels } from '../../constants/labels';
@@ -24,6 +25,7 @@ export const TableExportButton: React.FC<TableExportButtonProps> = ({ tableData 
   const { productLevel, scope, apg, measure, timeGrain, compare } = useViewStore();
   const { appliedFilters } = useFilterStore();
   const { mode, hiddenRows, draftEdits } = useTableStore();
+  const { activeScenario, isBaselineOnly, customMixIds } = useScenarioStore();
   const { addToast } = useUiStore();
   const ctx = useExportContext(tableData?.cycleA);
 
@@ -37,6 +39,9 @@ export const TableExportButton: React.FC<TableExportButtonProps> = ({ tableData 
       let targetData = tableData;
       if (exportScope === 'full' && scope.length > 0) {
         const compareTo = compare.on && compare.b ? compare.b : undefined;
+        const isBaseline = isBaselineOnly || !activeScenario || activeScenario.status === 'committed';
+        const scenarioId = isBaseline ? 'baseline' : activeScenario.id;
+        const itemIds = isBaseline && customMixIds.length > 0 ? customMixIds.join(',') : undefined;
         targetData = await tableService.getTable({
           productLevel,
           apg: apg.join(',') || undefined,
@@ -47,6 +52,8 @@ export const TableExportButton: React.FC<TableExportButtonProps> = ({ tableData 
           planningCycle: appliedFilters.planningCycle,
           compareTo,
           activity: appliedFilters.activity,
+          scenarioId,
+          itemIds,
         });
       }
       if (!targetData) throw new Error('No table data');

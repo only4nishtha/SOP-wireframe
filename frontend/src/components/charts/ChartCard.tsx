@@ -12,6 +12,7 @@ interface ChartCardProps {
   height?: string;
   fullscreenHeight?: string;
   headerAction?: React.ReactNode;
+  contextBanner?: React.ReactNode;
   exportConfig?: ChartExportConfig;
   onShowTable?: () => void;
 }
@@ -29,6 +30,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
   height = 'h-[310px]',
   fullscreenHeight = 'w-full h-[540px]',
   headerAction,
+  contextBanner,
   exportConfig,
   onShowTable,
 }) => {
@@ -90,6 +92,9 @@ export const ChartCard: React.FC<ChartCardProps> = ({
           )}
         </div>
       </div>
+
+      {/* Optional context banner (e.g. highlight changes chip) */}
+      {contextBanner}
 
       {/* Chart canvas */}
       <div

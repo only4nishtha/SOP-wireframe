@@ -116,12 +116,21 @@ export const SalesViewPanel: React.FC<SalesViewPanelProps> = ({ onClose, classNa
  * SalesViewSelect – header control next to Measure (>= 1280px).
  * Matches LabeledSelect styling; click opens a popover (full-width sheet on phone).
  */
-export const SalesViewSelect: React.FC = () => {
+interface SalesViewSelectProps {
+  disabled?: boolean;
+  title?: string;
+}
+
+export const SalesViewSelect: React.FC<SalesViewSelectProps> = ({ disabled = false, title }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const { salesBasis, packView } = useViewStore();
   const { selects } = labels.header;
   const displayValue = formatSalesViewLabel(salesBasis, packView);
+
+  useEffect(() => {
+    if (disabled && isOpen) setIsOpen(false);
+  }, [disabled, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -145,11 +154,13 @@ export const SalesViewSelect: React.FC = () => {
     <div className="relative hidden xl:inline-flex shrink" ref={containerRef}>
       <button
         type="button"
-        onClick={() => setIsOpen((o) => !o)}
+        onClick={() => !disabled && setIsOpen((o) => !o)}
+        disabled={disabled}
+        title={title}
         aria-label={`${selects.salesView}: ${displayValue}`}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
-        className="relative inline-flex flex-col justify-center min-w-[130px] min-[1500px]:min-w-[165px] max-w-[180px] min-[1500px]:max-w-none shrink px-2 min-[1500px]:px-2.5 py-1.5 bg-white/12 border border-white/25 rounded-card hover:bg-white/20 transition-colors cursor-pointer text-left"
+        className="relative inline-flex flex-col justify-center min-w-[130px] min-[1500px]:min-w-[165px] max-w-[180px] min-[1500px]:max-w-none shrink px-2 min-[1500px]:px-2.5 py-1.5 bg-white/12 border border-white/25 rounded-card hover:bg-white/20 disabled:opacity-50 disabled:hover:bg-white/12 disabled:cursor-not-allowed transition-colors cursor-pointer text-left"
       >
         <span className="text-[10px] font-medium text-white/70 uppercase tracking-wider leading-none mb-0.5 truncate">
           {selects.salesView}

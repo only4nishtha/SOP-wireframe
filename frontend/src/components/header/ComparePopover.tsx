@@ -3,6 +3,7 @@ import { GitCompare, X, Check } from 'lucide-react';
 import { useViewStore } from '../../store/viewStore';
 import { useFilterStore } from '../../store/filterStore';
 import { labels } from '../../constants/labels';
+import { Tooltip } from '../common/Tooltip';
 
 export const ComparePopover: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -92,7 +93,7 @@ export const ComparePopover: React.FC = () => {
           </button>
         </div>
       ) : (
-        <div className="relative group">
+        <Tooltip content={l.button}>
           <button
             type="button"
             onClick={() => !isActivityActive && setIsOpen(!isOpen)}
@@ -107,12 +108,7 @@ export const ComparePopover: React.FC = () => {
             <GitCompare className="w-3.5 h-3.5 min-[1500px]:w-4 min-[1500px]:h-4 shrink-0" />
             <span className="text-xs whitespace-nowrap">{l.button}</span>
           </button>
-          <div className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 hidden group-hover:block group-focus-within:block z-50 pointer-events-none">
-            <div className="bg-text-primary text-white text-[11px] font-medium py-1 px-2.5 rounded-card whitespace-nowrap shadow-md">
-              {l.button}
-            </div>
-          </div>
-        </div>
+        </Tooltip>
       )}
 
       {/* Popover */}

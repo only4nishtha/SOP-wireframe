@@ -120,6 +120,9 @@ export class ChartRepository {
       to: params.to,
       planningCycle: params.planningCycle,
       activity: params.activity,
+      userId: params.userId,
+      scenarioId: params.scenarioId,
+      itemIds: params.itemIds,
     });
 
     const points = activePeriods.map((p, pIdx) => {
@@ -210,6 +213,9 @@ export class ChartRepository {
       to: params.to,
       planningCycle: params.planningCycle,
       activity: params.activity,
+      userId: params.userId,
+      scenarioId: params.scenarioId,
+      itemIds: params.itemIds,
     });
 
     const items: StackedBarItem[] = groups.map(g => ({
@@ -330,6 +336,8 @@ export class ChartRepository {
       planningCycle: params.planningCycle,
       activity: params.activity,
       userId: params.userId,
+      scenarioId: params.scenarioId,
+      itemIds: params.itemIds,
     });
 
     const totalScope = groups.reduce((s, g) => s + g.totalForecast, 0);
@@ -337,8 +345,9 @@ export class ChartRepository {
     const baseScope = totalScope - activityTotal;
 
     const baseline = Math.round(baseScope * 0.88);
-    const demandDrivers = Math.round(baseScope * 0.098);
-    const manualAdjustment = baseScope - baseline - demandDrivers;
+    const baseActivities = Math.round(baseScope * 0.098);
+    const activities = baseActivities + activityTotal;
+    const adjustments = baseScope - baseline - baseActivities;
     const finalForecast = totalScope;
 
     const steps: WaterfallStep[] = [
@@ -353,31 +362,22 @@ export class ChartRepository {
         ],
       },
       {
-        name: 'Demand drivers',
-        value: demandDrivers,
-        type: 'increase',
+        name: 'Activities',
+        value: activities,
+        type: activities >= 0 ? 'increase' : 'decrease',
         topDrivers: [
-          { name: 'Festive promo', value: Math.round(demandDrivers * 0.55) },
-          { name: 'Media blitz', value: Math.round(demandDrivers * 0.30) },
-          { name: 'Price increase', value: demandDrivers - Math.round(demandDrivers * 0.55) - Math.round(demandDrivers * 0.30) },
-        ],
-      },
-      {
-        name: 'Manual adjustment',
-        value: manualAdjustment,
-        type: manualAdjustment >= 0 ? 'increase' : 'decrease',
-        topDrivers: [
-          { name: 'Supply constraint', value: -Math.round(Math.abs(manualAdjustment) * 0.45) },
-          { name: 'Regional distributor push', value: Math.round(Math.abs(manualAdjustment) * 0.85) },
-          { name: 'Inventory buffer', value: manualAdjustment - (-Math.round(Math.abs(manualAdjustment) * 0.45)) - Math.round(Math.abs(manualAdjustment) * 0.85) },
-        ],
-      },
-      {
-        name: 'Activity uplift',
-        value: activityTotal,
-        type: activityTotal >= 0 ? 'increase' : 'decrease',
-        topDrivers: [
+          { name: 'Demand drivers', value: baseActivities },
           { name: 'Saved activities', value: activityTotal },
+        ],
+      },
+      {
+        name: 'Adjustments',
+        value: adjustments,
+        type: adjustments >= 0 ? 'increase' : 'decrease',
+        topDrivers: [
+          { name: 'Supply constraint', value: -Math.round(Math.abs(adjustments) * 0.45) },
+          { name: 'Regional distributor push', value: Math.round(Math.abs(adjustments) * 0.85) },
+          { name: 'Inventory buffer', value: adjustments - (-Math.round(Math.abs(adjustments) * 0.45)) - Math.round(Math.abs(adjustments) * 0.85) },
         ],
       },
       {
@@ -553,6 +553,9 @@ export class ChartRepository {
       to: params.to,
       planningCycle: params.planningCycle,
       activity: params.activity,
+      userId: params.userId,
+      scenarioId: params.scenarioId,
+      itemIds: params.itemIds,
     });
 
     // Level 1 is flat with no band
@@ -580,6 +583,9 @@ export class ChartRepository {
       to: params.to,
       planningCycle: params.planningCycle,
       activity: params.activity,
+      userId: params.userId,
+      scenarioId: params.scenarioId,
+      itemIds: params.itemIds,
     });
 
     const parentMap = new Map<string, typeof parentGroups[0]>();
@@ -743,6 +749,9 @@ export class ChartRepository {
       to: params.to,
       activity: params.activity,
       edits: params.edits,
+      userId: params.userId,
+      scenarioId: params.scenarioId,
+      itemIds: params.itemIds,
     };
     const groups = aggregate({ ...baseAggParams, planningCycle: params.planningCycle });
     const priorCycleGroups = aggregate({ ...baseAggParams, planningCycle: 'Prior cycle snapshot' });
@@ -805,6 +814,9 @@ export class ChartRepository {
       to: params.to,
       activity: params.activity,
       edits: params.edits,
+      userId: params.userId,
+      scenarioId: params.scenarioId,
+      itemIds: params.itemIds,
     };
     const groups = aggregate({ ...baseAggParams, planningCycle: params.planningCycle });
     const priorCycleGroups = aggregate({ ...baseAggParams, planningCycle: 'Prior cycle snapshot' });

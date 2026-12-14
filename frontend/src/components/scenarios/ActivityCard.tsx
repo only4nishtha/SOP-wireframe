@@ -1,12 +1,20 @@
 import React from 'react';
 import { Copy, Edit2, History, Trash2 } from 'lucide-react';
-import { Activity, DemandDriver } from '../../types';
-import { formatRelativeTime } from '../../utils/relativeTime';
+import { Activity, DemandDriver, HierarchyNode } from '../../types';
 import { labels } from '../../constants/labels';
+import {
+  formatCustomerScope,
+  formatImpact,
+  formatPeriodRange,
+  formatProductScope,
+  getDriverIcon,
+} from './activityHelpers';
 
 interface ActivityCardProps {
   activity: Activity;
   drivers: DemandDriver[];
+  nodeById: Map<string, HierarchyNode>;
+  readOnly?: boolean;
   onToggleEnabled: (activity: Activity) => void;
   onEdit: (activity: Activity) => void;
   onVersions: (activity: Activity) => void;
@@ -14,20 +22,11 @@ interface ActivityCardProps {
   onDelete: (activity: Activity) => void;
 }
 
-function formatUnits(val: number): string {
-  const rounded = Math.round(val);
-  const sign = rounded > 0 ? '+' : '';
-  return `${sign}${rounded.toLocaleString()} units`;
-}
-
-function formatPct(val: number): string {
-  const sign = val > 0 ? '+' : '';
-  return `${sign}${val.toFixed(1)}%`;
-}
-
 export const ActivityCard: React.FC<ActivityCardProps> = ({
   activity,
   drivers,
+  nodeById,
+  readOnly = false,
   onToggleEnabled,
   onEdit,
   onVersions,
@@ -37,45 +36,44 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
   const { drawerSection: l } = labels.activity;
   const driverMap = new Map(drivers.map((d) => [d.id, d.label]));
 
-  const units = activity.totalUpliftUnits ?? 0;
-  const pct = activity.totalUpliftPct ?? 0;
-  const isNegative = units < 0 || (units === 0 && pct < 0);
-  const upliftColor = isNegative ? 'text-negative' : 'text-emerald-700';
+  const productScope = formatProductScope(activity.scope?.nodeIds || [], nodeById);
+  const customerScope = formatCustomerScope(activity.scope?.apgs || []);
+  const periodRange = formatPeriodRange(
+    activity.scope?.monthRange?.from,
+    activity.scope?.monthRange?.to
+  );
+  const impact = formatImpact(activity.totalUpliftUnits, activity.totalUpliftPct);
+  const driverId = activity.driverIds?.[0];
+  const driverLabel = driverId ? driverMap.get(driverId) || driverId : null;
+  const DriverIcon = driverId ? getDriverIcon(driverId) : null;
 
-  const nodeCount = activity.scope?.nodeIds?.length || 0;
-  const apgPart =
-    activity.scope?.apgs && activity.scope.apgs.length > 0
-      ? ` · ${activity.scope.apgs.length} APG`
-      : '';
-  const scopeSummary = `L${activity.scope?.productLevel || 3} · ${nodeCount} ${
-    nodeCount === 1 ? 'node' : 'nodes'
-  }${apgPart} · ${activity.scope?.monthRange?.from || ''}–${activity.scope?.monthRange?.to || ''}`;
+  const scopeParts = [productScope.label, customerScope.label, periodRange].filter(Boolean);
+  const scopeTooltip = [productScope.tooltip, customerScope.tooltip, periodRange]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
-    <div className="p-3.5 bg-surface border border-border rounded-card shadow-card hover:border-border-strong transition-all space-y-2">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <h4 className="text-xs font-semibold text-text-primary truncate" title={activity.name}>
-              {activity.name}
-            </h4>
-            <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-primary-100 text-primary-900">
-              v{activity.version || 1}
-            </span>
-          </div>
-          <p className="text-[11px] text-text-secondary mt-0.5 truncate" title={scopeSummary}>
-            {scopeSummary}
-          </p>
+    <div className="p-3 bg-surface border border-border rounded-card shadow-card hover:border-border-strong transition-all space-y-1.5">
+      {/* Line 1: Name, kind chip + enabled switch */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0 flex-1 flex items-center gap-1.5">
+          <h4 className="text-xs font-semibold text-text-primary truncate" title={activity.name}>
+            {activity.name}
+          </h4>
+          <span className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-bg-subtle text-text-secondary border border-border shrink-0">
+            {activity.kind === 'adjustment' ? 'Adjustment' : 'Activity'}
+          </span>
         </div>
 
-        <label className="inline-flex items-center gap-1.5 cursor-pointer shrink-0 select-none">
+        <label className={`inline-flex items-center gap-1.5 shrink-0 select-none ${readOnly ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
           <span className="text-[10px] font-medium text-text-secondary">{l.enabledLabel}</span>
           <button
             type="button"
             role="switch"
             aria-checked={activity.enabled}
             aria-label={`${l.enabledLabel}: ${activity.name}`}
-            onClick={() => onToggleEnabled(activity)}
+            disabled={readOnly}
+            onClick={() => !readOnly && onToggleEnabled(activity)}
             className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
               activity.enabled ? 'bg-primary-700' : 'bg-border-strong'
             }`}
@@ -89,26 +87,30 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
         </label>
       </div>
 
-      {activity.driverIds && activity.driverIds.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {activity.driverIds.map((id) => (
-            <span
-              key={id}
-              className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-bg-subtle text-text-secondary border border-border"
-            >
-              {driverMap.get(id) || id}
-            </span>
-          ))}
-        </div>
-      )}
+      {/* Line 2: Plain-text scope, single line with ellipsis + full tooltip */}
+      <div
+        className="text-[11px] text-text-secondary truncate"
+        title={scopeTooltip}
+      >
+        {scopeParts.join(' · ')}
+      </div>
 
-      <div className="flex items-center justify-between gap-2 pt-0.5">
-        <div className="flex items-center gap-2 text-[11px]">
-          <span className={`font-semibold ${upliftColor}`}>
-            {formatUnits(units)} ({formatPct(pct)})
-          </span>
-          <span className="text-text-secondary">
-            · {formatRelativeTime(activity.updatedAt)}
+      {/* Line 3: Driver chip with icon, impact + action buttons */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0 flex-1 flex items-center gap-1.5">
+          {driverLabel && DriverIcon && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium rounded bg-bg-subtle text-text-secondary border border-border shrink-0">
+              <DriverIcon className="w-2.5 h-2.5 shrink-0" />
+              <span className="truncate max-w-28">{driverLabel}</span>
+            </span>
+          )}
+          <span
+            className={`text-[11px] font-semibold truncate ${
+              impact.isNegative ? 'text-negative' : 'text-emerald-700'
+            }`}
+            title={impact.text}
+          >
+            {impact.text}
           </span>
         </div>
 
@@ -118,36 +120,36 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
             onClick={() => onEdit(activity)}
             title={l.edit}
             aria-label={`${l.edit}: ${activity.name}`}
-            className="w-7 h-7 flex items-center justify-center rounded-card border border-border hover:border-primary-700 hover:bg-primary-50 text-text-secondary hover:text-primary-700 transition-colors"
+            className="w-6 h-6 flex items-center justify-center rounded-card border border-border hover:border-primary-700 hover:bg-primary-50 text-text-secondary hover:text-primary-700 transition-colors"
           >
-            <Edit2 className="w-3.5 h-3.5" />
+            <Edit2 className="w-3 h-3" />
           </button>
           <button
             type="button"
             onClick={() => onVersions(activity)}
             title={l.versions}
             aria-label={`${l.versions}: ${activity.name}`}
-            className="w-7 h-7 flex items-center justify-center rounded-card border border-border hover:border-primary-700 hover:bg-primary-50 text-text-secondary hover:text-primary-700 transition-colors"
+            className="w-6 h-6 flex items-center justify-center rounded-card border border-border hover:border-primary-700 hover:bg-primary-50 text-text-secondary hover:text-primary-700 transition-colors"
           >
-            <History className="w-3.5 h-3.5" />
+            <History className="w-3 h-3" />
           </button>
           <button
             type="button"
             onClick={() => onDuplicate(activity)}
             title={l.duplicate}
             aria-label={`${l.duplicate}: ${activity.name}`}
-            className="w-7 h-7 flex items-center justify-center rounded-card border border-border hover:border-primary-700 hover:bg-primary-50 text-text-secondary hover:text-primary-700 transition-colors"
+            className="w-6 h-6 flex items-center justify-center rounded-card border border-border hover:border-primary-700 hover:bg-primary-50 text-text-secondary hover:text-primary-700 transition-colors"
           >
-            <Copy className="w-3.5 h-3.5" />
+            <Copy className="w-3 h-3" />
           </button>
           <button
             type="button"
             onClick={() => onDelete(activity)}
             title={l.delete}
             aria-label={`${l.delete}: ${activity.name}`}
-            className="w-7 h-7 flex items-center justify-center rounded-card border border-border hover:border-negative hover:bg-negative-bg text-text-secondary hover:text-negative transition-colors"
+            className="w-6 h-6 flex items-center justify-center rounded-card border border-border hover:border-negative hover:bg-negative-bg text-text-secondary hover:text-negative transition-colors"
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            <Trash2 className="w-3 h-3" />
           </button>
         </div>
       </div>

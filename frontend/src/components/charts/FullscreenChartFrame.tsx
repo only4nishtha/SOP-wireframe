@@ -49,6 +49,7 @@ interface FullscreenChartFrameProps {
   onClose: () => void;
   children: React.ReactNode;
   headerAction?: React.ReactNode;
+  contextBanner?: React.ReactNode;
   exportConfig?: ChartExportConfig;
   tableSlot?: React.ReactNode;
   visibleRowCount?: number;
@@ -62,6 +63,7 @@ export const FullscreenChartFrame: React.FC<FullscreenChartFrameProps> = ({
   onClose,
   children,
   headerAction,
+  contextBanner,
   exportConfig,
   tableSlot,
   visibleRowCount = 12,
@@ -118,6 +120,7 @@ export const FullscreenChartFrame: React.FC<FullscreenChartFrameProps> = ({
           isFullscreen={true}
           fullscreenHeight="w-full h-full"
           headerAction={headerAction}
+          contextBanner={contextBanner}
           exportConfig={exportConfig}
           onShowTable={!tableSlot ? onShowTable : undefined}
         >

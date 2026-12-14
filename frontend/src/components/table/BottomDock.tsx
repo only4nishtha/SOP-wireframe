@@ -15,7 +15,6 @@ import { labels } from '../../constants/labels';
 import { useActivities } from '../../hooks/useActivities';
 import { useActivityPreview } from '../../hooks/useActivityPreview';
 import { ActivityWarningsDialog } from '../activities/ActivityWarningsDialog';
-import { ActivitySaveDialog } from '../activities/ActivitySaveDialog';
 import { computeTableScale } from '../../utils/tableScale';
 
 interface BottomDockProps {
@@ -105,8 +104,6 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [pendingWarnings, setPendingWarnings] = React.useState<ActivityValidationIssue[]>([]);
   const [isWarningsOpen, setIsWarningsOpen] = React.useState(false);
-  const [isSaveDialogOpen, setIsSaveDialogOpen] = React.useState(false);
-  const [pendingNote, setPendingNote] = React.useState('');
 
   const hasDraft = Object.keys(draftEdits).length > 0;
 
@@ -131,7 +128,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
     [effectiveTableData?.rows, effectiveTableData?.period, isComparing]
   );
 
-  if (!tableVisible && !isEditActivity) return null;
+  if (!isEditActivity) return null;
 
   const handleToggleEdit = () => {
     if (!canEdit) return;
@@ -177,17 +174,16 @@ export const BottomDock: React.FC<BottomDockProps> = ({
     setSaveError(null);
     setPendingWarnings([]);
     setIsWarningsOpen(false);
-    setIsSaveDialogOpen(false);
-    setPendingNote('');
     resetActivity();
     setMode('view');
     setTableVisible(false);
   };
 
-  const handleSaveActivity = async (acknowledgeWarnings = false, note = '') => {
+  const handleSaveActivity = async (acknowledgeWarnings = false) => {
     if (!activityDraft?.scope) return;
     setSaveError(null);
     const payload = {
+      kind: activityDraft.kind,
       name: activityDraft.name,
       driverIds: activityDraft.driverIds,
       notes: activityDraft.notes,
@@ -197,7 +193,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       overrides: activityDraft.overrides,
       measure,
       acknowledgeWarnings,
-      note,
+      note: '',
     };
     try {
       if (activityDraft.editingActivityId) {
@@ -208,21 +204,16 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         addToast(labels.activity.toasts.created, 'success');
       }
       setIsWarningsOpen(false);
-      setIsSaveDialogOpen(false);
       setPendingWarnings([]);
-      setPendingNote('');
       resetActivity();
       setMode('view');
       setTableVisible(false);
     } catch (err: any) {
       const data = err?.data;
       if (data?.requiresAcknowledgement && Array.isArray(data.warnings) && data.warnings.length > 0) {
-        setPendingNote(note);
-        setIsSaveDialogOpen(false);
         setPendingWarnings(data.warnings);
         setIsWarningsOpen(true);
       } else {
-        setIsSaveDialogOpen(false);
         setSaveError(err?.message || labels.activity.toasts.createError);
       }
     }
@@ -428,7 +419,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setIsSaveDialogOpen(true)}
+              onClick={() => void handleSaveActivity(false)}
               disabled={isSavingActivity || Boolean(previewData?.errors?.length)}
               className="px-4 py-1.5 text-xs font-semibold text-white bg-primary-700 rounded-card hover:bg-primary-900 disabled:opacity-50"
             >
@@ -438,25 +429,12 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         </div>
       )}
 
-      <ActivitySaveDialog
-        isOpen={isSaveDialogOpen}
-        activityName={activityDraft?.name || ''}
-        nextVersion={
-          activityDraft?.editingActivityId
-            ? (activityDraft.editingVersion ?? 1) + 1
-            : undefined
-        }
-        isSaving={isSavingActivity}
-        onCancel={() => setIsSaveDialogOpen(false)}
-        onConfirm={(note) => handleSaveActivity(false, note)}
-      />
-
       <ActivityWarningsDialog
         isOpen={isWarningsOpen}
         warnings={pendingWarnings}
         isSaving={isSavingActivity}
         onCancel={() => setIsWarningsOpen(false)}
-        onAcknowledge={() => handleSaveActivity(true, pendingNote)}
+        onAcknowledge={() => void handleSaveActivity(true)}
       />
     </div>
   );

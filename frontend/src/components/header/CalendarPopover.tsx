@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Tooltip } from '../common/Tooltip';
 import {
   Calendar as CalendarIcon,
   ChevronLeft,
@@ -139,7 +140,7 @@ export const CalendarPopover: React.FC = () => {
 
   return (
     <div className="relative" ref={popoverRef}>
-      <div className="relative group">
+      <Tooltip content={labels.header.actions.calendar}>
         <button
           type="button"
           onClick={() => setIsOpen(!isOpen)}
@@ -150,12 +151,7 @@ export const CalendarPopover: React.FC = () => {
         >
           <CalendarIcon className="w-4 h-4" />
         </button>
-        <div className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 hidden group-hover:block group-focus-within:block z-50 pointer-events-none">
-          <div className="bg-text-primary text-white text-[11px] font-medium py-1 px-2.5 rounded-card whitespace-nowrap shadow-md">
-            {labels.header.actions.calendar}
-          </div>
-        </div>
-      </div>
+      </Tooltip>
 
       {isOpen && (
         <div className="absolute right-0 mt-2 w-[380px] sm:w-[460px] bg-white rounded-xl shadow-2xl border border-gray-200 z-50 text-gray-800 animate-in fade-in zoom-in-95 duration-150 overflow-hidden">

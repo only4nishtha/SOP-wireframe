@@ -39,16 +39,16 @@ export function loadActivityIntoEditor(
 
   const view = useViewStore.getState();
   const filter = useFilterStore.getState();
-  const table = useTableStore.getState();
+  const grain = target.scope.timeGrain || 'month';
 
-  view.setTimeGrain('month');
+  view.setTimeGrain(grain);
   view.setProductLevel(target.scope.productLevel);
   view.setScope([...(target.scope.nodeIds || [])]);
   view.setApg([...(target.scope.apgs || [])]);
 
-  const periods = getGrainPeriods('month');
-  const fromLabel = toMonthPeriodLabel(target.scope.monthRange.from);
-  const toLabel = toMonthPeriodLabel(target.scope.monthRange.to);
+  const periods = getGrainPeriods(grain);
+  const fromLabel = grain === 'month' ? toMonthPeriodLabel(target.scope.monthRange.from) : target.scope.monthRange.from;
+  const toLabel = grain === 'month' ? toMonthPeriodLabel(target.scope.monthRange.to) : target.scope.monthRange.to;
   const startIdx = periods.indexOf(fromLabel);
   const endIdx = periods.indexOf(toLabel);
 
@@ -60,14 +60,24 @@ export function loadActivityIntoEditor(
         startDate: periods[startIdx],
         endDate: periods[endIdx],
       },
-      'month'
+      grain
     );
   }
+
+  const clonedByRow = target.uplift.byRow
+    ? Object.fromEntries(
+        Object.entries(target.uplift.byRow).map(([k, v]) => [
+          k,
+          { ...v, byPeriod: { ...(v.byPeriod || {}) } },
+        ])
+      )
+    : {};
 
   view.setActivityDraft({
     editingActivityId: activity.id,
     editingVersion: activity.version || 1,
     baseVersion: target.version,
+    kind: target.kind ?? activity.kind ?? 'activity',
     name: target.name,
     driverIds: [...(target.driverIds || [])],
     notes: target.notes || '',
@@ -75,12 +85,15 @@ export function loadActivityIntoEditor(
       productLevel: target.scope.productLevel,
       nodeIds: [...(target.scope.nodeIds || [])],
       apgs: [...(target.scope.apgs || [])],
+      timeGrain: grain,
       monthRange: { ...target.scope.monthRange },
     },
     inputLevel: target.inputLevel || target.scope.productLevel,
     uplift: {
       mode: target.uplift.mode,
+      sameInAllPeriods: target.uplift.sameInAllPeriods ?? true,
       byPeriod: { ...(target.uplift.byPeriod || {}) },
+      byRow: clonedByRow,
     },
     overrides: (target.overrides || []).map((o) => ({ ...o })),
   });

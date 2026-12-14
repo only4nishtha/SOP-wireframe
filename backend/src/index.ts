@@ -5,6 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import routes from './routes';
 import { simulatedDelay } from './middleware/delay';
+import { seedDefaultData } from './data/seedData';
 
 dotenv.config();
 
@@ -80,6 +81,8 @@ app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     error: err.message || 'Internal server error',
   });
 });
+
+seedDefaultData().catch((err) => console.error('Failed to seed default data:', err));
 
 app.listen(PORT, () => {
   console.log(`🚀 Demand Planner Backend running on http://localhost:${PORT}`);

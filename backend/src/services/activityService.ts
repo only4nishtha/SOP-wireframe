@@ -1,4 +1,4 @@
-import { DATA_RANGE } from '../config';
+import { ACTUALS_CUTOFF, DATA_RANGE } from '../config';
 import {
   Activity,
   ActivityFlag,
@@ -25,73 +25,74 @@ import {
   descendantFuIds,
   getPeriodsForGrain,
   getWeekWeightsForGrain,
-  levelField,
   masterData,
+  normalizeGrain,
   normalizeMeasure,
+  normalizePeriodLabel,
 } from '../utils/aggregate';
+import {
+  autoBalanceOverrides,
+  disaggregateAndReconcile,
+  DisaggItemInput,
+  SHARE_HISTORY_MONTHS,
+} from '../shared/activityDisaggregation';
 import { ActivityFuDeltaEntry, activityRepository, StoredActivity } from '../repositories/activityRepository';
+import { scenarioRepository } from '../repositories/scenarioRepository';
 
 const MO_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 
-function parseMonthToYmAndLabel(raw: string): { ym: string; label: string } | null {
+function parsePeriodLabelForGrain(
+  raw: string,
+  grain: 'year' | 'half' | 'quarter' | 'month' | 'week',
+  validLabels: Set<string>
+): string | null {
   if (!raw || typeof raw !== 'string') return null;
   const s = raw.trim();
 
-  // YYYY-MM
-  const ymMatch = s.match(/^(\d{4})-(\d{2})$/);
-  if (ymMatch) {
-    const yr = parseInt(ymMatch[1], 10);
-    const mo = parseInt(ymMatch[2], 10);
-    if (mo < 1 || mo > 12) return null;
-    const yr2 = String(yr).slice(-2);
-    return { ym: `${yr}-${String(mo).padStart(2, '0')}`, label: `${MO_NAMES[mo - 1]} ${yr2}` };
+  // Handle legacy YYYY-MM for month grain
+  if (grain === 'month') {
+    const ymMatch = s.match(/^(\d{4})-(\d{2})$/);
+    if (ymMatch) {
+      const yr = parseInt(ymMatch[1], 10);
+      const mo = parseInt(ymMatch[2], 10);
+      if (mo >= 1 && mo <= 12) {
+        const lbl = `${MO_NAMES[mo - 1]} ${String(yr).slice(-2)}`;
+        return validLabels.has(lbl) ? lbl : null;
+      }
+      return null;
+    }
   }
 
-  // MMM YY or MMM YYYY
-  const lblMatch = s.match(/^([A-Za-z]{3})\s+(\d{2}|\d{4})$/);
-  if (lblMatch) {
-    const monIdx = MO_NAMES.findIndex((m) => m.toLowerCase() === lblMatch[1].toLowerCase());
-    if (monIdx === -1) return null;
-    const yrNum = lblMatch[2].length === 2 ? 2000 + parseInt(lblMatch[2], 10) : parseInt(lblMatch[2], 10);
-    const yr2 = String(yrNum).slice(-2);
-    return {
-      ym: `${yrNum}-${String(monIdx + 1).padStart(2, '0')}`,
-      label: `${MO_NAMES[monIdx]} ${yr2}`,
-    };
-  }
+  const norm = normalizePeriodLabel(s);
+  if (validLabels.has(norm)) return norm;
 
+  // Case-insensitive match
+  const lower = norm.toLowerCase();
+  for (const v of validLabels) {
+    if (v.toLowerCase() === lower) return v;
+  }
   return null;
 }
 
-function isYmWithinDataRange(ym: string): boolean {
-  return ym >= DATA_RANGE.start && ym <= DATA_RANGE.end;
-}
-
-function levelIdField(level: number): keyof Pick<ActivityFuLine, 'categoryId' | 'sopId' | 'brandId' | 'fgId' | 'fuId'> {
-  switch (level) {
-    case 1: return 'categoryId';
-    case 2: return 'sopId';
-    case 3: return 'brandId';
-    case 4: return 'fgId';
-    case 5:
-    default:
-      return 'fuId';
-  }
-}
-
 export class ActivityService {
-  private computePreviewInternal(req: ActivityPreviewRequest): {
+  private computePreviewInternal(
+    req: ActivityPreviewRequest,
+    userId?: string,
+    editingActivityId?: string
+  ): {
     preview: ActivityPreviewResponse;
     fuDeltas: ActivityFuDeltaEntry[];
     summary: ActivityUpliftSummary;
     errors: ActivityValidationIssue[];
     warnings: ActivityValidationIssue[];
+    hasMismatch: boolean;
   } {
     const errors: ActivityValidationIssue[] = [];
     const warnings: ActivityValidationIssue[] = [];
     const flags: ActivityFlag[] = [];
 
     const scope = req.scope;
+    const grain = normalizeGrain(scope?.timeGrain || 'month');
     const measure = normalizeMeasure(req.measure as string);
     const planningCycle = req.planningCycle || 'Current cycle';
     const normCycle = planningCycle.toLowerCase().trim();
@@ -100,35 +101,43 @@ export class ActivityService {
       errors.push({
         code: 'EMPTY_SCOPE',
         severity: 'error',
-        message: 'Activity scope must include at least one nodeId and a monthRange (from, to).',
+        message: 'Scope must include at least one nodeId and a period range (from, to).',
       });
     }
 
-    const fromParsed = scope?.monthRange?.from ? parseMonthToYmAndLabel(scope.monthRange.from) : null;
-    const toParsed = scope?.monthRange?.to ? parseMonthToYmAndLabel(scope.monthRange.to) : null;
+    const { allPeriods: allGrainPeriods } = getPeriodsForGrain(grain);
+    const validLabels = new Set(allGrainPeriods.map((p) => p.label));
+    const periodIndexByLabel = new Map(allGrainPeriods.map((p, idx) => [p.label, idx]));
+
+    const fromLabel = scope?.monthRange?.from
+      ? parsePeriodLabelForGrain(scope.monthRange.from, grain, validLabels)
+      : null;
+    const toLabel = scope?.monthRange?.to
+      ? parsePeriodLabelForGrain(scope.monthRange.to, grain, validLabels)
+      : null;
 
     if (scope?.monthRange?.from && scope?.monthRange?.to) {
-      if (!fromParsed || !toParsed) {
-        errors.push({
-          code: 'INVALID_MONTH_FORMAT',
-          severity: 'error',
-          message: 'monthRange must use YYYY-MM or MMM YY format.',
-        });
-      } else if (!isYmWithinDataRange(fromParsed.ym) || !isYmWithinDataRange(toParsed.ym) || fromParsed.ym > toParsed.ym) {
+      if (!fromLabel || !toLabel) {
         errors.push({
           code: 'OUTSIDE_DATA_RANGE',
           severity: 'error',
-          message: `monthRange (${fromParsed.ym} to ${toParsed.ym}) is outside DATA_RANGE (${DATA_RANGE.start} to ${DATA_RANGE.end}).`,
+          message: `Period range (${scope.monthRange.from} to ${scope.monthRange.to}) is invalid or outside DATA_RANGE (${DATA_RANGE.start} to ${DATA_RANGE.end}) for ${grain} grain.`,
+        });
+      } else if ((periodIndexByLabel.get(fromLabel) ?? 0) > (periodIndexByLabel.get(toLabel) ?? -1)) {
+        errors.push({
+          code: 'OUTSIDE_DATA_RANGE',
+          severity: 'error',
+          message: `Start period "${fromLabel}" must not be after end period "${toLabel}".`,
         });
       }
     }
 
-    // Validate uplift.byPeriod and overrides periods against DATA_RANGE
+    // Normalize uplift.byPeriod and uplift.byRow
     const normalizedByPeriod: Record<string, number> = {};
     if (req.uplift?.byPeriod) {
       for (const [rawP, val] of Object.entries(req.uplift.byPeriod)) {
-        const parsed = parseMonthToYmAndLabel(rawP);
-        if (!parsed || !isYmWithinDataRange(parsed.ym)) {
+        const lbl = parsePeriodLabelForGrain(rawP, grain, validLabels);
+        if (!lbl) {
           errors.push({
             code: 'OUTSIDE_DATA_RANGE',
             severity: 'error',
@@ -136,15 +145,39 @@ export class ActivityService {
             message: `Uplift period "${rawP}" is outside DATA_RANGE (${DATA_RANGE.start} to ${DATA_RANGE.end}).`,
           });
         } else {
-          normalizedByPeriod[parsed.label] = Number(val) || 0;
+          normalizedByPeriod[lbl] = Number(val) || 0;
         }
       }
     }
 
-    const normalizedOverrides: Array<ActivityOverride & { periodLabel: string }> = [];
+    const normalizedByRow: NonNullable<ActivityPreviewRequest['uplift']['byRow']> = {};
+    if (req.uplift?.byRow) {
+      for (const [rKey, rowEntry] of Object.entries(req.uplift.byRow)) {
+        const nextRowPeriods: Record<string, number> = {};
+        for (const [rawP, val] of Object.entries(rowEntry.byPeriod || {})) {
+          const lbl = parsePeriodLabelForGrain(rawP, grain, validLabels);
+          if (!lbl) {
+            errors.push({
+              code: 'OUTSIDE_DATA_RANGE',
+              severity: 'error',
+              period: rawP,
+              message: `Period "${rawP}" is outside DATA_RANGE.`,
+            });
+          } else {
+            nextRowPeriods[lbl] = Number(val) || 0;
+          }
+        }
+        normalizedByRow[rKey] = {
+          ...rowEntry,
+          byPeriod: nextRowPeriods,
+        };
+      }
+    }
+
+    const normalizedOverrides: ActivityOverride[] = [];
     for (const ov of req.overrides || []) {
-      const parsed = parseMonthToYmAndLabel(ov.period);
-      if (!parsed || !isYmWithinDataRange(parsed.ym)) {
+      const lbl = parsePeriodLabelForGrain(ov.period, grain, validLabels);
+      if (!lbl) {
         errors.push({
           code: 'OUTSIDE_DATA_RANGE',
           severity: 'error',
@@ -152,11 +185,10 @@ export class ActivityService {
           message: `Override period "${ov.period}" is outside DATA_RANGE (${DATA_RANGE.start} to ${DATA_RANGE.end}).`,
         });
       } else {
-        normalizedOverrides.push({ ...ov, periodLabel: parsed.label });
+        normalizedOverrides.push({ ...ov, period: lbl });
       }
     }
 
-    // Resolve matching items in masterData
     const scopeIds = new Set((scope?.nodeIds || []).map((s) => String(s).trim()).filter(Boolean));
     const fuIds = descendantFuIds(scopeIds);
     const apgFilter = scope?.apgs && scope.apgs.length > 0 ? new Set(scope.apgs.map((a) => a.trim())) : null;
@@ -173,11 +205,14 @@ export class ActivityService {
       });
     }
 
-    if (errors.length > 0 || !fromParsed || !toParsed) {
+    if (errors.length > 0 || !fromLabel || !toLabel) {
       return {
         preview: {
+          periods: [],
           fuLines: [],
           rollupsByLevel: {},
+          rowsByLevel: {},
+          reconciliation: { hasMismatch: false, mismatchCount: 0, mismatchedCells: [] },
           delta: { total: 0, byPeriod: {} },
           flags,
           errors,
@@ -187,13 +222,49 @@ export class ActivityService {
         summary: { totalUpliftUnits: 0, totalUpliftPct: 0 },
         errors,
         warnings,
+        hasMismatch: false,
       };
     }
 
-    const { allPeriods } = getPeriodsForGrain('month', 'Jan 25', 'Dec 27');
-    const { activePeriods } = getPeriodsForGrain('month', fromParsed.label, toParsed.label);
-    const periodWeights = getWeekWeightsForGrain('month');
-    const last6ActualMonths = allPeriods.filter((p) => p.isActual).slice(-6);
+    const { allPeriods: allMonthPeriods } = getPeriodsForGrain('month', 'Jan 25', 'Dec 27');
+    const monthWeights = getWeekWeightsForGrain('month');
+    const last6ActualMonths = allMonthPeriods.filter((p) => p.isActual).slice(-SHARE_HISTORY_MONTHS);
+
+    const { activePeriods: rawActivePeriods } = getPeriodsForGrain(grain, fromLabel, toLabel);
+    const isCoarseGrain = grain === 'quarter' || grain === 'half' || grain === 'year';
+    const firstForecastMonthStart = `${ACTUALS_CUTOFF.slice(0, 7)}-01`;
+    const activePeriods = rawActivePeriods.filter((p) =>
+      isCoarseGrain ? !p.isActual && p.start >= firstForecastMonthStart : !p.isActual
+    );
+    if (activePeriods.length === 0) {
+      errors.push({
+        code: 'NO_FORECAST_PERIODS',
+        severity: 'error',
+        message: isCoarseGrain
+          ? 'Contains actualized months – switch to Month or choose a later range.'
+          : 'No forecast periods remain in the selected range.',
+      });
+      return {
+        preview: {
+          periods: [],
+          fuLines: [],
+          rollupsByLevel: {},
+          rowsByLevel: {},
+          reconciliation: { hasMismatch: false, mismatchCount: 0, mismatchedCells: [] },
+          delta: { total: 0, byPeriod: {} },
+          flags,
+          errors,
+          warnings,
+        },
+        fuDeltas: [],
+        summary: { totalUpliftUnits: 0, totalUpliftPct: 0 },
+        errors,
+        warnings,
+        hasMismatch: false,
+      };
+    }
+    const periodLabels = activePeriods.map((p) => p.label);
+    const grainWeights = getWeekWeightsForGrain(grain);
 
     const convert = (baseUnits: number, it: any): number => {
       const unitsPerCase = it.unitsPerCase || 12;
@@ -211,7 +282,6 @@ export class ActivityService {
       return measVal;
     };
 
-    // Match aggregate()'s default cycle & activity factor
     const cycleKey = normCycle.includes('mrf')
       ? 'MRF'
       : normCycle.includes('prior')
@@ -220,23 +290,22 @@ export class ActivityService {
     const isActualsCycle = normCycle.includes('actual');
     const activityFactor = 1.04; // default 'Demand driver' in aggregate()
 
-    // Precompute 6-month actuals history & monthly base forecast per item
-    const itemHist6m = new Map<any, number>();
-    const itemBaseByPeriod = new Map<any, Record<string, number>>();
+    const itemByKey = new Map<string, any>();
+    const disaggItems: DisaggItemInput[] = [];
 
     for (const it of matchingItems) {
       let histUnits = 0;
       for (const hp of last6ActualMonths) {
-        for (const { week: w, weight } of periodWeights[hp.label] || []) {
+        for (const { week: w, weight } of monthWeights[hp.label] || []) {
           histUnits += (it.weeklyActuals?.[w.wLabel] ?? 0) * weight;
         }
       }
-      itemHist6m.set(it, convert(histUnits, it));
+      const hist6m = convert(histUnits, it);
 
-      const baseMap: Record<string, number> = {};
+      const baseByPeriod: Record<string, number> = {};
       for (const p of activePeriods) {
         let pUnits = 0;
-        for (const { week: w, weight } of periodWeights[p.label] || []) {
+        for (const { week: w, weight } of grainWeights[p.label] || []) {
           if (w.isActual) {
             const u = isActualsCycle
               ? (it.weeklyActuals?.[w.wLabel] ?? 0)
@@ -248,219 +317,102 @@ export class ActivityService {
           }
         }
         pUnits *= activityFactor;
-        baseMap[p.label] = convert(pUnits, it);
-      }
-      itemBaseByPeriod.set(it, baseMap);
-    }
-
-    // Compute top-down shares from inputLevel -> level 5 -> APG
-    const effInputLevel: ProductLevelNum = req.inputLevel || scope.productLevel || 3;
-    const inputField = levelField(effInputLevel);
-
-    const itemsByInputNode = new Map<string, any[]>();
-    for (const it of matchingItems) {
-      const key = it[inputField];
-      if (!itemsByInputNode.has(key)) itemsByInputNode.set(key, []);
-      itemsByInputNode.get(key)!.push(it);
-    }
-
-    const itemShareWithinInput = new Map<any, number>();
-
-    const computeSharesRecursive = (items: any[], level: number, parentId: string, parentShare: number) => {
-      if (level >= 5) {
-        // Split across APGs under this FU
-        const sumHist = items.reduce((s, it) => s + (itemHist6m.get(it) || 0), 0);
-        if (sumHist > 0) {
-          for (const it of items) {
-            itemShareWithinInput.set(it, parentShare * ((itemHist6m.get(it) || 0) / sumHist));
-          }
-        } else {
-          const eq = parentShare / items.length;
-          for (const it of items) {
-            itemShareWithinInput.set(it, eq);
-          }
-          if (items.length > 1) {
-            flags.push({
-              type: 'zero_history_equal_split',
-              level: 5,
-              parentId,
-              message: `Zero 6-month actuals history under ${parentId}; split equally across ${items.length} APGs.`,
-            });
-          }
-        }
-        return;
+        baseByPeriod[p.label] = convert(pUnits, it);
       }
 
-      const nextField = levelField(level + 1);
-      const byChild = new Map<string, any[]>();
-      for (const it of items) {
-        const cId = it[nextField];
-        if (!byChild.has(cId)) byChild.set(cId, []);
-        byChild.get(cId)!.push(it);
-      }
-
-      const childHistMap = new Map<string, number>();
-      let totalHist = 0;
-      for (const [cId, cItems] of byChild.entries()) {
-        const h = cItems.reduce((s, it) => s + (itemHist6m.get(it) || 0), 0);
-        childHistMap.set(cId, h);
-        totalHist += h;
-      }
-
-      const childCount = byChild.size;
-      if (totalHist <= 0 && childCount > 1) {
-        flags.push({
-          type: 'zero_history_equal_split',
-          level: level + 1,
-          parentId,
-          message: `Zero 6-month actuals history under ${parentId}; split equally across ${childCount} children.`,
-        });
-      }
-
-      for (const [cId, cItems] of byChild.entries()) {
-        const share = totalHist > 0 ? (childHistMap.get(cId)! / totalHist) : (1 / childCount);
-        computeSharesRecursive(cItems, level + 1, cId, parentShare * share);
-      }
-    };
-
-    const inputNodeHist = new Map<string, number>();
-    let totalAllHist = 0;
-    for (const [nodeId, nodeItems] of itemsByInputNode.entries()) {
-      computeSharesRecursive(nodeItems, effInputLevel, nodeId, 1.0);
-      const h = nodeItems.reduce((s, it) => s + (itemHist6m.get(it) || 0), 0);
-      inputNodeHist.set(nodeId, h);
-      totalAllHist += h;
-    }
-
-    const inputNodeShare = new Map<string, number>();
-    const inputNodeCount = itemsByInputNode.size;
-    if (totalAllHist <= 0 && inputNodeCount > 1) {
-      flags.push({
-        type: 'zero_history_equal_split',
-        level: effInputLevel,
-        message: `Zero 6-month actuals history across input nodes; split equally across ${inputNodeCount} nodes.`,
+      itemByKey.set(`${it.fuId}__${it.apg}`, it);
+      disaggItems.push({
+        fuId: it.fuId,
+        forecastUnit: it.forecastUnit,
+        fgId: it.fgId,
+        forecastGroup: it.forecastGroup,
+        brandId: it.brandId,
+        brand: it.brand,
+        sopId: it.sopId,
+        sop: it.sop,
+        categoryId: it.categoryId,
+        category: it.category,
+        apg: it.apg,
+        hist6m,
+        baseByPeriod,
       });
     }
-    for (const nodeId of itemsByInputNode.keys()) {
-      inputNodeShare.set(
-        nodeId,
-        totalAllHist > 0 ? (inputNodeHist.get(nodeId)! / totalAllHist) : (1 / inputNodeCount)
-      );
+
+    const effInputLevel: ProductLevelNum = req.inputLevel || scope.productLevel || 3;
+    const normUplift = {
+      mode: req.uplift?.mode || 'pct',
+      sameInAllPeriods: req.uplift?.sameInAllPeriods,
+      byPeriod: normalizedByPeriod,
+      ...(Object.keys(normalizedByRow).length > 0 ? { byRow: normalizedByRow } : {}),
+    };
+
+    let effectiveOverrides = normalizedOverrides;
+    let balancedOverrides: ActivityOverride[] | undefined;
+    if (req.autoBalance) {
+      const target = typeof req.autoBalance === 'object' ? req.autoBalance : undefined;
+      effectiveOverrides = autoBalanceOverrides({
+        items: disaggItems,
+        entryLevel: effInputLevel,
+        periods: periodLabels,
+        uplift: normUplift,
+        overrides: normalizedOverrides,
+        target,
+      });
+      balancedOverrides = effectiveOverrides;
     }
 
-    // Build fuLines
-    const fuLines: ActivityFuLine[] = [];
-    const lineByKey = new Map<string, { line: ActivityFuLine; item: any }>();
-    const mode = req.uplift?.mode || 'pct';
+    const disagg = disaggregateAndReconcile({
+      items: disaggItems,
+      entryLevel: effInputLevel,
+      periods: periodLabels,
+      uplift: normUplift,
+      overrides: effectiveOverrides,
+    });
 
-    for (const p of activePeriods) {
-      const upliftVal = normalizedByPeriod[p.label] ?? 0;
-
-      for (const [nodeId, nodeItems] of itemsByInputNode.entries()) {
-        const nodeBase = nodeItems.reduce((s, it) => s + (itemBaseByPeriod.get(it)![p.label] || 0), 0);
-        const nodeDelta =
-          mode === 'pct'
-            ? nodeBase * (upliftVal / 100)
-            : upliftVal * (inputNodeShare.get(nodeId) || 0);
-
-        for (const it of nodeItems) {
-          const share = itemShareWithinInput.get(it) || 0;
-          const base = itemBaseByPeriod.get(it)![p.label] || 0;
-          const delta = nodeDelta * share;
-          const line: ActivityFuLine = {
-            fuId: it.fuId,
-            forecastUnit: it.forecastUnit,
-            fgId: it.fgId,
-            forecastGroup: it.forecastGroup,
-            brandId: it.brandId,
-            brand: it.brand,
-            sopId: it.sopId,
-            sop: it.sop,
-            categoryId: it.categoryId,
-            category: it.category,
-            apg: it.apg,
-            period: p.label,
-            share,
-            base,
-            delta,
-            result: base + delta,
-          };
-          fuLines.push(line);
-          lineByKey.set(`${it.fuId}__${it.apg}__${p.label}`, { line, item: it });
-        }
-      }
+    for (const f of disagg.flags) {
+      flags.push(f);
     }
 
-    // Apply overrides: higher levels first (<5), then FU level (5) as source of truth
-    const sortedOverrides = [...normalizedOverrides].sort((a, b) => a.level - b.level);
-    for (const ov of sortedOverrides) {
-      const idKey = levelIdField(ov.level);
-      const matchingEntries = Array.from(lineByKey.values()).filter(
-        ({ line }) => line.period === ov.periodLabel && line[idKey] === ov.nodeId
-      );
-      if (matchingEntries.length === 0) continue;
+    const fuLines: ActivityFuLine[] = disagg.fuLines;
+    const totalBase = fuLines.reduce((sum, l) => sum + l.base, 0);
+    const totalDelta = disagg.delta.total;
 
-      const sumHist = matchingEntries.reduce((s, e) => s + (itemHist6m.get(e.item) || 0), 0);
-      for (const entry of matchingEntries) {
-        const localShare =
-          sumHist > 0
-            ? (itemHist6m.get(entry.item) || 0) / sumHist
-            : 1 / matchingEntries.length;
-        entry.line.delta = ov.value * localShare;
-        entry.line.result = entry.line.base + entry.line.delta;
-      }
-    }
-
-    // Validate hard errors & soft warnings on resulting fuLines
-    let totalBase = 0;
-    let totalDelta = 0;
-    const deltaByPeriod: Record<string, number> = {};
-
-    for (const entry of lineByKey.values()) {
-      const { line, item } = entry;
-      totalBase += line.base;
-      totalDelta += line.delta;
-      deltaByPeriod[line.period] = (deltaByPeriod[line.period] || 0) + line.delta;
-
-      if (line.result < -1e-6) {
-        errors.push({
-          code: 'NEGATIVE_RESULT',
-          severity: 'error',
-          period: line.period,
-          fuId: line.fuId,
-          message: `Negative forecast result (${line.result.toFixed(2)}) for ${line.fuId} (${line.apg}) in ${line.period}.`,
-        });
-      }
-
-      const histAvg = (itemHist6m.get(item) || 0) / 6;
-      if (histAvg > 0 && line.delta !== 0) {
-        if (line.result > histAvg * 3 || line.result < histAvg * 0.2) {
-          warnings.push({
-            code: 'FAR_OUTSIDE_HISTORY',
-            severity: 'warning',
-            period: line.period,
-            fuId: line.fuId,
-            message: `Result (${line.result.toFixed(1)}) for ${line.fuId} in ${line.period} is far outside 6-month actuals average (${histAvg.toFixed(1)}).`,
-          });
-        }
-      }
-    }
-
-    if ((totalBase > 0 && Math.abs(totalDelta) > totalBase) || (mode === 'pct' && Object.values(normalizedByPeriod).some((v) => Math.abs(v) > 100))) {
+    if (
+      (totalBase > 0 && Math.abs(totalDelta) > totalBase) ||
+      (normUplift.mode === 'pct' &&
+        (Object.values(normalizedByPeriod).some((v) => Math.abs(v) > 100) ||
+          Object.values(normalizedByRow).some(
+            (r) =>
+              Math.abs(r.uniformValue || 0) > 100 ||
+              Object.values(r.byPeriod || {}).some((v) => Math.abs(v) > 100)
+          )))
+    ) {
       warnings.push({
         code: 'UPLIFT_OVER_100_PCT',
         severity: 'warning',
-        message: 'Uplift exceeds +/-100% of base forecast.',
+        message: 'Change exceeds +/-100% of base forecast.',
       });
     }
 
-    // Build fuDeltas in base units and roll up via aggregate() for levels 1..5
-    const fuDeltas: ActivityFuDeltaEntry[] = Array.from(lineByKey.values()).map(({ line, item }) => ({
-      fuId: line.fuId,
-      apg: line.apg,
-      period: line.period,
-      deltaUnits: toBaseUnits(line.delta, item),
-    }));
+    const fuDeltas: ActivityFuDeltaEntry[] = fuLines.map((line) => {
+      const it = itemByKey.get(`${line.fuId}__${line.apg}`);
+      return {
+        fuId: line.fuId,
+        apg: line.apg,
+        period: line.period,
+        grain,
+        deltaUnits: toBaseUnits(line.delta, it),
+      };
+    });
+
+    // Check overlap with other enabled items (activities / adjustments)
+    const overlapWarnings = this.detectOverlaps(
+      fuDeltas,
+      grain,
+      userId,
+      editingActivityId ?? req.editingActivityId
+    );
+    warnings.push(...overlapWarnings);
 
     const rollupsByLevel: Record<number, any[]> = {};
     const scopeStr = scope.nodeIds.join(',');
@@ -471,10 +423,10 @@ export class ActivityService {
         scope: scopeStr,
         apg: apgStr,
         level: lvl,
-        timeGrain: 'month',
+        timeGrain: grain,
         measure,
-        from: fromParsed.label,
-        to: toParsed.label,
+        from: fromLabel,
+        to: toLabel,
         planningCycle,
         includeActivities: false,
         activityOverlay: fuDeltas,
@@ -486,12 +438,13 @@ export class ActivityService {
 
     return {
       preview: {
+        periods: periodLabels,
         fuLines,
         rollupsByLevel,
-        delta: {
-          total: totalDelta,
-          byPeriod: deltaByPeriod,
-        },
+        rowsByLevel: disagg.rowsByLevel,
+        reconciliation: disagg.reconciliation,
+        ...(balancedOverrides ? { balancedOverrides } : {}),
+        delta: disagg.delta,
         flags,
         errors,
         warnings,
@@ -500,10 +453,80 @@ export class ActivityService {
       summary: { totalUpliftUnits, totalUpliftPct },
       errors,
       warnings,
+      hasMismatch: disagg.reconciliation.hasMismatch,
     };
   }
 
-  private validateAndComputeDeltas(dto: CreateActivityDto | UpdateActivityDto): {
+  private detectOverlaps(
+    candidateDeltas: ActivityFuDeltaEntry[],
+    candidateGrain: 'year' | 'half' | 'quarter' | 'month' | 'week',
+    userId?: string,
+    excludeId?: string
+  ): ActivityValidationIssue[] {
+    const nonZeroCandidate = candidateDeltas.filter((d) => Math.abs(d.deltaUnits) > 1e-6);
+    if (nonZeroCandidate.length === 0) return [];
+
+    const enabledOthers = activityRepository
+      .getEnabledActivitiesSync(userId)
+      .filter((a) => !excludeId || a.id !== excludeId);
+    if (enabledOthers.length === 0) return [];
+
+    const weightsByGrain: Record<string, Record<string, Array<{ week: { wLabel: string } }>>> = {};
+    const getWeeksForEntry = (period: string, g: string): string[] => {
+      const normG = normalizeGrain(g);
+      if (normG === 'week') return [period];
+      if (!weightsByGrain[normG]) weightsByGrain[normG] = getWeekWeightsForGrain(normG);
+      return (weightsByGrain[normG][period] || []).map((x) => x.week.wLabel);
+    };
+
+    // Map candidate covered week keys: `${fuId}__${apg}__${wLabel}` -> period label
+    const candWeekMap = new Map<string, string>();
+    for (const d of nonZeroCandidate) {
+      for (const w of getWeeksForEntry(d.period, d.grain || candidateGrain)) {
+        candWeekMap.set(`${d.fuId}__${d.apg}__${w}`, d.period);
+      }
+    }
+
+    const warnings: ActivityValidationIssue[] = [];
+    for (const other of enabledOthers) {
+      const otherGrain = normalizeGrain(other.scope?.timeGrain || 'month');
+      const overlapPeriods = new Set<string>();
+      let overlapCells = 0;
+
+      for (const d of other.fuDeltas || []) {
+        if (Math.abs(d.deltaUnits) <= 1e-6) continue;
+        const weeks = getWeeksForEntry(d.period, d.grain || otherGrain);
+        let hit = false;
+        for (const w of weeks) {
+          const pLbl = candWeekMap.get(`${d.fuId}__${d.apg}__${w}`);
+          if (pLbl) {
+            overlapPeriods.add(pLbl);
+            hit = true;
+          }
+        }
+        if (hit) overlapCells++;
+      }
+
+      if (overlapCells > 0) {
+        const kindLabel = other.kind === 'adjustment' ? 'adjustment' : 'activity';
+        const periodsSample = Array.from(overlapPeriods).slice(0, 4).join(', ');
+        const more = overlapPeriods.size > 4 ? ` +${overlapPeriods.size - 4}` : '';
+        warnings.push({
+          code: 'OVERLAPPING_ITEM',
+          severity: 'warning',
+          message: `Overlaps ${overlapCells} cell(s) with enabled ${kindLabel} "${other.name}" (${periodsSample}${more}). Effects will add up.`,
+        });
+      }
+    }
+
+    return warnings;
+  }
+
+  private validateAndComputeDeltas(
+    dto: CreateActivityDto | UpdateActivityDto,
+    userId?: string,
+    editingActivityId?: string
+  ): {
     trimmedName: string;
     fuDeltas: ActivityFuDeltaEntry[];
     summary: ActivityUpliftSummary;
@@ -515,19 +538,33 @@ export class ActivityService {
       throw err;
     }
 
-    const { fuDeltas, summary, errors, warnings } = this.computePreviewInternal({
-      scope: dto.scope,
-      inputLevel: dto.inputLevel,
-      uplift: dto.uplift,
-      overrides: dto.overrides,
-      measure: dto.measure,
-    });
+    const { fuDeltas, summary, errors, warnings, hasMismatch } = this.computePreviewInternal(
+      {
+        scope: dto.scope,
+        inputLevel: dto.inputLevel,
+        uplift: dto.uplift,
+        overrides: dto.overrides,
+        measure: dto.measure,
+        editingActivityId,
+      },
+      userId,
+      editingActivityId
+    );
 
     if (errors.length > 0) {
       const err: any = new Error(errors[0].message);
       err.statusCode = 400;
       err.errors = errors;
       err.warnings = warnings;
+      throw err;
+    }
+
+    if (hasMismatch) {
+      const err: any = new Error(
+        'Reconciliation mismatch: child values must sum to the entered value before saving.'
+      );
+      err.statusCode = 400;
+      err.code = 'RECONCILIATION_MISMATCH';
       throw err;
     }
 
@@ -542,8 +579,8 @@ export class ActivityService {
     return { trimmedName, fuDeltas, summary };
   }
 
-  async previewActivity(req: ActivityPreviewRequest): Promise<ActivityPreviewResponse> {
-    const { preview } = this.computePreviewInternal(req);
+  async previewActivity(req: ActivityPreviewRequest, userId?: string): Promise<ActivityPreviewResponse> {
+    const { preview } = this.computePreviewInternal(req, userId, req.editingActivityId);
     return preview;
   }
 
@@ -552,7 +589,7 @@ export class ActivityService {
   }
 
   async createActivity(user: User, dto: CreateActivityDto): Promise<Activity> {
-    const { trimmedName, fuDeltas, summary } = this.validateAndComputeDeltas(dto);
+    const { trimmedName, fuDeltas, summary } = this.validateAndComputeDeltas(dto, user.id);
     const now = new Date().toISOString();
     const id = `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const base = createVersionedActivity<StoredActivity>(
@@ -563,7 +600,11 @@ export class ActivityService {
       now,
       summary
     );
-    return activityRepository.create({ ...base, fuDeltas });
+    return activityRepository.create({
+      ...base,
+      fuDeltas,
+      fuDeltasByVersion: { [base.version]: fuDeltas },
+    });
   }
 
   async updateActivity(id: string, user: User, dto: UpdateActivityDto): Promise<Activity> {
@@ -574,7 +615,7 @@ export class ActivityService {
       throw err;
     }
 
-    const { trimmedName, fuDeltas, summary } = this.validateAndComputeDeltas(dto);
+    const { trimmedName, fuDeltas, summary } = this.validateAndComputeDeltas(dto, user.id, id);
     const now = new Date().toISOString();
     const next = applyActivityVersion<StoredActivity>(
       existing,
@@ -583,7 +624,12 @@ export class ActivityService {
       now,
       summary
     );
-    const updated = await activityRepository.replace(id, user.id, { ...next, fuDeltas });
+    const prevMap = existing.fuDeltasByVersion || (existing.fuDeltas ? { [existing.version]: existing.fuDeltas } : {});
+    const updated = await activityRepository.replace(id, user.id, {
+      ...next,
+      fuDeltas,
+      fuDeltasByVersion: { ...prevMap, [next.version]: fuDeltas },
+    });
     if (!updated) {
       const err: any = new Error('Activity not found');
       err.statusCode = 404;
@@ -617,9 +663,11 @@ export class ActivityService {
       user.name || user.id,
       now
     );
+    const clonedDeltas = existing.fuDeltas ? existing.fuDeltas.map((d) => ({ ...d })) : [];
     return activityRepository.create({
       ...copy,
-      fuDeltas: existing.fuDeltas ? existing.fuDeltas.map((d) => ({ ...d })) : [],
+      fuDeltas: clonedDeltas,
+      fuDeltasByVersion: { [copy.version]: clonedDeltas },
     });
   }
 
@@ -634,6 +682,22 @@ export class ActivityService {
   }
 
   async deleteActivity(id: string, userId: string): Promise<boolean> {
+    const existing = await activityRepository.findById(id);
+    if (!existing || existing.ownerUserId !== userId) {
+      const err: any = new Error('Activity not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    const referencingScenarios = (await scenarioRepository.listAll()).filter((s) =>
+      s.items.some((item) => item.activityId === id)
+    );
+    if (referencingScenarios.length > 0) {
+      const names = referencingScenarios.map((s) => `"${s.name}"`).join(', ');
+      const err: any = new Error(`Cannot delete "${existing.name}": used by scenario(s) ${names}.`);
+      err.statusCode = 409;
+      err.code = 'USED_BY_SCENARIO';
+      throw err;
+    }
     const deleted = await activityRepository.delete(id, userId);
     if (!deleted) {
       const err: any = new Error('Activity not found');
@@ -645,4 +709,3 @@ export class ActivityService {
 }
 
 export const activityService = new ActivityService();
-

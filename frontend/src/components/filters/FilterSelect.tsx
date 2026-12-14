@@ -127,6 +127,8 @@ export const FilterSelect: React.FC<FilterSelectProps> = ({
 export interface SingleSelectOption {
   value: string;
   label: string;
+  disabled?: boolean;
+  title?: string;
 }
 
 interface SingleFilterSelectProps {
@@ -192,14 +194,19 @@ export const SingleFilterSelect: React.FC<SingleFilterSelectProps> = ({
                 type="button"
                 role="option"
                 aria-selected={isSelected}
+                disabled={opt.disabled}
+                title={opt.title}
                 onClick={() => {
+                  if (opt.disabled) return;
                   onChange(opt.value);
                   setIsOpen(false);
                 }}
-                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded text-left text-xs font-medium transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'bg-primary-50 text-primary-700 font-semibold'
-                    : 'text-text-primary hover:bg-primary-50'
+                className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded text-left text-xs font-medium transition-colors ${
+                  opt.disabled
+                    ? 'opacity-45 text-text-secondary cursor-not-allowed'
+                    : isSelected
+                      ? 'bg-primary-50 text-primary-700 font-semibold cursor-pointer'
+                      : 'text-text-primary hover:bg-primary-50 cursor-pointer'
                 }`}
               >
                 <span className="truncate">{opt.label}</span>

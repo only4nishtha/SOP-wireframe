@@ -98,6 +98,7 @@ export const DevGalleryPage: React.FC = () => {
     id: 'scen_test',
     name: 'Festive Season Upside',
     status: 'saved',
+    items: [],
     lastModified: new Date(Date.now() - 120000).toISOString(),
     userId: user?.id || 'usr_1',
     userName: user?.name || 'Nishtha Agarwal',
@@ -156,12 +157,8 @@ export const DevGalleryPage: React.FC = () => {
             onClick={() => { }}
           />
           <HeaderActions
-            onSaveScenario={() => { }}
-            onCommitScenario={() => { }}
-            onToggleTable={() => { }}
             onOpenFilter={() => { }}
             onOpenScenarios={() => { }}
-            isTableActive={false}
           />
         </div>
       </section>

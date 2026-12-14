@@ -10,7 +10,7 @@ export class ActivityController {
 
   async preview(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const result = await activityService.previewActivity(req.body || {});
+      const result = await activityService.previewActivity(req.body || {}, req.user?.id);
       res.json(result);
     } catch (err: any) {
       res.status(err.statusCode || 400).json({ error: err.message || 'Error previewing activity' });

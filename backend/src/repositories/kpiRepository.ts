@@ -13,10 +13,12 @@ export class KpiRepository {
     from?: string;
     to?: string;
     scenarioId?: string;
+    itemIds?: string[];
     planningCycle?: string;
     compareTo?: string;
     activity?: string;
     pastPeriodsOnly?: boolean;
+    userId?: string;
   }): Promise<KpiItem[]> {
     if (params.compareTo) {
       const cycleA = params.planningCycle || 'Current cycle';
@@ -68,6 +70,9 @@ export class KpiRepository {
       planningCycle: params.planningCycle,
       activity: params.activity,
       pastPeriodsOnly: params.pastPeriodsOnly,
+      userId: params.userId,
+      scenarioId: params.scenarioId,
+      itemIds: params.itemIds,
     });
 
     let totalForecast = groups.reduce((s, g) => s + g.totalForecast, 0);
@@ -78,15 +83,6 @@ export class KpiRepository {
     let priorYtdForecast = groups.reduce((s, g) => s + g.priorYtdForecast, 0);
     let ytgForecast = groups.reduce((s, g) => s + g.ytgForecast, 0);
     let priorYtgForecast = groups.reduce((s, g) => s + g.priorYtgForecast, 0);
-
-    // Scenario adjustment
-    if (params.scenarioId === 'scen_1') {
-      const delta = Math.round(totalForecast * 0.035);
-      totalForecast += delta;
-    } else if (params.scenarioId === 'scen_4') {
-      const delta = Math.round(totalForecast * 0.045);
-      totalForecast -= delta;
-    }
 
     // Baseline: MRF baseline sum for the range
     const mrfGroups = aggregate({

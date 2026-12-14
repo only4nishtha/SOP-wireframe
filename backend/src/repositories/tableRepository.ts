@@ -19,6 +19,8 @@ export class TableRepository {
     planningCycle?: string;
     compareTo?: string;
     activity?: string;
+    scenarioId?: string;
+    itemIds?: string[];
     userId?: string;
     edits?: DraftEditOverlay[] | Record<string, DraftEditOverlay>;
     filters?: any;
@@ -65,6 +67,8 @@ export class TableRepository {
       planningCycle: params.planningCycle,
       activity: params.activity,
       userId: params.userId,
+      scenarioId: params.scenarioId,
+      itemIds: params.itemIds,
       edits: params.edits,
     });
 
@@ -96,7 +100,7 @@ export class TableRepository {
         if (pIdx < currentPeriodIndex) {
           pastActuals[p.label] = g.periodActuals[p.label] || 0;
         } else {
-          actualFcst[p.label] = g.periodForecast[p.label] || 0;
+          actualFcst[p.label] = g.periodSelectedForecast[p.label] || 0;
           opportunity[p.label] = g.periodOpportunity[p.label] || 0;
           risk[p.label] = g.periodRisk[p.label] || 0;
         }

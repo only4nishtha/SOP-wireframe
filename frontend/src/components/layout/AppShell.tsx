@@ -5,8 +5,6 @@ import { ScrollRegion } from './ScrollRegion';
 import { FilterDrawer } from '../filters/FilterDrawer';
 import { CommentsDrawer } from '../comments/CommentsDrawer';
 import { ScenarioSelectorDrawer } from '../scenarios/ScenarioSelectorDrawer';
-import { SaveScenarioModal } from '../scenarios/SaveScenarioModal';
-import { CommitConfirmModal } from '../scenarios/CommitConfirmModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ToastContainer } from './ToastContainer';
 import {
@@ -15,6 +13,7 @@ import {
   Uom,
   TimeGrain,
   ProductLevelNum,
+  ActivityKind,
 } from '../../types';
 import { CustomerViewOption } from '../../store/viewStore';
 import { useUiStore } from '../../store/uiStore';
@@ -41,7 +40,6 @@ interface AppShellProps {
   onResetHeaderOnly?: () => void;
 
   isTableActive?: boolean;
-  onToggleTable?: () => void;
   activeFilterCount?: number;
 
   isFilterOpen?: boolean;
@@ -66,9 +64,7 @@ interface AppShellProps {
   onCloseDiscardModal?: () => void;
   onConfirmDiscard?: () => void;
 
-  onCreateActivity?: () => void;
-  onConfirmActivityScope?: () => void;
-  onCancelActivity?: () => void;
+  onCreateActivity?: (kind: ActivityKind) => void;
   plannerOptions?: Array<{ id: string; name: string }>;
   isReviewMode?: boolean;
   reviewAdjustmentId?: string | null;
@@ -94,7 +90,6 @@ export const AppShell: React.FC<AppShellProps> = ({
   onApgChange = () => {},
   onResetHeaderOnly = () => {},
   isTableActive = false,
-  onToggleTable = () => {},
   activeFilterCount = 0,
   isFilterOpen = false,
   onCloseFilter = () => {},
@@ -115,8 +110,6 @@ export const AppShell: React.FC<AppShellProps> = ({
   onCloseDiscardModal = () => {},
   onConfirmDiscard = () => {},
   onCreateActivity,
-  onConfirmActivityScope,
-  onCancelActivity,
   plannerOptions,
   isReviewMode = false,
   reviewAdjustmentId = null,
@@ -144,15 +137,9 @@ export const AppShell: React.FC<AppShellProps> = ({
           onMeasureChange={onMeasureChange}
           onTimeGrainChange={onTimeGrainChange}
           onResetHeaderOnly={onResetHeaderOnly}
-          onSaveScenario={() => onCloseSaveModal()}
-          onCommitScenario={() => onCloseCommitModal()}
-          onToggleTable={onToggleTable}
           onOpenFilter={() => onCloseFilter()}
           onOpenScenarios={() => onCloseScenario()}
           onCreateActivity={onCreateActivity}
-          onConfirmActivityScope={onConfirmActivityScope}
-          onCancelActivity={onCancelActivity}
-          isTableActive={isTableActive}
           activeFilterCount={activeFilterCount}
           selectionRow={selectionRow}
           isReviewMode={isReviewMode}
@@ -182,11 +169,11 @@ export const AppShell: React.FC<AppShellProps> = ({
         onClose={() => setCommentsDrawerOpen(false)}
       />
 
-      <ScenarioSelectorDrawer isOpen={isScenarioOpen} onClose={onCloseScenario} />
-
-      <SaveScenarioModal isOpen={isSaveModalOpen} onClose={onCloseSaveModal} onSave={onSaveScenario} />
-
-      <CommitConfirmModal isOpen={isCommitModalOpen} onClose={onCloseCommitModal} onConfirm={onConfirmCommit} />
+      <ScenarioSelectorDrawer
+        isOpen={isScenarioOpen}
+        onClose={onCloseScenario}
+        hierarchyNodes={hierarchyNodes}
+      />
 
       <ConfirmDialog
         isOpen={!!deleteTarget}

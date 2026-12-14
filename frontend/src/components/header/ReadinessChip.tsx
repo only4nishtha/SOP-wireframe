@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useDataReviewReadiness } from '../../hooks/useDataReview';
 import { DATA_REVIEW_TOTAL_STEPS } from '../../constants/dataReviewSections';
 import { labels } from '../../constants/labels';
+import { Tooltip } from '../common/Tooltip';
 
 export const ReadinessChip: React.FC = () => {
   const navigate = useNavigate();
@@ -24,7 +25,7 @@ export const ReadinessChip: React.FC = () => {
   };
 
   return (
-    <div className="relative group shrink-0">
+    <Tooltip content={tooltipText} className="relative inline-flex shrink-0">
       <button
         type="button"
         onClick={handleClick}
@@ -60,13 +61,7 @@ export const ReadinessChip: React.FC = () => {
           {l.fraction(completedSteps, totalSteps)}
         </span>
       </button>
-
-      <div className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 hidden group-hover:block group-focus-within:block z-50 pointer-events-none">
-        <div className="bg-text-primary text-white text-[11px] font-medium py-1 px-2.5 rounded-card whitespace-nowrap shadow-md">
-          {tooltipText}
-        </div>
-      </div>
-    </div>
+    </Tooltip>
   );
 };
 

@@ -254,6 +254,8 @@ interface CustomizedContentProps {
   valueA?: number;
   valueB?: number;
   delta?: number;
+  inScope?: boolean;
+  isHighlightActive?: boolean;
 }
 
 const CustomizedContent: React.FC<CustomizedContentProps> = (props) => {
@@ -276,8 +278,10 @@ const CustomizedContent: React.FC<CustomizedContentProps> = (props) => {
     parentIndexMap,
     measure,
     isComparing,
+    isHighlightActive,
     countMode,
     category,
+    inScope,
   } = props;
 
   // Skip virtual root node at depth 0 completely (avoids ghost background text)
@@ -294,8 +298,17 @@ const CustomizedContent: React.FC<CustomizedContentProps> = (props) => {
     const parentIdx = parentIndexMap?.get(id) ?? parentIndexMap?.get(name) ?? index;
     const categoryName = category || name;
     const palette = getCategoryPalette(categoryName, parentIdx);
-    const headerColor = isComparing ? '#E2E8F0' : palette.header;
-    const accentColor = isComparing ? '#475569' : palette.accent;
+    const isMuted = Boolean(isHighlightActive && inScope === false);
+    const headerColor = isComparing
+      ? '#E2E8F0'
+      : isMuted
+        ? 'var(--color-chart-muted-header)'
+        : palette.header;
+    const accentColor = isComparing
+      ? '#475569'
+      : isMuted
+        ? 'var(--color-chart-muted-accent)'
+        : palette.accent;
     const formattedTotal = formatNodeValue(value || 0);
     const headerWidth = width;
     const headerFit = fitHeaderLabel(name, formattedTotal, headerWidth);
@@ -390,10 +403,16 @@ const CustomizedContent: React.FC<CustomizedContentProps> = (props) => {
 
   const categoryName = category || root?.category || root?.name || name;
   const tilePctChange = (props as any).pctChange ?? 0;
+  const isMuted = Boolean(isHighlightActive && inScope === false);
   const baseTileColor = isComparing
     ? getDivergingColor(tilePctChange)
     : getCategoryTileColour(categoryName, parentIdx);
-  const tileColor = hovered && !isComparing ? darkenHex(baseTileColor, 6) : baseTileColor;
+  const tileColor =
+    isMuted && !hovered
+      ? 'var(--color-chart-muted-tile)'
+      : hovered && !isComparing
+        ? darkenHex(baseTileColor, 6)
+        : baseTileColor;
   const nameColor = isComparing ? pickTextColor(baseTileColor) : TILE_TEXT_PRIMARY;
   const valueColor = isComparing ? nameColor : TILE_TEXT_SECONDARY;
 
@@ -526,8 +545,9 @@ export const TreemapChart: React.FC<TreemapChartProps> = ({
   countMode,
 }) => {
   const { charts } = labels;
-  const { measure, productLevel, compare } = useViewStore();
+  const { measure, productLevel, compare, highlightChanges } = useViewStore();
   const isComparing = compare.on && Boolean(compare.b);
+  const isHighlightActive = highlightChanges && !isComparing;
 
   const safeData = useMemo(() => {
     return data
@@ -633,6 +653,7 @@ export const TreemapChart: React.FC<TreemapChartProps> = ({
                 parentIndexMap={parentIndexMap}
                 measure={measure}
                 isComparing={isComparing}
+                isHighlightActive={isHighlightActive}
                 countMode={countMode}
               />
             }
@@ -735,6 +756,11 @@ export const TreemapChart: React.FC<TreemapChartProps> = ({
                       ? `${yPct.toFixed(1)}% of total`
                       : `${xPct.toFixed(1)}% of parent · ${yPct.toFixed(1)}% of total`;
 
+                  const showChange = isHighlightActive && node.inScope && node.changeDelta !== undefined;
+                  const changeDelta = (node.changeDelta as number | undefined) ?? 0;
+                  const changePct = (node.changePct as number | undefined) ?? 0;
+                  const isChangePos = changeDelta >= 0;
+
                   return (
                     <div className="bg-surface border border-border p-2.5 text-xs shadow-md rounded-card space-y-1">
                       <div className="text-[11px] text-text-secondary font-medium">{path}</div>
@@ -747,6 +773,14 @@ export const TreemapChart: React.FC<TreemapChartProps> = ({
                           {formatCompactNumber(node.value || 0, { isNeutral: true, measure })}
                         </span>
                       </div>
+                      {showChange && (
+                        <div className={`flex justify-between gap-4 font-semibold ${isChangePos ? 'text-positive' : 'text-negative'}`}>
+                          <span>Change:</span>
+                          <span className="tabular-nums font-mono">
+                            {changeDelta === 0 ? '+0' : formatCompactNumber(changeDelta, { withSign: true, measure })} ({isChangePos ? '+' : ''}{changePct.toFixed(1)}%)
+                          </span>
+                        </div>
+                      )}
                       <div className="text-[11px] text-text-secondary tabular-nums">
                         {pctString}
                       </div>

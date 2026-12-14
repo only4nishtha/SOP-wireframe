@@ -11,6 +11,7 @@ export interface ExportContextBlock {
   measure: string;
   salesView: string;
   planningCycle: string;
+  viewing: string;
   compareAb?: string;
   generatedBy: string;
   generatedOn: string;
@@ -29,6 +30,7 @@ export interface BuildExportContextInput {
   endDate: string;
   planningCycle?: string;
   cycleName?: string;
+  viewing?: string;
   compare: CompareState;
   compareACycle?: string;
   hierarchyNodes?: HierarchyNode[];
@@ -118,6 +120,7 @@ export function buildExportContext(input: BuildExportContextInput): ExportContex
     measure,
     salesView,
     planningCycle: rawCycle,
+    viewing: input.viewing || 'Baseline',
     compareAb,
     generatedBy,
     generatedOn: formatTimestamp(input.now),
@@ -134,6 +137,7 @@ export function contextToRows(ctx: ExportContextBlock): Array<[string, string]> 
     [l.measure, ctx.measure],
     [l.salesView, ctx.salesView],
     [l.planningCycle, ctx.planningCycle],
+    [l.viewing, ctx.viewing],
   ];
   if (ctx.compareAb) {
     rows.push([l.compareAb, ctx.compareAb]);
@@ -151,6 +155,7 @@ export function formatContextLine(ctx: ExportContextBlock): string {
     ctx.measure,
     ctx.salesView,
     `Cycle: ${ctx.planningCycle}`,
+    `Viewing: ${ctx.viewing}`,
   ];
   if (ctx.compareAb) {
     parts.push(`Compare: ${ctx.compareAb}`);

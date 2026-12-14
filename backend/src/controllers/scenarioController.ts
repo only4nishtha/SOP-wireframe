@@ -22,11 +22,29 @@ export class ScenarioController {
         res.status(401).json({ error: 'Unauthorized' });
         return;
       }
-      const { name } = req.body;
-      const created = await scenarioService.createScenario(req.user, { name });
+      const { name, items, commit } = req.body || {};
+      const created = await scenarioService.createScenario(req.user, { name, items, commit });
       res.status(201).json(created);
     } catch (err: any) {
-      res.status(err.statusCode || 400).json({ error: err.message || 'Error creating scenario' });
+      res.status(err.statusCode || 400).json({
+        ...(err.code ? { code: err.code } : {}),
+        error: err.message || 'Error creating scenario',
+      });
+    }
+  }
+
+  async update(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      if (!req.user) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+      const { id } = req.params;
+      const { name, items } = req.body || {};
+      const updated = await scenarioService.updateScenario(id, req.user, { name, items });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(err.statusCode || 400).json({ error: err.message || 'Error updating scenario' });
     }
   }
 

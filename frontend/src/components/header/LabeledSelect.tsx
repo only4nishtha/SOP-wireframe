@@ -12,6 +12,8 @@ interface LabeledSelectProps {
   options: Option[];
   onChange: (value: string) => void;
   ariaLabel?: string;
+  disabled?: boolean;
+  title?: string;
   /** Optional renderer for each option in the native select (unused in native select, but accepted for compat) */
   renderOption?: (opt: Option) => React.ReactNode;
 }
@@ -27,10 +29,17 @@ export const LabeledSelect: React.FC<LabeledSelectProps> = ({
   options,
   onChange,
   ariaLabel,
+  disabled = false,
+  title,
   renderOption: _renderOption,
 }) => {
   return (
-    <div className="relative inline-flex flex-col justify-center min-w-[82px] min-[1500px]:min-w-[145px] max-w-[135px] min-[1500px]:max-w-none shrink px-2 min-[1500px]:px-2.5 py-1.5 bg-white/12 border border-white/25 rounded-card hover:bg-white/20 transition-colors">
+    <div
+      title={title}
+      className={`relative inline-flex flex-col justify-center min-w-[82px] min-[1500px]:min-w-[145px] max-w-[135px] min-[1500px]:max-w-none shrink px-2 min-[1500px]:px-2.5 py-1.5 bg-white/12 border border-white/25 rounded-card transition-colors ${
+        disabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-white/20'
+      }`}
+    >
       <span className="text-[10px] font-medium text-white/70 uppercase tracking-wider leading-none mb-0.5 truncate">
         {label}
       </span>
@@ -39,7 +48,8 @@ export const LabeledSelect: React.FC<LabeledSelectProps> = ({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           aria-label={ariaLabel || label}
-          className="appearance-none bg-transparent text-xs min-[1500px]:text-sm font-semibold text-white pr-4 min-[1500px]:pr-5 cursor-pointer focus:outline-none w-full truncate"
+          disabled={disabled}
+          className="appearance-none bg-transparent text-xs min-[1500px]:text-sm font-semibold text-white pr-4 min-[1500px]:pr-5 cursor-pointer disabled:cursor-not-allowed focus:outline-none w-full truncate"
           style={{ colorScheme: 'dark' }}
         >
           {options.map((opt) => (

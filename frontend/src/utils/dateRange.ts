@@ -10,6 +10,9 @@ export const DATA_RANGE: DataRange = {
   end: '2027-12',
 };
 
+/** Actuals cut-off date (mirrors backend ACTUALS_CUTOFF); periods ending before this are actualized. */
+export const ACTUALS_CUTOFF = '2026-11-17';
+
 let currentDataRange: DataRange = { ...DATA_RANGE };
 
 export function getDataRange(): DataRange {
@@ -172,7 +175,7 @@ function expandShortYear(y: string): number {
   return num < 100 ? 2000 + num : num;
 }
 
-function periodToMonthYear(period: string, boundary: 'start' | 'end'): string {
+export function periodToMonthYear(period: string, boundary: 'start' | 'end'): string {
   const norm = normalizeDateInput(period.trim());
 
   const fyMatch = norm.match(/^FY(\d{2,4})$/i);
@@ -263,5 +266,125 @@ export function formatAppliedRange(
     grainLabel,
     periodCount,
     timeCardText,
+  };
+}
+
+function monthYearToYm(monthYear: string): string | null {
+  const parts = monthYear.trim().split(/\s+/);
+  if (parts.length < 2) return null;
+  const mIdx = MONTHS.indexOf(parts[0]);
+  if (mIdx < 0) return null;
+  const yr = expandShortYear(parts[1]);
+  return `${yr}-${String(mIdx + 1).padStart(2, '0')}`;
+}
+
+function weekEndIso(period: string): string | null {
+  const norm = normalizeDateInput(period.trim());
+  const weekMatch = norm.match(/^W(\d{1,2})\s+(\d{2,4})$/i);
+  if (!weekMatch) return null;
+  const weekNum = parseInt(weekMatch[1], 10);
+  const yr = expandShortYear(weekMatch[2]);
+  const jan4 = new Date(Date.UTC(yr, 0, 4));
+  const jan4Day = (jan4.getUTCDay() + 6) % 7;
+  const mon1 = new Date(jan4.getTime() - jan4Day * 86400000);
+  const endTarget = new Date(mon1.getTime() + ((weekNum - 1) * 7 + 6) * 86400000);
+  return endTarget.toISOString().slice(0, 10);
+}
+
+/**
+ * Returns whether a period is actualized (or at coarse grains, contains any actualized month)
+ * derived from ACTUALS_CUTOFF.
+ */
+export function isPeriodActualized(
+  period: string,
+  grain: TimeGrain | string = 'month'
+): { actualized: boolean; tooltip?: string } {
+  const g = normalizeGrain(grain);
+  const cutoffYm = ACTUALS_CUTOFF.slice(0, 7); // '2026-11'
+
+  if (g === 'week') {
+    const endIso = weekEndIso(period);
+    if (endIso && endIso < ACTUALS_CUTOFF) {
+      return { actualized: true, tooltip: 'Actualized' };
+    }
+    return { actualized: false };
+  }
+
+  if (g === 'month') {
+    const startMy = periodToMonthYear(period, 'start');
+    const ym = monthYearToYm(startMy);
+    if (ym && ym < cutoffYm) {
+      return { actualized: true, tooltip: 'Actualized' };
+    }
+    return { actualized: false };
+  }
+
+  // Coarse grains: quarter, half, year
+  const startMy = periodToMonthYear(period, 'start');
+  const startYm = monthYearToYm(startMy);
+  if (startYm && startYm < cutoffYm) {
+    return {
+      actualized: true,
+      tooltip: 'Contains actualized months – switch to Month',
+    };
+  }
+  return { actualized: false };
+}
+
+export function isYearFullyActualized(
+  year: number,
+  grain: TimeGrain | string = 'month'
+): { actualized: boolean; tooltip?: string } {
+  const g = normalizeGrain(grain);
+  const periods = getGrainPeriods(g).filter((p) => {
+    const norm = normalizeDateInput(p);
+    return norm.endsWith(String(year));
+  });
+  if (periods.length === 0) return { actualized: false };
+  const results = periods.map((p) => isPeriodActualized(p, g));
+  if (results.every((r) => r.actualized)) {
+    return { actualized: true, tooltip: results[0]?.tooltip };
+  }
+  return { actualized: false };
+}
+
+export function clipRangeToForecast(
+  from: string,
+  to: string,
+  grain: TimeGrain | string = 'month'
+): {
+  clippedFrom: string;
+  clippedTo: string;
+  wasClipped: boolean;
+  hasForecast: boolean;
+} {
+  const g = normalizeGrain(grain);
+  const periods = getGrainPeriods(g);
+  const normFrom = normalizeDateInput(from);
+  const normTo = normalizeDateInput(to);
+  let startIdx = periods.indexOf(normFrom);
+  let endIdx = periods.indexOf(normTo);
+  if (startIdx < 0) startIdx = 0;
+  if (endIdx < 0) endIdx = periods.length - 1;
+  if (startIdx > endIdx) [startIdx, endIdx] = [endIdx, startIdx];
+
+  const slice = periods.slice(startIdx, endIdx + 1);
+  const forecastSlice = slice.filter((p) => !isPeriodActualized(p, g).actualized);
+  if (forecastSlice.length === 0) {
+    return {
+      clippedFrom: periods[startIdx],
+      clippedTo: periods[endIdx],
+      wasClipped: true,
+      hasForecast: false,
+    };
+  }
+  const clippedFrom = forecastSlice[0];
+  const clippedTo = forecastSlice[forecastSlice.length - 1];
+  const wasClipped = forecastSlice.length < slice.length;
+  return {
+    clippedFrom,
+    clippedTo,
+    wasClipped,
+    hasForecast: true,
   };
 }

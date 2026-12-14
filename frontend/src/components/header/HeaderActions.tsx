@@ -1,59 +1,56 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Save, CloudUpload, Table, Filter, Layers, Megaphone, MoreHorizontal, Check, SlidersHorizontal } from 'lucide-react';
+import { Filter, Layers, Megaphone, PlusCircle, Sliders, MoreHorizontal, SlidersHorizontal } from 'lucide-react';
 import { HeaderIconButton } from './HeaderIconButton';
 import { SalesViewPanel, formatSalesViewLabel } from './SalesViewSelect';
 import { labels } from '../../constants/labels';
+import { ActivityKind } from '../../types';
 import { useViewStore } from '../../store/viewStore';
-import { useCycle } from '../../hooks/useCycle';
 
 interface HeaderActionsProps {
-  onSaveScenario: () => void;
-  onCommitScenario: () => void;
-  onToggleTable: () => void;
   onOpenFilter: () => void;
   onOpenScenarios: () => void;
-  onCreateActivity?: () => void;
-  isTableActive?: boolean;
+  onCreateActivity?: (kind: ActivityKind) => void;
   hasActiveFilters?: boolean;
   activeFilterCount?: number;
   isReviewMode?: boolean;
 }
 
 export const HeaderActions: React.FC<HeaderActionsProps> = ({
-  onSaveScenario,
-  onCommitScenario,
-  onToggleTable,
   onOpenFilter,
   onOpenScenarios,
   onCreateActivity,
-  isTableActive = false,
   hasActiveFilters = false,
   activeFilterCount = 0,
   isReviewMode = false,
 }) => {
   const { actions } = labels.header;
-  const { compare, activityMode, salesBasis, packView } = useViewStore();
-  const { cycle } = useCycle();
+  const { createMenu } = labels.activity;
+  const { activityMode, salesBasis, packView } = useViewStore();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [isSalesViewOpen, setIsSalesViewOpen] = useState(false);
+  const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const createMenuRef = useRef<HTMLDivElement>(null);
 
-  const isComparing = compare.on;
   const isActivityActive = activityMode !== 'none';
-  const isCycleFrozen = cycle?.status === 'frozen' || cycle?.status === 'locked';
 
   useEffect(() => {
-    if (!isMoreOpen && !isSalesViewOpen) return;
+    if (!isMoreOpen && !isSalesViewOpen && !isCreateMenuOpen) return;
     const handleOutside = (e: MouseEvent) => {
-      if (moreRef.current && !moreRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (moreRef.current && !moreRef.current.contains(target)) {
         setIsMoreOpen(false);
         setIsSalesViewOpen(false);
+      }
+      if (createMenuRef.current && !createMenuRef.current.contains(target)) {
+        setIsCreateMenuOpen(false);
       }
     };
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsMoreOpen(false);
         setIsSalesViewOpen(false);
+        setIsCreateMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -62,19 +59,17 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleKey);
     };
-  }, [isMoreOpen, isSalesViewOpen]);
+  }, [isMoreOpen, isSalesViewOpen, isCreateMenuOpen]);
 
-  const saveTooltip = isComparing ? 'Scenario save disabled in compare mode' : actions.saveScenario;
-  const commitTooltip = isCycleFrozen
-    ? labels.leadership.plannerFrozenBanner.commitBlocked
-    : isComparing || isActivityActive
-      ? 'Scenario commit disabled'
-      : actions.commitScenario;
-  const commitDisabled = isComparing || isActivityActive || isCycleFrozen;
+  const handleSelectCreateKind = (kind: ActivityKind) => {
+    setIsCreateMenuOpen(false);
+    setIsMoreOpen(false);
+    onCreateActivity?.(kind);
+  };
 
   return (
     <div className="flex items-center gap-1.5 min-[1500px]:gap-2">
-      {/* Group: [Filter, Table] (Table moves to More below 1280px) */}
+      {/* Group: [Filter] */}
       <HeaderIconButton
         icon={<Filter className="w-4 h-4" />}
         tooltip={actions.filters}
@@ -93,20 +88,10 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
         ariaLabel={actions.filters}
       />
 
-      <div className="hidden xl:flex items-center gap-1.5 min-[1500px]:gap-2">
-        <HeaderIconButton
-          icon={<Table className="w-4 h-4" />}
-          tooltip={actions.tableView}
-          onClick={onToggleTable}
-          active={isTableActive}
-          ariaLabel={actions.tableView}
-        />
-      </div>
-
       {/* Divider */}
       <span className="hidden xl:block w-px h-5 bg-white/20 mx-0.5 shrink-0" aria-hidden="true" />
 
-      {/* Group: [Scenarios, Create activity] (>= 1280px) */}
+      {/* Group: [Scenarios, Create activity or adjustment] (>= 1280px) */}
       <div className="hidden xl:flex items-center gap-1.5 min-[1500px]:gap-2">
         <HeaderIconButton
           icon={<Layers className="w-4 h-4" />}
@@ -116,22 +101,60 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
         />
 
         {!isReviewMode && onCreateActivity && (
-          <HeaderIconButton
-            icon={<Megaphone className="w-4 h-4" />}
-            tooltip={actions.createActivity}
-            onClick={isActivityActive ? () => {} : onCreateActivity}
-            disabled={isActivityActive}
-            active={isActivityActive}
-            ariaLabel={actions.createActivity}
-          />
+          <div className="relative" ref={createMenuRef}>
+            <HeaderIconButton
+              icon={<PlusCircle className="w-4 h-4" />}
+              tooltip={actions.createActivity}
+              tooltipAlign="right"
+              onClick={isActivityActive ? () => {} : () => setIsCreateMenuOpen((o) => !o)}
+              disabled={isActivityActive}
+              active={isActivityActive || isCreateMenuOpen}
+              ariaLabel={actions.createActivity}
+            />
+
+            {isCreateMenuOpen && (
+              <div
+                role="menu"
+                aria-label={actions.createActivity}
+                className="absolute right-0 top-full mt-2 w-80 bg-surface border border-border rounded-card shadow-xl p-2 z-50 space-y-1.5 animate-in fade-in zoom-in-95 duration-150"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => handleSelectCreateKind('activity')}
+                  className="w-full text-left p-2.5 rounded-card border border-border hover:border-primary-400 hover:bg-primary-50/60 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2 mb-1">
+                    <Megaphone className="w-3.5 h-3.5 text-primary-700 shrink-0" />
+                    <span className="text-xs font-semibold text-text-primary">{createMenu.activityTitle}</span>
+                  </div>
+                  <p className="text-[11px] leading-snug text-text-secondary">{createMenu.activityDesc}</p>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => handleSelectCreateKind('adjustment')}
+                  className="w-full text-left p-2.5 rounded-card border border-border hover:border-primary-400 hover:bg-primary-50/60 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2 mb-1">
+                    <Sliders className="w-3.5 h-3.5 text-primary-700 shrink-0" />
+                    <span className="text-xs font-semibold text-text-primary">{createMenu.adjustmentTitle}</span>
+                  </div>
+                  <p className="text-[11px] leading-snug text-text-secondary">{createMenu.adjustmentDesc}</p>
+                </button>
+              </div>
+            )}
+          </div>
         )}
       </div>
 
-      {/* Below 1280px: More menu for Sales view, Table, Scenarios, Create activity */}
+      {/* Below 1280px: More menu for Sales view, Scenarios, Create activity or adjustment */}
       <div className="relative xl:hidden" ref={moreRef}>
         <HeaderIconButton
           icon={<MoreHorizontal className="w-4 h-4" />}
           tooltip={actions.more}
+          tooltipAlign="right"
           onClick={() => {
             setIsSalesViewOpen(false);
             setIsMoreOpen((o) => !o);
@@ -144,11 +167,14 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
           <div className="absolute right-0 top-full mt-2 w-56 bg-surface border border-border rounded-card shadow-xl py-1 z-50 animate-in fade-in zoom-in-95 duration-150">
             <button
               type="button"
+              disabled={isActivityActive}
+              title={isActivityActive ? 'Finish or cancel the entry to change this' : undefined}
               onClick={() => {
+                if (isActivityActive) return;
                 setIsMoreOpen(false);
                 setIsSalesViewOpen(true);
               }}
-              className="w-full px-3 py-2 text-left text-xs font-medium text-text-primary hover:bg-bg-page flex items-center justify-between gap-2 cursor-pointer border-b border-border"
+              className="w-full px-3 py-2 text-left text-xs font-medium text-text-primary hover:bg-bg-page flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed border-b border-border"
             >
               <span className="flex items-center gap-2 shrink-0">
                 <SlidersHorizontal className="w-3.5 h-3.5 text-text-secondary" />
@@ -157,21 +183,6 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
               <span className="text-[11px] font-semibold text-primary-700 truncate">
                 {formatSalesViewLabel(salesBasis, packView)}
               </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setIsMoreOpen(false);
-                onToggleTable();
-              }}
-              className="w-full px-3 py-2 text-left text-xs font-medium text-text-primary hover:bg-bg-page flex items-center justify-between gap-2 cursor-pointer"
-            >
-              <span className="flex items-center gap-2">
-                <Table className="w-3.5 h-3.5 text-text-secondary" />
-                {actions.tableView}
-              </span>
-              {isTableActive && <Check className="w-3.5 h-3.5 text-primary-700" />}
             </button>
 
             <button
@@ -187,19 +198,35 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
             </button>
 
             {!isReviewMode && onCreateActivity && (
-              <button
-                type="button"
-                disabled={isActivityActive}
-                onClick={() => {
-                  if (isActivityActive) return;
-                  setIsMoreOpen(false);
-                  onCreateActivity();
-                }}
-                className="w-full px-3 py-2 text-left text-xs font-medium text-text-primary hover:bg-bg-page flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <Megaphone className="w-3.5 h-3.5 text-text-secondary" />
-                {actions.createActivity}
-              </button>
+              <div className="border-t border-border mt-1 pt-1 px-2 pb-1 space-y-1">
+                <div className="px-1 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-secondary">
+                  {actions.createActivity}
+                </div>
+                <button
+                  type="button"
+                  disabled={isActivityActive}
+                  onClick={() => handleSelectCreateKind('activity')}
+                  className="w-full p-2 text-left rounded-card border border-border hover:border-primary-400 hover:bg-primary-50/60 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-text-primary">
+                    <Megaphone className="w-3.5 h-3.5 text-primary-700" />
+                    {createMenu.activityTitle}
+                  </div>
+                  <p className="text-[11px] leading-snug text-text-secondary mt-0.5">{createMenu.activityDesc}</p>
+                </button>
+                <button
+                  type="button"
+                  disabled={isActivityActive}
+                  onClick={() => handleSelectCreateKind('adjustment')}
+                  className="w-full p-2 text-left rounded-card border border-border hover:border-primary-400 hover:bg-primary-50/60 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-text-primary">
+                    <Sliders className="w-3.5 h-3.5 text-primary-700" />
+                    {createMenu.adjustmentTitle}
+                  </div>
+                  <p className="text-[11px] leading-snug text-text-secondary mt-0.5">{createMenu.adjustmentDesc}</p>
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -218,55 +245,6 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
           </>
         )}
       </div>
-
-      {/* Group: [Save, Commit] */}
-      {!isReviewMode && (
-        <>
-          <span className="w-px h-5 bg-white/20 mx-0.5 shrink-0" aria-hidden="true" />
-
-          {/* Save scenario: icon-only <1440px, icon + label >=1440px */}
-          <div className="relative group">
-            <button
-              type="button"
-              onClick={isComparing ? () => {} : onSaveScenario}
-              disabled={isComparing}
-              aria-label={actions.saveScenario}
-              className="w-8 h-8 min-[1500px]:h-9 min-[1440px]:w-auto min-[1440px]:px-3 min-[1440px]:gap-1.5 flex items-center justify-center rounded-full border transition-all shadow-sm bg-white/15 text-white border-white/30 hover:bg-white/25 hover:border-white/50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <Save className="w-4 h-4 shrink-0" />
-              <span className="hidden min-[1440px]:inline text-xs font-medium whitespace-nowrap">
-                {actions.saveShort}
-              </span>
-            </button>
-            <div className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 hidden group-hover:block group-focus-within:block z-50 pointer-events-none">
-              <div className="bg-text-primary text-white text-[11px] font-medium py-1 px-2.5 rounded-card whitespace-nowrap shadow-md">
-                {saveTooltip}
-              </div>
-            </div>
-          </div>
-
-          {/* Commit scenario: icon-only <1440px, primary solid icon + label >=1440px */}
-          <div className="relative group">
-            <button
-              type="button"
-              onClick={commitDisabled ? () => {} : onCommitScenario}
-              disabled={commitDisabled}
-              aria-label={actions.commitScenario}
-              className="w-8 h-8 min-[1500px]:h-9 min-[1440px]:w-auto min-[1440px]:px-3 min-[1440px]:gap-1.5 flex items-center justify-center rounded-full border transition-all shadow-sm bg-white/15 text-white border-white/30 hover:bg-white/25 hover:border-white/50 min-[1440px]:bg-white min-[1440px]:text-primary-700 min-[1440px]:border-white min-[1440px]:hover:bg-primary-50 min-[1440px]:font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <CloudUpload className="w-4 h-4 shrink-0" />
-              <span className="hidden min-[1440px]:inline text-xs whitespace-nowrap">
-                {actions.commitShort}
-              </span>
-            </button>
-            <div className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 hidden group-hover:block group-focus-within:block z-50 pointer-events-none">
-              <div className="bg-text-primary text-white text-[11px] font-medium py-1 px-2.5 rounded-card whitespace-nowrap shadow-md">
-                {commitTooltip}
-              </div>
-            </div>
-          </div>
-        </>
-      )}
     </div>
   );
 };

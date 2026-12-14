@@ -1,5 +1,12 @@
 import React from 'react';
-import { MONTHS, YEARS, getWeeksInYear, normalizeGrain } from '../../utils/dateRange';
+import {
+  MONTHS,
+  YEARS,
+  getWeeksInYear,
+  isPeriodActualized,
+  isYearFullyActualized,
+  normalizeGrain,
+} from '../../utils/dateRange';
 
 interface MonthPickerProps {
   label: string;
@@ -48,11 +55,20 @@ export const MonthPicker: React.FC<MonthPickerProps> = ({
           aria-label={`${label} year`}
           className="w-full text-xs font-semibold text-text-primary bg-transparent focus:outline-none cursor-pointer border-b border-border pb-0.5"
         >
-          {YEARS.map((y) => (
-            <option key={y} value={y} className="text-text-primary bg-surface">
-              {y}
-            </option>
-          ))}
+          {YEARS.map((y) => {
+            const act = isPeriodActualized(`FY${y}`, 'year');
+            return (
+              <option
+                key={y}
+                value={y}
+                disabled={act.actualized}
+                title={act.tooltip}
+                className="text-text-primary bg-surface disabled:text-text-secondary/50"
+              >
+                {y}
+              </option>
+            );
+          })}
         </select>
       </div>
     );
@@ -76,8 +92,20 @@ export const MonthPicker: React.FC<MonthPickerProps> = ({
             aria-label={`${label} half`}
             className="w-1/2 text-xs font-semibold text-text-primary bg-transparent focus:outline-none cursor-pointer border-b border-border pb-0.5"
           >
-            <option value="H1" className="text-text-primary bg-surface">H1</option>
-            <option value="H2" className="text-text-primary bg-surface">H2</option>
+            {(['H1', 'H2'] as const).map((h) => {
+              const act = isPeriodActualized(`${h} ${currentYear}`, 'half');
+              return (
+                <option
+                  key={h}
+                  value={h}
+                  disabled={act.actualized}
+                  title={act.tooltip}
+                  className="text-text-primary bg-surface disabled:text-text-secondary/50"
+                >
+                  {h}
+                </option>
+              );
+            })}
           </select>
           <select
             value={currentYear}
@@ -85,11 +113,20 @@ export const MonthPicker: React.FC<MonthPickerProps> = ({
             aria-label={`${label} year`}
             className="w-1/2 text-xs font-semibold text-text-primary bg-transparent focus:outline-none cursor-pointer border-b border-border pb-0.5"
           >
-            {YEARS.map((y) => (
-              <option key={y} value={y} className="text-text-primary bg-surface">
-                {y}
-              </option>
-            ))}
+            {YEARS.map((y) => {
+              const act = isYearFullyActualized(y, 'half');
+              return (
+                <option
+                  key={y}
+                  value={y}
+                  disabled={act.actualized}
+                  title={act.tooltip}
+                  className="text-text-primary bg-surface disabled:text-text-secondary/50"
+                >
+                  {y}
+                </option>
+              );
+            })}
           </select>
         </div>
       </div>
@@ -115,11 +152,20 @@ export const MonthPicker: React.FC<MonthPickerProps> = ({
             aria-label={`${label} quarter`}
             className="w-1/2 text-xs font-semibold text-text-primary bg-transparent focus:outline-none cursor-pointer border-b border-border pb-0.5"
           >
-            {quarters.map((q) => (
-              <option key={q} value={q} className="text-text-primary bg-surface">
-                {q}
-              </option>
-            ))}
+            {quarters.map((q) => {
+              const act = isPeriodActualized(`${q} ${currentYear}`, 'quarter');
+              return (
+                <option
+                  key={q}
+                  value={q}
+                  disabled={act.actualized}
+                  title={act.tooltip}
+                  className="text-text-primary bg-surface disabled:text-text-secondary/50"
+                >
+                  {q}
+                </option>
+              );
+            })}
           </select>
           <select
             value={currentYear}
@@ -127,11 +173,20 @@ export const MonthPicker: React.FC<MonthPickerProps> = ({
             aria-label={`${label} year`}
             className="w-1/2 text-xs font-semibold text-text-primary bg-transparent focus:outline-none cursor-pointer border-b border-border pb-0.5"
           >
-            {YEARS.map((y) => (
-              <option key={y} value={y} className="text-text-primary bg-surface">
-                {y}
-              </option>
-            ))}
+            {YEARS.map((y) => {
+              const act = isYearFullyActualized(y, 'quarter');
+              return (
+                <option
+                  key={y}
+                  value={y}
+                  disabled={act.actualized}
+                  title={act.tooltip}
+                  className="text-text-primary bg-surface disabled:text-text-secondary/50"
+                >
+                  {y}
+                </option>
+              );
+            })}
           </select>
         </div>
       </div>
@@ -162,11 +217,20 @@ export const MonthPicker: React.FC<MonthPickerProps> = ({
             aria-label={`${label} week`}
             className="w-1/2 text-xs font-semibold text-text-primary bg-transparent focus:outline-none cursor-pointer border-b border-border pb-0.5"
           >
-            {weekOptions.map((w) => (
-              <option key={w} value={w} className="text-text-primary bg-surface">
-                {w}
-              </option>
-            ))}
+            {weekOptions.map((w) => {
+              const act = isPeriodActualized(`${w} ${currentYear}`, 'week');
+              return (
+                <option
+                  key={w}
+                  value={w}
+                  disabled={act.actualized}
+                  title={act.tooltip}
+                  className="text-text-primary bg-surface disabled:text-text-secondary/50"
+                >
+                  {w}
+                </option>
+              );
+            })}
           </select>
           <select
             value={currentYear}
@@ -180,11 +244,20 @@ export const MonthPicker: React.FC<MonthPickerProps> = ({
             aria-label={`${label} year`}
             className="w-1/2 text-xs font-semibold text-text-primary bg-transparent focus:outline-none cursor-pointer border-b border-border pb-0.5"
           >
-            {YEARS.map((y) => (
-              <option key={y} value={y} className="text-text-primary bg-surface">
-                {y}
-              </option>
-            ))}
+            {YEARS.map((y) => {
+              const act = isYearFullyActualized(y, 'week');
+              return (
+                <option
+                  key={y}
+                  value={y}
+                  disabled={act.actualized}
+                  title={act.tooltip}
+                  className="text-text-primary bg-surface disabled:text-text-secondary/50"
+                >
+                  {y}
+                </option>
+              );
+            })}
           </select>
         </div>
       </div>
@@ -208,11 +281,20 @@ export const MonthPicker: React.FC<MonthPickerProps> = ({
           aria-label={`${label} month`}
           className="w-1/2 text-xs font-semibold text-text-primary bg-transparent focus:outline-none cursor-pointer border-b border-border pb-0.5"
         >
-          {MONTHS.map((m) => (
-            <option key={m} value={m} className="text-text-primary bg-surface">
-              {m}
-            </option>
-          ))}
+          {MONTHS.map((m) => {
+            const act = isPeriodActualized(`${m} ${currentYear}`, 'month');
+            return (
+              <option
+                key={m}
+                value={m}
+                disabled={act.actualized}
+                title={act.tooltip}
+                className="text-text-primary bg-surface disabled:text-text-secondary/50"
+              >
+                {m}
+              </option>
+            );
+          })}
         </select>
         <select
           value={currentYear}
@@ -220,11 +302,20 @@ export const MonthPicker: React.FC<MonthPickerProps> = ({
           aria-label={`${label} year`}
           className="w-1/2 text-xs font-semibold text-text-primary bg-transparent focus:outline-none cursor-pointer border-b border-border pb-0.5"
         >
-          {YEARS.map((y) => (
-            <option key={y} value={y} className="text-text-primary bg-surface">
-              {y}
-            </option>
-          ))}
+          {YEARS.map((y) => {
+            const act = isYearFullyActualized(y, 'month');
+            return (
+              <option
+                key={y}
+                value={y}
+                disabled={act.actualized}
+                title={act.tooltip}
+                className="text-text-primary bg-surface disabled:text-text-secondary/50"
+              >
+                {y}
+              </option>
+            );
+          })}
         </select>
       </div>
     </div>

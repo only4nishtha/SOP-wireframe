@@ -9,7 +9,13 @@ export function useActivities() {
     queryClient.invalidateQueries({ queryKey: ['activities'] });
     queryClient.invalidateQueries({ queryKey: ['table'] });
     queryClient.invalidateQueries({ queryKey: ['kpis'] });
-    queryClient.invalidateQueries({ queryKey: ['charts'] });
+    queryClient.invalidateQueries({ queryKey: ['forecast-line'] });
+    queryClient.invalidateQueries({ queryKey: ['forecast-lines'] });
+    queryClient.invalidateQueries({ queryKey: ['stacked-bar'] });
+    queryClient.invalidateQueries({ queryKey: ['waterfall'] });
+    queryClient.invalidateQueries({ queryKey: ['treemap'] });
+    queryClient.invalidateQueries({ queryKey: ['buildup'] });
+    queryClient.invalidateQueries({ queryKey: ['leadership'] });
   };
 
   const driversQuery = useQuery({
