@@ -1,13 +1,12 @@
+import 'dotenv/config';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
 import routes from './routes';
 import { simulatedDelay } from './middleware/delay';
 import { seedDefaultData } from './data/seedData';
-
-dotenv.config();
+import { getAccessStatus, verifyAccessCode, requireAccessCode } from './middleware/accessCode';
 
 // ── Validate masterData.json at startup ────────────────────────────────────
 const MASTER_DATA_PATH = path.resolve(__dirname, '../src/data/masterData.json');
@@ -33,6 +32,7 @@ try {
 }
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 5001;
 
 // Middleware
@@ -41,6 +41,11 @@ app.use(express.json());
 
 // Simulated latency (300ms) for realistic UX as per spec
 app.use(simulatedDelay(300));
+
+// Access code gate (when ACCESS_CODE is set)
+app.get('/api/access/status', getAccessStatus);
+app.post('/api/access/verify', verifyAccessCode);
+app.use('/api', requireAccessCode);
 
 // API routes
 app.use('/api', routes);

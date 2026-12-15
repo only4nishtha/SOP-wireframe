@@ -11,6 +11,7 @@ import { NotFound } from './pages/NotFound';
 import { RoleGuard } from './roles/RoleGuard';
 import { useAuthStore } from './store/authStore';
 import { ROUTES, roleHomeRoute } from './constants/routes';
+import { AccessCodeGate } from './components/auth/AccessCodeGate';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -29,8 +30,9 @@ const LandingRedirect: React.FC = () => {
 export const App: React.FC = () => {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <Routes>
+      <AccessCodeGate>
+        <BrowserRouter>
+          <Routes>
           <Route path={ROUTES.LOGIN} element={<LoginPage />} />
           <Route
             path={ROUTES.ROOT}
@@ -85,6 +87,7 @@ export const App: React.FC = () => {
           <Route path="*" element={<Navigate to={ROUTES.NOT_FOUND} replace />} />
         </Routes>
       </BrowserRouter>
+      </AccessCodeGate>
     </QueryClientProvider>
   );
 };
