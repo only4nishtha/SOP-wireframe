@@ -144,36 +144,38 @@ export function computeDemandLayersForCell(input: DemandLayerCellInput): DemandL
   const totalHeader = selected + totalAssumptions + specialPack + mixedBrand;
   const absSel = Math.abs(selected);
 
-  // Innovation & repack: specialPack + mixedBrand + small share of selected
-  const newProducts = absSel * (0.004 + 0.008 * hashUnit(`${seed}|new_products`));
-  const otherOos = absSel * (0.002 + 0.004 * hashUnit(`${seed}|other_oos`));
-  const repack = absSel * (0.003 + 0.007 * hashUnit(`${seed}|repack_extra`));
+  // Innovation & repack (~15%): specialPack + mixedBrand + new products, repack, other OOS
+  const newProducts = absSel * (0.045 + 0.025 * hashUnit(`${seed}|new_products`));
+  const otherOos = absSel * (0.015 + 0.01 * hashUnit(`${seed}|other_oos`));
+  const repack = absSel * (0.035 + 0.02 * hashUnit(`${seed}|repack_extra`));
 
-  const giftingShare = 0.18 + 0.14 * hashUnit(`${seed}|gifting`);
-  const shipperShare = 0.22 + 0.16 * hashUnit(`${seed}|shipper`);
+  const giftingShare = 0.28 + 0.14 * hashUnit(`${seed}|gifting`);
+  const shipperShare = 0.30 + 0.14 * hashUnit(`${seed}|shipper`);
   const gifting = repack * giftingShare;
   const shipper = repack * shipperShare;
   const regularRepack = repack - gifting - shipper;
 
   const innovationRepack = newProducts + specialPack + mixedBrand + repack + otherOos;
 
-  // Post-processing and planner overrides: small +/- shares of selected
-  const postProcessing = selected * 0.015 * hashSigned(`${seed}|post_proc`);
-  const plannerOverrides = selected * 0.02 * hashSigned(`${seed}|overrides`);
+  // Post-processing (~5%) and planner overrides (~8%)
+  const postProcessing = selected * (0.04 + 0.02 * hashUnit(`${seed}|post_proc`));
+  const plannerOverrides = selected * (0.065 + 0.03 * hashUnit(`${seed}|overrides`));
 
-  // S&OP adjustment = totalAssumptions; split across 10 reasons (Delist always negative)
+  // S&OP adjustment = totalAssumptions; positives ~15%, negatives (Delist, Price changes) ~-8%
   const sopAdjustment = totalAssumptions;
   if (absSel === 0 && totalAssumptions === 0) {
     for (const id of SOP_REASON_IDS) out[id] = 0;
   } else {
-    const scale = Math.max(Math.abs(totalAssumptions), absSel * 0.008, 1);
-    const delist = -Math.max(1, scale * (0.08 + 0.14 * hashUnit(`${seed}|sop_delist`)));
+    const baseScale = Math.max(absSel, Math.abs(totalAssumptions), 1);
+    const delist = -Math.max(1, baseScale * (0.038 + 0.014 * hashUnit(`${seed}|sop_delist`)));
+    const priceChanges = -Math.max(1, baseScale * (0.028 + 0.014 * hashUnit(`${seed}|sop_price_changes`)));
     out.sop_delist = delist;
+    out.sop_price_changes = priceChanges;
 
-    let otherSum = delist;
+    let otherSum = delist + priceChanges;
     for (const id of SOP_REASON_IDS) {
-      if (id === 'sop_delist' || id === 'sop_promo') continue;
-      const val = scale * 0.22 * hashSigned(`${seed}|${id}`);
+      if (id === 'sop_delist' || id === 'sop_price_changes' || id === 'sop_promo') continue;
+      const val = baseScale * (0.009 + 0.009 * hashUnit(`${seed}|${id}`));
       out[id] = val;
       otherSum += val;
     }

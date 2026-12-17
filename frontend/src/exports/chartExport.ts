@@ -195,7 +195,7 @@ export function buildForecastTrendExportData(opts: {
   return { headers, rows };
 }
 
-const DEFAULT_BUILDUP_LINES = new Set(['af', 'actualsPY1', 'priorCycle']);
+const DEFAULT_BUILDUP_LINES = new Set(['actualsPY1', 'af']);
 
 export function buildBuildupExportData(opts: {
   data?: BuildupResponse;

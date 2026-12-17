@@ -116,22 +116,31 @@
     --color-bu-special-pack: #A98BCB;
     /* Special pack */
 
-    /* Demand layer families (one muted colour family per L1) */
-    --color-layer-ml-1: #6E7B99;
-    --color-layer-inno-1: #4B8B95;
-    --color-layer-inno-2: #5F9DA6;
-    --color-layer-inno-3: #75AEB7;
-    --color-layer-inno-4: #8DC0C8;
-    --color-layer-inno-5: #A7D1D7;
-    --color-layer-post-1: #C49A52;
-    --color-layer-override-1: #967BB0;
-    --color-layer-sop-1: #538D6E;
-    --color-layer-sop-2: #649C7E;
-    --color-layer-sop-3: #76AB8E;
-    --color-layer-sop-4: #8ABAA0;
-    --color-layer-sop-5: #9FC8B2;
-    --color-layer-sop-6: #B5D6C4;
-    --color-layer-other: #9EA6B8;
+    /* Demand layer tokens (one fixed colour per layer everywhere) */
+    --color-layer-ml-baseline: #3B82C4;
+    --color-layer-innovation-repack: #7048E8;
+    --color-layer-new-products: #7048E8;
+    --color-layer-repack: #9775FA;
+    --color-layer-gifting: #9775FA;
+    --color-layer-shipper: #B197FC;
+    --color-layer-regular-repack: #5F3DC4;
+    --color-layer-special-pack: #C2255C;
+    --color-layer-mixed-brand: #15AABF;
+    --color-layer-other-oos: #364FC7;
+    --color-layer-post-processing: #0CA678;
+    --color-layer-planner-overrides: #E64980;
+    --color-layer-sop-adjustment: #F76707;
+    --color-layer-sop-promo: #F59F00;
+    --color-layer-sop-delist: #E03131;
+    --color-layer-sop-weather: #74B816;
+    --color-layer-sop-new-prod: #FD7E14;
+    --color-layer-sop-cust-events: #20C997;
+    --color-layer-sop-price-changes: #AE3EC9;
+    --color-layer-sop-cust-inv: #1098AD;
+    --color-layer-sop-competition: #D9480F;
+    --color-layer-sop-adv-media: #2F9E44;
+    --color-layer-sop-distribution: #1C7ED6;
+    --color-layer-other: #C5A880;
 
     /* Waterfall */
     --color-wf-baseline: #5E6BD1;

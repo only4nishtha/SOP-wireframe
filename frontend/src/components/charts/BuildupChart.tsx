@@ -34,39 +34,51 @@ import {
 import { CompactLegendRow, CompactLegendItem, CompactLegendTier } from './CompactLegendRow';
 
 const LAYER_COLORS: Record<DemandLayerId | 'other', string> = {
-  ml_baseline: 'var(--color-layer-ml-1)',
-  innovation_repack: 'var(--color-layer-inno-1)',
-  new_products: 'var(--color-layer-inno-1)',
-  special_pack: 'var(--color-layer-inno-2)',
-  mixed_brand: 'var(--color-layer-inno-3)',
-  repack: 'var(--color-layer-inno-4)',
-  gifting: 'var(--color-layer-inno-2)',
-  shipper: 'var(--color-layer-inno-4)',
-  regular_repack: 'var(--color-layer-inno-5)',
-  other_out_of_scope: 'var(--color-layer-inno-5)',
-  post_processing: 'var(--color-layer-post-1)',
-  planner_overrides: 'var(--color-layer-override-1)',
-  sop_adjustment: 'var(--color-layer-sop-1)',
-  sop_new_product_innovation: 'var(--color-layer-sop-1)',
-  sop_customer_events: 'var(--color-layer-sop-2)',
-  sop_price_changes: 'var(--color-layer-sop-3)',
-  sop_customer_inventory: 'var(--color-layer-sop-4)',
-  sop_competition: 'var(--color-layer-sop-5)',
-  sop_advertising_media: 'var(--color-layer-sop-6)',
-  sop_weather: 'var(--color-layer-sop-2)',
-  sop_distribution: 'var(--color-layer-sop-4)',
-  sop_promo: 'var(--color-layer-sop-1)',
-  sop_delist: 'var(--color-layer-sop-6)',
+  ml_baseline: 'var(--color-layer-ml-baseline)',
+  innovation_repack: 'var(--color-layer-innovation-repack)',
+  new_products: 'var(--color-layer-new-products)',
+  special_pack: 'var(--color-layer-special-pack)',
+  mixed_brand: 'var(--color-layer-mixed-brand)',
+  repack: 'var(--color-layer-repack)',
+  gifting: 'var(--color-layer-gifting)',
+  shipper: 'var(--color-layer-shipper)',
+  regular_repack: 'var(--color-layer-regular-repack)',
+  other_out_of_scope: 'var(--color-layer-other-oos)',
+  post_processing: 'var(--color-layer-post-processing)',
+  planner_overrides: 'var(--color-layer-planner-overrides)',
+  sop_adjustment: 'var(--color-layer-sop-adjustment)',
+  sop_new_product_innovation: 'var(--color-layer-sop-new-prod)',
+  sop_customer_events: 'var(--color-layer-sop-cust-events)',
+  sop_price_changes: 'var(--color-layer-sop-price-changes)',
+  sop_customer_inventory: 'var(--color-layer-sop-cust-inv)',
+  sop_competition: 'var(--color-layer-sop-competition)',
+  sop_advertising_media: 'var(--color-layer-sop-adv-media)',
+  sop_weather: 'var(--color-layer-sop-weather)',
+  sop_distribution: 'var(--color-layer-sop-distribution)',
+  sop_promo: 'var(--color-layer-sop-promo)',
+  sop_delist: 'var(--color-layer-sop-delist)',
   other: 'var(--color-layer-other)',
 };
 
-const MAX_VISIBLE_DRIVERS = 8;
+const MAX_NON_BASELINE_DRIVERS = 6;
 
-const DEFAULT_BUILDUP_LINES = new Set(['actualsPY1', 'totalAheadNY', 'af']);
+const DEFAULT_BUILDUP_LINES = new Set(['actualsPY1', 'af']);
+
+const getBuildupLineColor = (id: string): string => {
+  if (id === 'af') return '#111827';
+  if (id === 'actualsPY1') return '#7C4A2D';
+  return getSeriesColor(id);
+};
+
+const getBuildupLineStyle = (id: string) => {
+  const base = getSeriesLineStyle(id);
+  if (id === 'actualsPY1') return { ...base, strokeDasharray: '5 4' };
+  return base;
+};
 
 const AXIS_COLOR = 'var(--color-text-secondary)';
 const GRID_COLOR = 'var(--color-chart-grid)';
-const VISIBILITY_STORAGE_KEY = 'buildup-chart-visibility:v5';
+const VISIBILITY_STORAGE_KEY = 'buildup-chart-visibility:v6';
 
 function loadVisibility(): Record<string, boolean> {
   try {
@@ -112,7 +124,7 @@ export function buildOrderedBars(
     color: LAYER_COLORS[node.id] ?? LAYER_COLORS.other,
   }));
 
-  if (entries.length <= MAX_VISIBLE_DRIVERS) {
+  if (detailLevel === 1 || entries.length <= MAX_NON_BASELINE_DRIVERS + 1) {
     return entries;
   }
 
@@ -122,9 +134,11 @@ export function buildOrderedBars(
       idx,
       absSum: entry.values.reduce((sum, v) => sum + Math.abs(v || 0), 0),
     }))
+    .filter((r) => r.id !== 'ml_baseline')
     .sort((a, b) => b.absSum - a.absSum || a.idx - b.idx);
 
-  const topIds = new Set(ranked.slice(0, MAX_VISIBLE_DRIVERS).map((r) => r.id));
+  const topIds = new Set(ranked.slice(0, MAX_NON_BASELINE_DRIVERS).map((r) => r.id));
+  topIds.add('ml_baseline');
   const kept = entries.filter((e) => topIds.has(e.id));
   const rest = entries.filter((e) => !topIds.has(e.id));
 
@@ -307,7 +321,8 @@ const BuildupChipsList: React.FC<BuildupChipsListProps> = ({
           const defaultVis = DEFAULT_BUILDUP_LINES.has(s.id);
           const visible = isVisible(key, defaultVis);
           const isLastVisible = visible && totalVisibleCount <= 1;
-          const color = getSeriesColor(s.id);
+          const color = getBuildupLineColor(s.id);
+          const isDashed = Boolean(getBuildupLineStyle(s.id).strokeDasharray);
           return (
             <button
               key={key}
@@ -327,7 +342,7 @@ const BuildupChipsList: React.FC<BuildupChipsListProps> = ({
                   className="w-3 h-0 inline-block border-t-2"
                   style={{
                     borderColor: color,
-                    borderStyle: s.kind === 'forecast' ? 'dashed' : 'solid',
+                    borderStyle: isDashed ? 'dashed' : 'solid',
                   }}
                 />
               </span>
@@ -603,8 +618,8 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
   const compactLineItemsAll: CompactLegendItem[] = visibleLines.map((s) => ({
     id: `line:${s.id}`,
     label: getTrendSeriesLabel(s, overlayMode, anchorYear),
-    color: getSeriesColor(s.id),
-    kind: s.kind === 'forecast' ? 'dashed-line' : 'line',
+    color: getBuildupLineColor(s.id),
+    kind: getBuildupLineStyle(s.id).strokeDasharray ? 'dashed-line' : 'line',
   }));
   const compactLineItems = compactLineItemsAll.slice(0, 5);
   const compactOverflow = Math.max(0, compactLineItemsAll.length - 5);
@@ -618,8 +633,8 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
               ...visibleLines.slice(0, 5).map((s) => ({
                 id: `line:${s.id}`,
                 label: lines[s.id] ?? getTrendSeriesLabel(s, overlayMode, anchorYear),
-                color: getSeriesColor(s.id),
-                kind: (s.kind === 'forecast' ? 'dashed-line' : 'line') as CompactLegendItem['kind'],
+                color: getBuildupLineColor(s.id),
+                kind: (getBuildupLineStyle(s.id).strokeDasharray ? 'dashed-line' : 'line') as CompactLegendItem['kind'],
               })),
             ],
           }));
@@ -673,6 +688,7 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
               <ComposedChart
                 data={chartData}
                 stackOffset="sign"
+                barCategoryGap="20%"
                 margin={{ top: isFullscreen ? 8 : 4, right: 15, left: 0, bottom: 2 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke={GRID_COLOR} vertical={false} />
@@ -691,7 +707,7 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
                   axisLine={{ stroke: GRID_COLOR }}
                   tickFormatter={(val) => formatCompactNumber(val, { isNeutral: true, measure, currency })}
                   name={measureLabel}
-                  domain={isZoomed ? [yMin, yMax] : [minTotal < 0 ? 'auto' : 0, 'auto']}
+                  domain={isZoomed ? [yMin, yMax] : [minTotal < 0 ? Math.floor(minTotal * 1.08) : 0, 'auto']}
                   allowDataOverflow={true}
                 />
                 <Tooltip
@@ -761,7 +777,7 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
                             <div className="pt-1 border-t border-border/60 space-y-1">
                               {visibleLines.map((s) => {
                                 const val = item[`line_${s.id}`];
-                                const color = getSeriesColor(s.id);
+                                const color = getBuildupLineColor(s.id);
                                 return (
                                   <div key={s.id} className="flex justify-between gap-4 items-center">
                                     <span className="flex items-center gap-1.5 text-text-primary">
@@ -802,7 +818,7 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
                       fillOpacity={isDimmed ? 0.25 : 1}
                       stroke="#ffffff"
                       strokeWidth={1}
-                      maxBarSize={36}
+                      maxBarSize={72}
                       isAnimationActive={false}
                       onMouseEnter={() => setHoveredKey(key)}
                       onMouseLeave={() => setHoveredKey(null)}
@@ -812,8 +828,8 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
 
                 {visibleLines.map((s) => {
                   const key = `line:${s.id}`;
-                  const color = getSeriesColor(s.id);
-                  const lineStyle = getSeriesLineStyle(s.id);
+                  const color = getBuildupLineColor(s.id);
+                  const lineStyle = getBuildupLineStyle(s.id);
                   const isHovered = hoveredKey === key;
                   const isDimmed = hoveredKey !== null && !isHovered;
                   const opacity = isDimmed ? 0.25 : 1;
@@ -860,6 +876,7 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
                         stroke={color}
                         strokeWidth={strokeW}
                         strokeOpacity={opacity}
+                        strokeDasharray={lineStyle.strokeDasharray}
                         connectNulls={false}
                         isAnimationActive={false}
                         onMouseEnter={() => setHoveredKey(key)}
