@@ -14,13 +14,13 @@ dotenv.config();
 // instead of shipping it as a separate, plainly readable JSON file.
 let masterDataStats = { brands: 0, products: 0, dataLoaded: false };
 try {
-  const md = masterData as { items?: Array<{ brand: string; product: string }> };
+  const md: { items?: Array<{ brand: string; forecastUnit: string }> } = masterData;
   if (!md.items || !Array.isArray(md.items) || md.items.length === 0) {
     console.error('❌ FATAL: masterData.json has no items array. Check the file.');
     process.exit(1);
   }
   const brands = new Set(md.items.map((i) => i.brand));
-  const products = new Set(md.items.map((i) => i.product));
+  const products = new Set(md.items.map((i) => i.forecastUnit));
   masterDataStats = { brands: brands.size, products: products.size, dataLoaded: true };
   console.log(`✅ masterData.json loaded: ${md.items.length} items, ${brands.size} brands, ${products.size} products`);
 } catch (err: any) {

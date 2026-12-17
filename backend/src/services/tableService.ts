@@ -16,6 +16,9 @@ export class TableService {
     compareTo?: string;
     activity?: string;
     scenarioId?: string;
+    promo?: string;
+    abcd?: string;
+    layerScope?: string;
     itemIds?: string[];
     excludeCommitted?: boolean;
     userId?: string;
