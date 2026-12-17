@@ -57,6 +57,7 @@ interface FullscreenChartFrameProps {
   visibleRowCount?: number;
   hasContextLine?: boolean;
   onShowTable?: () => void;
+  stackedHeader?: boolean;
 }
 
 export const FullscreenChartFrame: React.FC<FullscreenChartFrameProps> = ({
@@ -73,6 +74,7 @@ export const FullscreenChartFrame: React.FC<FullscreenChartFrameProps> = ({
   visibleRowCount = 12,
   hasContextLine = true,
   onShowTable,
+  stackedHeader,
 }) => {
   const [availableHeight, setAvailableHeight] = useState<number>(computeAvailableHeight);
   const [userTableHeight, setUserTableHeight] = useState<number | null>(loadSessionTableHeight);
@@ -128,6 +130,7 @@ export const FullscreenChartFrame: React.FC<FullscreenChartFrameProps> = ({
           contextBanner={contextBanner}
           exportConfig={exportConfig}
           onShowTable={!tableSlot ? onShowTable : undefined}
+          stackedHeader={stackedHeader}
         >
           {children}
         </ChartCard>

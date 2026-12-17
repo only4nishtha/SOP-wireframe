@@ -18,6 +18,7 @@ import {
 } from '../components/charts/ForecastLineChart';
 import { StackedBarChart } from '../components/charts/StackedBarChart';
 import {
+  BuildupAdjustmentsToggle,
   BuildupChart,
   BuildupDetailControl,
   BuildupSeriesPopover,
@@ -481,7 +482,7 @@ export const DemandPlannerPage: React.FC = () => {
   );
 
   const renderBarHeaderAction = (includeSeriesPopover: boolean) => (
-    <div className="flex flex-wrap items-center justify-end gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
       <div
         role="group"
         aria-label={cl.barChartViewAria}
@@ -517,6 +518,7 @@ export const DemandPlannerPage: React.FC = () => {
         </button>
       </div>
       {effectiveBarChartMode === 'buildup' && <BuildupDetailControl />}
+      {effectiveBarChartMode === 'buildup' && <BuildupAdjustmentsToggle />}
       {effectiveBarChartMode === 'buildup' && includeSeriesPopover && (
         <BuildupSeriesPopover data={chartData.buildup.data} visibility={buildupVisibility} />
       )}
@@ -844,8 +846,9 @@ export const DemandPlannerPage: React.FC = () => {
               buildup: {
                 title: cl.forecastBuildup,
                 headerAction: (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <BuildupDetailControl />
+                    <BuildupAdjustmentsToggle />
                     <BuildupSeriesPopover data={chartData.buildup.data} visibility={buildupVisibility} />
                   </div>
                 ),
@@ -932,6 +935,7 @@ export const DemandPlannerPage: React.FC = () => {
                   chartKey={activeFullscreenKey}
                   subtitle={activeConfig.subtitle}
                   onClose={handleRequestCloseFullscreen}
+                  stackedHeader={activeFullscreenKey === 'buildup' || activeFullscreenKey === 'byLevel'}
                   headerAction={activeConfig.headerAction}
                   contextBanner={activeConfig.contextBanner}
                   exportConfig={activeConfig.exportConfig}
@@ -968,6 +972,7 @@ export const DemandPlannerPage: React.FC = () => {
             <ChartCard
               title={stackedBarTitle}
               subtitle={stackedBarSubtitle}
+              stackedHeader
               onToggleFullscreen={() => openFullscreen('chart-stacked')}
               headerAction={renderBarHeaderAction(true)}
               contextBanner={effectiveBarChartMode === 'byLevel' ? highlightBanner : undefined}

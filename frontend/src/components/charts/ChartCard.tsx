@@ -16,6 +16,7 @@ interface ChartCardProps {
   contextBanner?: React.ReactNode;
   exportConfig?: ChartExportConfig;
   onShowTable?: () => void;
+  stackedHeader?: boolean;
 }
 
 /**
@@ -35,11 +36,46 @@ export const ChartCard: React.FC<ChartCardProps> = ({
   contextBanner,
   exportConfig,
   onShowTable,
+  stackedHeader = false,
 }) => {
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const fsLabel = isFullscreen
     ? labels.charts.fullscreenExit
     : labels.charts.fullscreenExpand;
+
+  const iconButtons = (
+    <>
+      {isFullscreen && onShowTable && (
+        <button
+          type="button"
+          onClick={onShowTable}
+          aria-label={labels.charts.showTable}
+          title={labels.charts.showTable}
+          className="w-7 h-7 flex items-center justify-center rounded-card hover:bg-primary-50 text-text-secondary hover:text-primary-700 transition-colors border border-transparent hover:border-border"
+        >
+          <Table className="w-3.5 h-3.5" />
+        </button>
+      )}
+      {exportConfig && (
+        <ChartDownloadMenu config={exportConfig} chartContainerRef={chartContainerRef} />
+      )}
+      {onToggleFullscreen && (
+        <button
+          type="button"
+          onClick={onToggleFullscreen}
+          aria-label={fsLabel}
+          title={fsLabel}
+          className="w-7 h-7 flex items-center justify-center rounded-card hover:bg-primary-50 text-text-secondary hover:text-primary-700 transition-colors border border-transparent hover:border-border"
+        >
+          {isFullscreen ? (
+            <X className="w-4 h-4" />
+          ) : (
+            <Maximize2 className="w-3.5 h-3.5" />
+          )}
+        </button>
+      )}
+    </>
+  );
 
   return (
     <div
@@ -48,58 +84,53 @@ export const ChartCard: React.FC<ChartCardProps> = ({
       }`}
     >
       {/* Chart header */}
-      <div
-        className={`flex items-center justify-between gap-2 px-3.5 border-b border-border bg-surface select-none shrink-0 ${
-          isFullscreen ? 'flex-wrap min-h-[54px] py-1.5' : 'h-[54px]'
-        }`}
-      >
-        <div className={`flex flex-col justify-center ${isFullscreen ? 'max-w-full' : 'min-w-0'}`}>
-          {titleSlot ?? (
-            <h3 className="text-sm font-semibold text-text-primary tracking-tight truncate">
-              {title}
-            </h3>
-          )}
-          <p
-            aria-hidden={!subtitle}
-            className="text-[11px] text-text-secondary truncate leading-tight min-h-[14px]"
-          >
-            {subtitle || '\u00A0'}
-          </p>
-        </div>
-
-        <div className={`flex items-center gap-1.5 shrink-0 ${isFullscreen ? 'ml-auto flex-wrap' : ''}`}>
-          {headerAction}
-          {isFullscreen && onShowTable && (
-            <button
-              type="button"
-              onClick={onShowTable}
-              aria-label={labels.charts.showTable}
-              title={labels.charts.showTable}
-              className="w-7 h-7 flex items-center justify-center rounded-card hover:bg-primary-50 text-text-secondary hover:text-primary-700 transition-colors border border-transparent hover:border-border"
-            >
-              <Table className="w-3.5 h-3.5" />
-            </button>
-          )}
-          {exportConfig && (
-            <ChartDownloadMenu config={exportConfig} chartContainerRef={chartContainerRef} />
-          )}
-          {onToggleFullscreen && (
-            <button
-              type="button"
-              onClick={onToggleFullscreen}
-              aria-label={fsLabel}
-              title={fsLabel}
-              className="w-7 h-7 flex items-center justify-center rounded-card hover:bg-primary-50 text-text-secondary hover:text-primary-700 transition-colors border border-transparent hover:border-border"
-            >
-              {isFullscreen ? (
-                <X className="w-4 h-4" />
-              ) : (
-                <Maximize2 className="w-3.5 h-3.5" />
+      {stackedHeader ? (
+        <div className="flex flex-col gap-1.5 px-3.5 py-2 border-b border-border bg-surface select-none shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-col justify-center min-w-0">
+              {titleSlot ?? (
+                <h3 className="text-sm font-semibold text-text-primary tracking-tight">
+                  {title}
+                </h3>
               )}
-            </button>
+              {subtitle && (
+                <p className="text-[11px] text-text-secondary leading-tight mt-0.5">
+                  {subtitle}
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">{iconButtons}</div>
+          </div>
+          {headerAction && (
+            <div className="flex flex-wrap items-center gap-1.5">{headerAction}</div>
           )}
         </div>
-      </div>
+      ) : (
+        <div
+          className={`flex items-center justify-between gap-2 px-3.5 border-b border-border bg-surface select-none shrink-0 ${
+            isFullscreen ? 'flex-wrap min-h-[54px] py-1.5' : 'h-[54px]'
+          }`}
+        >
+          <div className={`flex flex-col justify-center ${isFullscreen ? 'max-w-full' : 'min-w-0'}`}>
+            {titleSlot ?? (
+              <h3 className="text-sm font-semibold text-text-primary tracking-tight truncate">
+                {title}
+              </h3>
+            )}
+            <p
+              aria-hidden={!subtitle}
+              className="text-[11px] text-text-secondary truncate leading-tight min-h-[14px]"
+            >
+              {subtitle || '\u00A0'}
+            </p>
+          </div>
+
+          <div className={`flex items-center gap-1.5 shrink-0 ${isFullscreen ? 'ml-auto flex-wrap' : ''}`}>
+            {headerAction}
+            {iconButtons}
+          </div>
+        </div>
+      )}
 
       {/* Optional context banner (e.g. highlight changes chip) */}
       {contextBanner}

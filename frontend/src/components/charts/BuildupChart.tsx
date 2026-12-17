@@ -187,6 +187,36 @@ export const BuildupDetailControl: React.FC = () => {
   );
 };
 
+export const BuildupAdjustmentsToggle: React.FC = () => {
+  const { buildupAdjustmentsOnly, setBuildupAdjustmentsOnly } = useViewStore();
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={buildupAdjustmentsOnly}
+      onClick={() => setBuildupAdjustmentsOnly(!buildupAdjustmentsOnly)}
+      className={`h-[26px] px-2 inline-flex items-center gap-1.5 rounded-card border text-[11px] font-medium transition-colors cursor-pointer shrink-0 select-none ${
+        buildupAdjustmentsOnly
+          ? 'bg-primary-50 border-primary-300 text-primary-700'
+          : 'bg-surface border-border text-text-secondary hover:text-text-primary hover:bg-primary-50/40'
+      }`}
+    >
+      <span
+        className={`w-6 h-3.5 rounded-full relative inline-flex items-center transition-colors ${
+          buildupAdjustmentsOnly ? 'bg-primary-600' : 'bg-border'
+        }`}
+      >
+        <span
+          className={`w-2.5 h-2.5 rounded-full bg-surface shadow-sm transition-transform ${
+            buildupAdjustmentsOnly ? 'translate-x-3' : 'translate-x-0.5'
+          }`}
+        />
+      </span>
+      <span>Adjustments only</span>
+    </button>
+  );
+};
+
 export function useBuildupVisibility(data?: BuildupResponse) {
   const buildupDetailLevel = useViewStore((s) => s.buildupDetailLevel);
   const [visibilityMap, setVisibilityMap] = useState<Record<string, boolean>>(() => loadVisibility());
@@ -495,7 +525,7 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
   visibility: externalVisibility,
 }) => {
   const { charts } = labels;
-  const { productLevel, scope, apg, measure, currency, timeGrain } = useViewStore();
+  const { productLevel, scope, apg, measure, currency, timeGrain, buildupAdjustmentsOnly } = useViewStore();
   const measureLabel = formatMeasureAxisUnit(measure, currency);
 
   const [zoomRange, setZoomRange] = useState<[number, number]>([0, 100]);
@@ -542,10 +572,12 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
     );
   }
 
-  const visibleBars = orderedBars.filter((b) => isVisible(`bar:${b.id}`, true));
-  const visibleLines = lineSeries.filter((s) =>
-    isVisible(`line:${s.id}`, DEFAULT_BUILDUP_LINES.has(s.id))
+  const visibleBars = orderedBars.filter(
+    (b) => (!buildupAdjustmentsOnly || b.id !== 'ml_baseline') && isVisible(`bar:${b.id}`, true)
   );
+  const visibleLines = buildupAdjustmentsOnly
+    ? []
+    : lineSeries.filter((s) => isVisible(`line:${s.id}`, DEFAULT_BUILDUP_LINES.has(s.id)));
 
   const currentPeriodIndex = data.currentPeriodIndex ?? -1;
   const lastActualIndex =
@@ -597,9 +629,11 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
 
   const maxTotal = Math.max(...periodBounds.map((p) => p.max), 1);
   const minTotal = Math.min(...periodBounds.map((p) => p.min), 0);
+  const yDomainMin = minTotal < 0 ? Math.floor(minTotal * 1.05) : 0;
+  const yDomainMax = Math.max(1, Math.ceil(maxTotal * 1.05));
   const isZoomed = zoomRange[0] > 0 || zoomRange[1] < 100;
-  const yMin = Math.round(minTotal + ((maxTotal - minTotal) * zoomRange[0]) / 100);
-  const yMax = Math.max(yMin + 1, Math.round(minTotal + ((maxTotal - minTotal) * zoomRange[1]) / 100));
+  const yMin = Math.round(yDomainMin + ((yDomainMax - yDomainMin) * zoomRange[0]) / 100);
+  const yMax = Math.max(yMin + 1, Math.round(yDomainMin + ((yDomainMax - yDomainMin) * zoomRange[1]) / 100));
 
   const overlayMode = Boolean(data.overlayMode);
   const anchorYear = data.anchorYear;
@@ -707,7 +741,7 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
                   axisLine={{ stroke: GRID_COLOR }}
                   tickFormatter={(val) => formatCompactNumber(val, { isNeutral: true, measure, currency })}
                   name={measureLabel}
-                  domain={isZoomed ? [yMin, yMax] : [minTotal < 0 ? Math.floor(minTotal * 1.08) : 0, 'auto']}
+                  domain={isZoomed ? [yMin, yMax] : [yDomainMin, yDomainMax]}
                   allowDataOverflow={true}
                 />
                 <Tooltip
@@ -765,7 +799,7 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
                                 );
                               })}
                               <div className="pt-1 border-t border-border flex justify-between gap-4 font-bold text-text-primary">
-                                <span>Total header forecast:</span>
+                                <span>{buildupAdjustmentsOnly ? 'Net adjustments:' : 'Total header forecast:'}</span>
                                 <span className="tabular-nums">
                                   {formatCompactNumber(stackTotal, { isNeutral: true, measure, currency })}
                                 </span>

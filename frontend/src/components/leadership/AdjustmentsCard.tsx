@@ -21,6 +21,7 @@ import { labels } from '../../constants/labels';
 import { formatCompactNumber } from '../../utils/formatters';
 import { WaterfallChart } from '../charts/WaterfallChart';
 import {
+  BuildupAdjustmentsToggle,
   BuildupChart,
   BuildupDetailControl,
   BuildupSeriesPopover,
@@ -622,12 +623,13 @@ export const AdjustmentsCard: React.FC<AdjustmentsCardProps> = ({
           </div>
 
           <div className="pt-4 border-t border-border flex-1 min-h-[280px] flex flex-col">
-            <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2 shrink-0">
               <h3 className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
                 {l.buildupTitle}
               </h3>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <BuildupDetailControl />
+                <BuildupAdjustmentsToggle />
                 <BuildupSeriesPopover data={chartData.buildup.data} visibility={buildupVisibility} />
               </div>
             </div>

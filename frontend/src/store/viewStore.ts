@@ -40,6 +40,7 @@ interface ViewState {
   highlightChanges: boolean;
   tableVisible: boolean;
   buildupDetailLevel: BuildupDetailLevel;
+  buildupAdjustmentsOnly: boolean;
   snapshotId: string | null;
   preSnapshotTimeFilter: PreSnapshotTimeFilter | null;
 
@@ -66,6 +67,7 @@ interface ViewState {
   setTableVisible: (visible: boolean) => void;
   toggleTableVisible: () => void;
   setBuildupDetailLevel: (level: BuildupDetailLevel) => void;
+  setBuildupAdjustmentsOnly: (on: boolean) => void;
   setSnapshotId: (snapshotId: string | null) => void;
   setPreSnapshotTimeFilter: (filter: PreSnapshotTimeFilter | null) => void;
   resetAll: () => void;
@@ -101,6 +103,7 @@ export const useViewStore = create<ViewState>()(
       highlightChanges: false,
       tableVisible: false,
       buildupDetailLevel: 1,
+      buildupAdjustmentsOnly: false,
       snapshotId: null,
       preSnapshotTimeFilter: null,
 
@@ -183,6 +186,7 @@ export const useViewStore = create<ViewState>()(
       setTableVisible: (visible) => set({ tableVisible: visible }),
       toggleTableVisible: () => set((state) => ({ tableVisible: !state.tableVisible })),
       setBuildupDetailLevel: (buildupDetailLevel) => set({ buildupDetailLevel }),
+      setBuildupAdjustmentsOnly: (buildupAdjustmentsOnly) => set({ buildupAdjustmentsOnly }),
       setSnapshotId: (snapshotId) => set({ snapshotId: parseSnapshotParam(snapshotId) }),
       setPreSnapshotTimeFilter: (preSnapshotTimeFilter) => set({ preSnapshotTimeFilter }),
       resetAll: () => {
@@ -207,6 +211,7 @@ export const useViewStore = create<ViewState>()(
           highlightChanges: false,
           tableVisible: false,
           buildupDetailLevel: 1,
+          buildupAdjustmentsOnly: false,
           snapshotId: null,
           preSnapshotTimeFilter: null,
         });
@@ -228,6 +233,7 @@ export const useViewStore = create<ViewState>()(
         drillHistory: state.drillHistory,
         compare: state.compare,
         buildupDetailLevel: state.buildupDetailLevel,
+        buildupAdjustmentsOnly: state.buildupAdjustmentsOnly,
       }),
     }
   )
