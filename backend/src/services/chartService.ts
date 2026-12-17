@@ -6,6 +6,7 @@ import {
   StackedBarResponse,
   WaterfallResponse,
   TreemapResponse,
+  ForecastHealthResponse,
   DataQueryParams,
 } from '../types';
 
@@ -32,6 +33,10 @@ export class ChartService {
 
   async getTreemap(params: DataQueryParams = {}): Promise<TreemapResponse> {
     return chartRepository.getTreemap(params);
+  }
+
+  async getForecastHealth(params: DataQueryParams = {}): Promise<ForecastHealthResponse> {
+    return chartRepository.getForecastHealth(params);
   }
 }
 

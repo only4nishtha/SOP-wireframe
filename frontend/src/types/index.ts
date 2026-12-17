@@ -174,6 +174,28 @@ export interface BuildupResponse {
   anchorYear?: number;
 }
 
+export interface ForecastHealthPoint {
+  period: string;
+  isActual: boolean;
+  accuracy: number | null;
+  prevYearAccuracy: number | null;
+  bias: number | null;
+  actual: number | null;
+  forecast: number | null;
+  gap: number | null;
+}
+
+export interface ForecastHealthResponse {
+  points: ForecastHealthPoint[];
+  ytdAccuracy: number | null;
+  ytdBias: number | null;
+  ytdYear: number;
+  measure: string;
+  currency?: string;
+  grain: string;
+  hasWeeklyActuals?: boolean;
+}
+
 export interface StackedBarItem {
   id?: string;
   category: string;

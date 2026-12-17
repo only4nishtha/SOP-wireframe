@@ -9,6 +9,7 @@ router.get('/buildup', authenticateJwt, chartController.getBuildup.bind(chartCon
 router.get('/stacked-bar', authenticateJwt, chartController.getStackedBar.bind(chartController));
 router.get('/waterfall', authenticateJwt, chartController.getWaterfall.bind(chartController));
 router.get('/treemap', authenticateJwt, chartController.getTreemap.bind(chartController));
+router.get('/forecast-health', authenticateJwt, chartController.getForecastHealth.bind(chartController));
 
 export default router;
 

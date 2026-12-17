@@ -237,9 +237,12 @@ async function inspectVisibleCharts(page, { expectedTimeCount, chartFilter }) {
 
         if (chartId === 'chart-treemap') continue;
 
-        const svg = container.querySelector('svg.recharts-surface');
+        const isEcharts = chartId === 'chart-forecast-health';
+        const svg = isEcharts
+          ? container.querySelector('svg')
+          : container.querySelector('svg.recharts-surface');
         if (!svg) {
-          issues.push(`${chartId}: missing svg.recharts-surface`);
+          issues.push(`${chartId}: missing ${isEcharts ? 'svg' : 'svg.recharts-surface'}`);
           continue;
         }
         const svgRect = svg.getBoundingClientRect();
@@ -250,16 +253,23 @@ async function inspectVisibleCharts(page, { expectedTimeCount, chartFilter }) {
           issues.push(`${chartId}: horizontal scroll does not start at first period (scrollLeft=${scrollParent.scrollLeft})`);
         }
 
-        const xAxis = svg.querySelector('.recharts-xAxis');
-        if (!xAxis) continue;
+        const tickTexts = isEcharts
+          ? Array.from(svg.querySelectorAll('text')).filter((t) => {
+              const r = t.getBoundingClientRect();
+              return r.width > 0 && r.height > 0 && r.top >= svgRect.bottom - 32;
+            })
+          : (() => {
+              const xAxis = svg.querySelector('.recharts-xAxis');
+              return xAxis ? Array.from(xAxis.querySelectorAll('.recharts-cartesian-axis-tick text')) : null;
+            })();
+        if (!tickTexts) continue;
 
-        const tickTexts = Array.from(xAxis.querySelectorAll('.recharts-cartesian-axis-tick text'));
         if (tickTexts.length === 0) {
           issues.push(`${chartId}: 0 X-axis labels rendered`);
           continue;
         }
 
-        if ((chartId === 'chart-line' || (chartId === 'chart-stacked' && chartFilter === 'buildup')) && expectedTimeCount) {
+        if ((isEcharts || chartId === 'chart-line' || (chartId === 'chart-stacked' && chartFilter === 'buildup')) && expectedTimeCount) {
           if (tickTexts.length !== expectedTimeCount) {
             issues.push(`${chartId}: expected ${expectedTimeCount} period labels, rendered ${tickTexts.length}`);
           }

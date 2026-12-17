@@ -1,5 +1,6 @@
 import {
   BuildupResponse,
+  ForecastHealthResponse,
   ForecastLinePoint,
   ForecastLinesResponse,
   StackedBarItem,
@@ -278,6 +279,32 @@ export function buildTreemapExportData(items?: TreemapNode[]): ChartSheetModel {
     ];
   });
   return { headers, rows, percentCols: [2, 3] };
+}
+
+export function buildForecastHealthExportData(
+  data: ForecastHealthResponse | undefined
+): ChartSheetModel {
+  const cl = labels.charts;
+  const ytdYear = data?.ytdYear ?? 2026;
+  const headers = [
+    'Period',
+    cl.healthSeries.accuracy(ytdYear),
+    cl.healthSeries.prevAccuracy(ytdYear - 1),
+    cl.healthSeries.bias,
+    cl.healthSeries.actuals,
+    cl.healthSeries.lag1Forecast,
+    'Gap (Forecast - Actual)',
+  ];
+  const rows: Array<Array<string | number | null>> = (data?.points ?? []).map((p) => [
+    p.period,
+    p.accuracy !== null ? +(p.accuracy / 100).toFixed(4) : null,
+    p.prevYearAccuracy !== null ? +(p.prevYearAccuracy / 100).toFixed(4) : null,
+    p.bias !== null ? +(p.bias / 100).toFixed(4) : null,
+    p.actual,
+    p.forecast,
+    p.gap,
+  ]);
+  return { headers, rows, percentCols: [1, 2, 3] };
 }
 
 export async function exportChartToExcel(

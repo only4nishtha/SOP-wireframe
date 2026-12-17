@@ -274,6 +274,12 @@ export function useChartData(hierarchyNodes: HierarchyNode[] = []) {
     staleTime: 1000 * 60 * 5,
   });
 
+  const forecastHealthQuery = useQuery({
+    queryKey: ['forecast-health', ...keyPrefix],
+    queryFn: () => chartService.getForecastHealth(params),
+    staleTime: 1000 * 60 * 5,
+  });
+
   // Calculate total forecast delta in current scope/apg
   let totalForecastDelta = 0;
   const activeEditsList = Object.values(edits).filter((e) =>
@@ -599,6 +605,7 @@ export function useChartData(hierarchyNodes: HierarchyNode[] = []) {
     waterfall: { ...waterfallQuery, data: waterfallData },
     treemap: { ...treemapQuery, data: treemapData },
     buildup: buildupQuery,
+    forecastHealth: forecastHealthQuery,
     isLoading:
       forecastLineQuery.isLoading ||
       forecastLinesQuery.isLoading ||

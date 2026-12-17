@@ -1,6 +1,6 @@
-import { aggregate, getPeriodsForGrain, normalizeGrain } from '../utils/aggregate';
+import { aggregate, descendantFuIds, getPeriodsForGrain, normalizeGrain } from '../utils/aggregate';
 import { getSnapshotById } from '../shared/snapshots';
-import { DATA_RANGE } from '../config';
+import { ACTUALS_CUTOFF, DATA_RANGE } from '../config';
 import masterData from '../data/masterData.json';
 import {
   ForecastLineResponse,
@@ -8,6 +8,8 @@ import {
   ForecastLineSeriesItem,
   BuildupBarItem,
   BuildupResponse,
+  ForecastHealthPoint,
+  ForecastHealthResponse,
   StackedBarResponse,
   StackedBarItem,
   WaterfallResponse,
@@ -24,7 +26,19 @@ import {
   ForecastLineSeriesId,
   resolveDynamicLabels,
 } from '../constants/buildupConfig';
-import { DEMAND_LAYER_TREE } from '../shared/demandLayers';
+import {
+  AbcdFilter,
+  DEMAND_LAYER_TREE,
+  PromoFilter,
+  getFuAbcdSegment,
+  getPromoShareForCell,
+} from '../shared/demandLayers';
+import { getLag1ForecastForMonth } from '../shared/forecastHealth';
+import {
+  convertFromBaseUnits,
+  normalizeCurrency,
+  normalizeMeasure,
+} from '../shared/measure';
 
 const LEVEL_COLORS: Record<number, string> = Object.fromEntries(
   LEVELS.map(l => [l.id, l.color])
@@ -914,6 +928,252 @@ export class ChartRepository {
       currentPeriodIndex,
       overlayMode: overlay.overlayMode,
       anchorYear: overlay.anchorYear,
+    };
+  }
+
+  async getForecastHealth(params: DataQueryParams = {}): Promise<ForecastHealthResponse> {
+    const normGrain = normalizeGrain(params.timeGrain as string);
+    const normMeas = normalizeMeasure(params.measure || params.uom);
+    const normCurr = normalizeCurrency(params.currency);
+    const promoFilter = (params.promo as PromoFilter) || 'all';
+    const abcdFilter = (params.abcd as AbcdFilter) || 'all';
+    const snapshot = getSnapshotById(
+      params.snapshotId || (params.planningCycle && getSnapshotById(params.planningCycle) ? params.planningCycle : undefined)
+    );
+    const cutoffYm = snapshot ? snapshot.actualsCutoff : ACTUALS_CUTOFF.slice(0, 7);
+
+    let items = masterData.items as any[];
+    if (params.apg) {
+      const apgList = Array.isArray(params.apg) ? params.apg : String(params.apg).split(',');
+      const apgSet = new Set(apgList.map((s) => String(s).trim()));
+      items = items.filter((it) => apgSet.has(it.apg));
+    }
+    if (params.scope) {
+      const scopeList = Array.isArray(params.scope) ? params.scope : String(params.scope).split(',');
+      const scopeIds = new Set(scopeList.map((s) => String(s).trim()).filter(Boolean));
+      const fuIds = descendantFuIds(scopeIds);
+      if (fuIds.size > 0) {
+        items = items.filter((it) => fuIds.has(it.fuId));
+      }
+    }
+    if (abcdFilter !== 'all') {
+      items = items.filter((it) => getFuAbcdSegment(it.fuId) === abcdFilter);
+    }
+
+    const { activePeriods, allPeriods } = getPeriodsForGrain(
+      normGrain,
+      params.from,
+      params.to,
+      snapshot?.id
+    );
+    const allPeriodMap = new Map(allPeriods.map((p) => [p.label, p]));
+
+    const futureGroups = aggregate({
+      scope: params.scope,
+      apg: params.apg,
+      level: params.productLevel || 5,
+      timeGrain: normGrain,
+      measure: normMeas,
+      currency: normCurr,
+      from: params.from,
+      to: params.to,
+      planningCycle: params.planningCycle,
+      snapshotId: params.snapshotId,
+      activity: params.activity,
+      promo: params.promo,
+      abcd: params.abcd,
+      layerScope: params.layerScope,
+      edits: params.edits,
+      userId: params.userId,
+      scenarioId: params.scenarioId,
+      itemIds: params.itemIds,
+      excludeCommitted: params.excludeCommitted,
+    });
+
+    const futureForecastByPeriod: Record<string, number> = {};
+    for (const p of activePeriods) {
+      let sum = 0;
+      for (const g of futureGroups) {
+        sum += g.periodSelectedForecast[p.label] ?? g.periodForecast[p.label] ?? 0;
+      }
+      futureForecastByPeriod[p.label] = sum;
+    }
+
+    const MO_LIST = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const MO_IDX: Record<string, string> = Object.fromEntries(
+      MO_LIST.map((m, i) => [m, String(i + 1).padStart(2, '0')])
+    );
+    const monthLabelToYm = (mLabel: string): string => {
+      const [mon, yr] = mLabel.split(' ');
+      const mm = MO_IDX[mon] || '01';
+      const yyyy = yr && yr.length === 2 ? `20${yr}` : yr;
+      return `${yyyy}-${mm}`;
+    };
+    const getMonthLabelsForPeriod = (label: string): string[] => {
+      const fyMatch = /^FY(\d{2})$/.exec(label);
+      if (fyMatch) return MO_LIST.map((m) => `${m} ${fyMatch[1]}`);
+      const hMatch = /^H([12]) (\d{2})$/.exec(label);
+      if (hMatch) {
+        const start = hMatch[1] === '1' ? 0 : 6;
+        return MO_LIST.slice(start, start + 6).map((m) => `${m} ${hMatch[2]}`);
+      }
+      const qMatch = /^Q([1-4]) (\d{2})$/.exec(label);
+      if (qMatch) {
+        const start = (Number(qMatch[1]) - 1) * 3;
+        return MO_LIST.slice(start, start + 3).map((m) => `${m} ${qMatch[2]}`);
+      }
+      return [label];
+    };
+
+    const weekByLabel = normGrain === 'week'
+      ? new Map((masterData.weeks as any[]).map((w) => [w.wLabel as string, w]))
+      : null;
+
+    const convertItem = (it: any, baseUnits: number): number =>
+      convertFromBaseUnits(baseUnits, normMeas, {
+        unitsPerCase: it.unitsPerCase || 12,
+        kgPerUnit: it.kgPerUnit || 0.5,
+        price: it.price || 100,
+        currency: normCurr,
+      });
+
+    const computeMonthsAgg = (monthLabels: string[]) => {
+      let sumAct = 0;
+      let sumFcst = 0;
+      let sumAbsErr = 0;
+      let hasAny = false;
+      for (const mLabel of monthLabels) {
+        if (monthLabelToYm(mLabel) > cutoffYm) continue;
+        for (const it of items) {
+          const rawAct = it.pastActuals?.[mLabel];
+          if (rawAct === undefined || rawAct === null) continue;
+          hasAny = true;
+          const share = promoFilter === 'all'
+            ? 1
+            : promoFilter === 'promo'
+              ? getPromoShareForCell(it.fuId, it.apg, mLabel)
+              : 1 - getPromoShareForCell(it.fuId, it.apg, mLabel);
+          const actUnits = rawAct * share;
+          const fcstUnits = getLag1ForecastForMonth(it.fuId, it.apg, mLabel, rawAct) * share;
+          const actVal = convertItem(it, actUnits);
+          const fcstVal = convertItem(it, fcstUnits);
+          sumAct += actVal;
+          sumFcst += fcstVal;
+          sumAbsErr += Math.abs(fcstVal - actVal);
+        }
+      }
+      if (!hasAny || sumAct <= 0) {
+        return { hasAny: false, accuracy: null, bias: null, actual: null, forecast: null };
+      }
+      return {
+        hasAny: true,
+        accuracy: +Math.max(0, (1 - sumAbsErr / sumAct) * 100).toFixed(1),
+        bias: +(((sumFcst - sumAct) / sumAct) * 100).toFixed(1),
+        actual: Math.round(sumAct),
+        forecast: Math.round(sumFcst),
+      };
+    };
+
+    const computePeriodAgg = (label: string) => {
+      if (normGrain === 'week' && weekByLabel) {
+        const w = weekByLabel.get(label);
+        if (!w) return { hasAny: false, accuracy: null, bias: null, actual: null, forecast: null };
+        const wYm = w.thu ? w.thu.slice(0, 7) : w.start.slice(0, 7);
+        if (!w.isActual || wYm > cutoffYm) {
+          return { hasAny: false, accuracy: null, bias: null, actual: null, forecast: null };
+        }
+        let sumAct = 0;
+        let sumFcst = 0;
+        let sumAbsErr = 0;
+        let hasAny = false;
+        for (const it of items) {
+          const rawAct = it.weeklyActuals?.[w.wLabel];
+          if (rawAct === undefined || rawAct === null || rawAct <= 0) continue;
+          hasAny = true;
+          const share = promoFilter === 'all'
+            ? 1
+            : promoFilter === 'promo'
+              ? getPromoShareForCell(it.fuId, it.apg, w.mLabel)
+              : 1 - getPromoShareForCell(it.fuId, it.apg, w.mLabel);
+          const actUnits = rawAct * share;
+          const fcstUnits = getLag1ForecastForMonth(it.fuId, it.apg, w.mLabel, rawAct) * share;
+          const actVal = convertItem(it, actUnits);
+          const fcstVal = convertItem(it, fcstUnits);
+          sumAct += actVal;
+          sumFcst += fcstVal;
+          sumAbsErr += Math.abs(fcstVal - actVal);
+        }
+        if (!hasAny || sumAct <= 0) {
+          return { hasAny: false, accuracy: null, bias: null, actual: null, forecast: null };
+        }
+        return {
+          hasAny: true,
+          accuracy: +Math.max(0, (1 - sumAbsErr / sumAct) * 100).toFixed(1),
+          bias: +(((sumFcst - sumAct) / sumAct) * 100).toFixed(1),
+          actual: Math.round(sumAct),
+          forecast: Math.round(sumFcst),
+        };
+      }
+      return computeMonthsAgg(getMonthLabelsForPeriod(label));
+    };
+
+    let hasWeeklyActuals = false;
+    const points: ForecastHealthPoint[] = activePeriods.map((p) => {
+      const cur = computePeriodAgg(p.label);
+      if (cur.hasAny) hasWeeklyActuals = true;
+      const prior = p.priorYearLabel && allPeriodMap.has(p.priorYearLabel)
+        ? computePeriodAgg(p.priorYearLabel)
+        : null;
+      const forecast = cur.hasAny
+        ? cur.forecast
+        : Math.round(futureForecastByPeriod[p.label] ?? 0);
+      const gap = cur.hasAny && cur.actual !== null && cur.forecast !== null
+        ? cur.forecast - cur.actual
+        : null;
+      return {
+        period: p.label,
+        isActual: cur.hasAny,
+        accuracy: cur.accuracy,
+        prevYearAccuracy: prior?.accuracy ?? null,
+        bias: cur.bias,
+        actual: cur.actual,
+        forecast,
+        gap,
+      };
+    });
+
+    // YTD calculation using the exact same fuId x apg x month aggregation
+    const cutoffYear = Number(cutoffYm.slice(0, 4));
+    const activeYears = activePeriods
+      .map((p) => Number((p.end || p.start).slice(0, 4)))
+      .filter((y) => !Number.isNaN(y));
+    const actualizedActiveYears = activePeriods
+      .filter((_, idx) => points[idx]?.isActual)
+      .map((p) => Number(p.start.slice(0, 4)))
+      .filter((y) => !Number.isNaN(y));
+    const ytdYear = actualizedActiveYears.length > 0
+      ? (actualizedActiveYears.includes(cutoffYear) ? cutoffYear : Math.max(...actualizedActiveYears))
+      : (activeYears[0] || cutoffYear);
+    const ytdPrefix = String(ytdYear).slice(2);
+    const minActiveYm = activePeriods[0]?.start.slice(0, 7) ?? `${ytdYear}-01`;
+    const maxActiveYm = activePeriods[activePeriods.length - 1]?.end.slice(0, 7) ?? cutoffYm;
+    const ytdMonths = MO_LIST
+      .map((m) => `${m} ${ytdPrefix}`)
+      .filter((mLabel) => {
+        const ym = monthLabelToYm(mLabel);
+        return ym <= cutoffYm && ym >= minActiveYm && ym <= maxActiveYm;
+      });
+    const ytdAgg = computeMonthsAgg(ytdMonths);
+
+    return {
+      points,
+      ytdAccuracy: ytdAgg.accuracy,
+      ytdBias: ytdAgg.bias,
+      ytdYear,
+      measure: normMeas,
+      currency: normCurr,
+      grain: normGrain,
+      hasWeeklyActuals: normGrain === 'week' ? hasWeeklyActuals : undefined,
     };
   }
 }

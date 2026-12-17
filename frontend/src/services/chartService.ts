@@ -6,6 +6,7 @@ import {
   WaterfallResponse,
   TreemapResponse,
   BuildupResponse,
+  ForecastHealthResponse,
   SalesBasis,
   PackView,
 } from '../types';
@@ -82,5 +83,9 @@ export const chartService = {
 
   async getBuildup(params: DataParams = {}): Promise<BuildupResponse> {
     return request<BuildupResponse>(`/charts/buildup${toQs(params)}`);
+  },
+
+  async getForecastHealth(params: DataParams = {}): Promise<ForecastHealthResponse> {
+    return request<ForecastHealthResponse>(`/charts/forecast-health${toQs(params)}`);
   },
 };

@@ -27,6 +27,12 @@ import {
 import { DrillToolbar } from '../components/charts/DrillToolbar';
 import { WaterfallChart } from '../components/charts/WaterfallChart';
 import { TreemapChart } from '../components/charts/TreemapChart';
+import {
+  ForecastHealthChart,
+  ForecastHealthHeaderControls,
+  ForecastHealthView,
+  ForecastHealthYtdBadge,
+} from '../components/charts/ForecastHealthChart';
 import { BottomDockInline } from '../components/table/BottomDockInline';
 import { ActivityEntryTable } from '../components/activities/ActivityEntryTable';
 
@@ -50,6 +56,7 @@ import { ExportReportModal } from '../components/exports/ExportReportModal';
 import { ChartExportConfig } from '../components/charts/ChartDownloadMenu';
 import {
   buildBuildupExportData,
+  buildForecastHealthExportData,
   buildForecastTrendExportData,
   buildStackedBarExportData,
   buildTreemapExportData,
@@ -117,6 +124,7 @@ export const DemandPlannerPage: React.FC = () => {
 
   const [barDrillOn, setBarDrillOn] = React.useState(false);
   const [treemapDrillOn, setTreemapDrillOn] = React.useState(false);
+  const [healthView, setHealthView] = React.useState<ForecastHealthView>('accuracyBias');
 
   const { appliedFilters, applyFilters, resetAll, syncWithGrain, replaceAppliedFilters } = useFilterStore();
   const { snapshotId, activeSnapshot, isSnapshotReadOnly, selectSnapshot } = useSnapshotController();
@@ -604,6 +612,13 @@ export const DemandPlannerPage: React.FC = () => {
     getSheetModel: () => buildTreemapExportData(chartData.treemap.data?.data),
   };
 
+  const forecastHealthExportConfig: ChartExportConfig = {
+    chartId: 'chart-forecast-health',
+    area: 'ForecastHealth',
+    title: cl.forecastHealth,
+    getSheetModel: () => buildForecastHealthExportData(chartData.forecastHealth.data),
+  };
+
   return (
     <AppShell
       roleTitle={user?.roleTitle || labels.header.avatarRole}
@@ -764,7 +779,7 @@ export const DemandPlannerPage: React.FC = () => {
       >
         {fullscreenChartId ? (
           (() => {
-            type SummaryFullscreenKey = 'trend' | 'buildup' | 'byLevel' | 'bridge' | 'productMix';
+            type SummaryFullscreenKey = 'trend' | 'buildup' | 'byLevel' | 'bridge' | 'productMix' | 'forecastHealth';
             const activeFullscreenKey: SummaryFullscreenKey =
               fullscreenChartId === 'chart-line'
                 ? 'trend'
@@ -774,7 +789,9 @@ export const DemandPlannerPage: React.FC = () => {
                     : 'byLevel'
                   : fullscreenChartId === 'chart-waterfall'
                     ? 'bridge'
-                    : 'productMix';
+                    : fullscreenChartId === 'chart-forecast-health'
+                      ? 'forecastHealth'
+                      : 'productMix';
 
             const fullscreenChartOptions: FullscreenChartOption[] = [
               { key: 'trend', label: cl.forecastTrend },
@@ -787,6 +804,7 @@ export const DemandPlannerPage: React.FC = () => {
               { key: 'byLevel', label: cl.byLevelToggle(levelLabel) },
               { key: 'bridge', label: cl.forecastBridge },
               { key: 'productMix', label: cl.productMix },
+              { key: 'forecastHealth', label: cl.forecastHealth },
             ];
 
             const handleSwitchFullscreenChart = (nextKey: SummaryFullscreenKey) => {
@@ -803,6 +821,8 @@ export const DemandPlannerPage: React.FC = () => {
                 setFullscreenChartId('chart-waterfall');
               } else if (nextKey === 'productMix') {
                 setFullscreenChartId('chart-treemap');
+              } else if (nextKey === 'forecastHealth') {
+                setFullscreenChartId('chart-forecast-health');
               }
             };
 
@@ -923,6 +943,26 @@ export const DemandPlannerPage: React.FC = () => {
                   />
                 ),
               },
+              forecastHealth: {
+                title: cl.forecastHealth,
+                headerAction: (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ForecastHealthYtdBadge data={chartData.forecastHealth.data} />
+                    <ForecastHealthHeaderControls view={healthView} onChangeView={setHealthView} />
+                  </div>
+                ),
+                exportConfig: forecastHealthExportConfig,
+                content: (
+                  <ForecastHealthChart
+                    data={chartData.forecastHealth.data}
+                    view={healthView}
+                    isLoading={chartData.forecastHealth.isLoading}
+                    isError={chartData.forecastHealth.isError}
+                    onRetry={chartData.forecastHealth.refetch}
+                    isFullscreen={true}
+                  />
+                ),
+              },
             };
 
             const activeConfig = fullscreenConfigByKey[activeFullscreenKey];
@@ -1036,6 +1076,32 @@ export const DemandPlannerPage: React.FC = () => {
                 onRetry={chartData.treemap.refetch}
                 drillOn={treemapDrillOn}
                 onDrillDown={handleDrillDown}
+              />
+            </ChartCard>
+
+            <ChartCard
+              title={cl.forecastHealth}
+              titleSlot={
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+                  <h3 className="text-sm font-semibold text-text-primary tracking-tight truncate">
+                    {cl.forecastHealth}
+                  </h3>
+                  <ForecastHealthYtdBadge data={chartData.forecastHealth.data} />
+                </div>
+              }
+              stackedHeader
+              onToggleFullscreen={() => openFullscreen('chart-forecast-health')}
+              headerAction={
+                <ForecastHealthHeaderControls view={healthView} onChangeView={setHealthView} />
+              }
+              exportConfig={forecastHealthExportConfig}
+            >
+              <ForecastHealthChart
+                data={chartData.forecastHealth.data}
+                view={healthView}
+                isLoading={chartData.forecastHealth.isLoading}
+                isError={chartData.forecastHealth.isError}
+                onRetry={chartData.forecastHealth.refetch}
               />
             </ChartCard>
           </div>

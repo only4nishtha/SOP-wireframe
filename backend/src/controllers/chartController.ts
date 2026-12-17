@@ -103,6 +103,15 @@ export class ChartController {
       res.status(500).json({ error: err.message || 'Error fetching treemap data' });
     }
   }
+
+  async getForecastHealth(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const data = await chartService.getForecastHealth(extractParams(req));
+      res.json(data);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Error fetching forecast health data' });
+    }
+  }
 }
 
 export const chartController = new ChartController();

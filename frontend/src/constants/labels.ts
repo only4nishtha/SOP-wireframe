@@ -182,6 +182,27 @@ export const labels = {
     buildupDisabledInCompare: "Build-up isn't available in Compare mode",
     forecastBridge: 'Forecast bridge',
     productMix: 'Product mix',
+    forecastHealth: 'Forecast health',
+    healthViewAria: 'Forecast health view',
+    healthAccuracyBiasToggle: 'Accuracy & bias',
+    healthActualsVsForecastToggle: 'Actuals vs forecast',
+    healthYtdAccuracy: 'YTD Accuracy',
+    healthYtdBias: 'Bias',
+    healthInfoAria: 'Forecast health calculation details',
+    healthInfoText:
+      'Accuracy = 1 − Σ|Forecast − Actual| / ΣActual (floored at 0%), computed at Forecast Unit × APG × Month before summing. Bias = (Forecast − Actual) / Actual. Lag-1 is the prior-month forecast for actualized periods; future periods show the selected forecast.',
+    healthSeries: {
+      accuracy: (year: number) => `${year} Accuracy %`,
+      prevAccuracy: (year: number) => `${year} Accuracy %`,
+      bias: 'Bias %',
+      actuals: 'Actuals',
+      lag1Forecast: 'Lag-1 / Forecast',
+      overForecast: 'Over-forecast',
+      underForecast: 'Under-forecast',
+    },
+    healthEmpty: 'No forecast health data for the selected scope and period.',
+    healthNoWeeklyActuals: 'Weekly actuals are not available for this range (–).',
+    healthDash: '–',
 
     axisForecast: (measureLabel: string = 'Units') => `Forecast (${measureLabel})`,
 
