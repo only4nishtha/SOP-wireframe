@@ -173,7 +173,7 @@ export const FullscreenChartSwitcher: React.FC<FullscreenChartSwitcherProps> = (
   };
 
   return (
-    <div className="inline-flex items-center min-w-0 max-w-full">
+    <div className="inline-flex items-center">
       <button
         ref={triggerRef}
         type="button"
@@ -182,9 +182,9 @@ export const FullscreenChartSwitcher: React.FC<FullscreenChartSwitcherProps> = (
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-label={`${labels.charts.switchChartAria}: ${currentOption?.label ?? ''}`}
-        className="inline-flex items-center gap-1 max-w-full min-w-0 px-1.5 py-0.5 -ml-1.5 rounded-card text-sm font-semibold text-text-primary tracking-tight hover:bg-primary-50/80 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 cursor-pointer"
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 -ml-1.5 rounded-card text-sm font-semibold text-text-primary tracking-tight text-left hover:bg-primary-50/80 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 cursor-pointer"
       >
-        <span className="truncate">{currentOption?.label}</span>
+        <span>{currentOption?.label}</span>
         <ChevronDown
           className={`w-3.5 h-3.5 text-text-secondary shrink-0 transition-transform duration-150 ${
             isOpen ? 'rotate-180' : ''
@@ -230,7 +230,7 @@ export const FullscreenChartSwitcher: React.FC<FullscreenChartSwitcherProps> = (
                         : 'text-text-primary hover:bg-primary-50 hover:text-primary-700 cursor-pointer'
                   }`}
                 >
-                  <span className="truncate">{opt.label}</span>
+                  <span>{opt.label}</span>
                   {isSelected && (
                     <Check className="w-3.5 h-3.5 text-primary-700 shrink-0" aria-hidden="true" />
                   )}

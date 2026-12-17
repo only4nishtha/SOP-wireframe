@@ -48,8 +48,12 @@ export const ChartCard: React.FC<ChartCardProps> = ({
       }`}
     >
       {/* Chart header */}
-      <div className="flex items-center justify-between gap-2 px-3.5 h-[54px] border-b border-border bg-surface select-none shrink-0">
-        <div className="flex flex-col justify-center min-w-0">
+      <div
+        className={`flex items-center justify-between gap-2 px-3.5 border-b border-border bg-surface select-none shrink-0 ${
+          isFullscreen ? 'flex-wrap min-h-[54px] py-1.5' : 'h-[54px]'
+        }`}
+      >
+        <div className={`flex flex-col justify-center ${isFullscreen ? 'max-w-full' : 'min-w-0'}`}>
           {titleSlot ?? (
             <h3 className="text-sm font-semibold text-text-primary tracking-tight truncate">
               {title}
@@ -63,7 +67,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className={`flex items-center gap-1.5 shrink-0 ${isFullscreen ? 'ml-auto flex-wrap' : ''}`}>
           {headerAction}
           {isFullscreen && onShowTable && (
             <button
