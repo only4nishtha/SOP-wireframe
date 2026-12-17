@@ -25,7 +25,7 @@ export const TableExportButton: React.FC<TableExportButtonProps> = ({ tableData 
 
   const { productLevel, scope, apg, measure, currency, timeGrain, compare, snapshotId: viewSnapshotId } = useViewStore();
   const { appliedFilters } = useFilterStore();
-  const { mode, hiddenRows, draftEdits } = useTableStore();
+  const { mode, hiddenRows, draftEdits, expandedLayerNodes } = useTableStore();
   const { activeScenario, isBaselineOnly, customMixIds } = useScenarioStore();
   const { addToast } = useUiStore();
   const ctx = useExportContext(tableData?.cycleA);
@@ -70,6 +70,7 @@ export const TableExportButton: React.FC<TableExportButtonProps> = ({ tableData 
         mode,
         hiddenRows,
         draftEdits,
+        expandedLayerNodes,
         compare,
         context: ctx,
         includeContextSheet: includeContext,

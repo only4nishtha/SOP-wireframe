@@ -1157,4 +1157,33 @@ export const labels = {
     exportReportHeaderTitle: (baseTitle: string, label: string) =>
       `${baseTitle} · ${label}`,
   },
+
+  // ─── Demand layers ───────────────────────────────────────────────────
+  demandLayers: {
+    expandRow: (label: string) => `Expand ${label}`,
+    collapseRow: (label: string) => `Collapse ${label}`,
+    layers: {
+      ml_baseline: 'ML baseline',
+      innovation_repack: 'Innovation & repack',
+      new_products: 'New products',
+      repack: 'Repack',
+      gifting: 'Gifting',
+      shipper: 'Shipper',
+      regular_repack: 'Regular repack',
+      other_out_of_scope: 'Other out-of-scope',
+      post_processing: 'Post-processing',
+      planner_overrides: 'Planner overrides',
+      sop_adjustment: 'S&OP adjustment',
+      sop_new_product_innovation: 'New product innovation',
+      sop_customer_events: 'Customer events',
+      sop_price_changes: 'Price changes',
+      sop_customer_inventory: 'Customer inventory',
+      sop_competition: 'Competition',
+      sop_advertising_media: 'Advertising & media',
+      sop_weather: 'Weather',
+      sop_distribution: 'Distribution',
+      sop_promo: 'Promo',
+      sop_delist: 'Delist',
+    },
+  },
 } as const;

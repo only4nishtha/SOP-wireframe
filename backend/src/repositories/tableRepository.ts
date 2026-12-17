@@ -1,5 +1,6 @@
 import { aggregate, getPeriodsForGrain, normalizeGrain } from '../utils/aggregate';
 import { getSnapshotById } from '../shared/snapshots';
+import { DEMAND_LAYER_IDS } from '../shared/demandLayers';
 import { TableResponse, PlanningTableRow, DraftEditOverlay } from '../types';
 import { TABLE_LINE_ROWS_CONFIG, TableLineKey, resolveDynamicLabels } from '../constants/buildupConfig';
 
@@ -45,6 +46,7 @@ export class TableRepository {
         if (matchingB) {
           r.definitionsB = matchingB.definitions;
           r.pastActualsB = matchingB.pastActuals;
+          r.demandLayersB = matchingB.demandLayers;
         }
       });
 
@@ -122,6 +124,18 @@ export class TableRepository {
 
       const sample = g.items[0] as any;
 
+      const demandLayers: Record<string, Record<string, number>> = {};
+      for (const id of DEMAND_LAYER_IDS) {
+        demandLayers[id] = {};
+      }
+      for (const p of activePeriods) {
+        const pLayers = g.periodDemandLayers[p.label];
+        if (!pLayers) continue;
+        for (const id of DEMAND_LAYER_IDS) {
+          demandLayers[id][p.label] = pLayers[id] ?? 0;
+        }
+      }
+
       const row: PlanningTableRow = {
         id: `row_${g.id}`,
         category: sample?.category,
@@ -138,6 +152,7 @@ export class TableRepository {
         pastActuals,
         definitions: { opportunity, actualFcst, risk },
         lines,
+        demandLayers,
       };
       return row;
     });

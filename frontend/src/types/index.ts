@@ -392,6 +392,8 @@ export interface PlanningTableRow {
     growthCur: Record<string, number | null>;
     growthPY: Record<string, number | null>;
   };
+  demandLayers?: Record<string, Record<string, number>>;
+  demandLayersB?: Record<string, Record<string, number>>;
 }
 
 export interface TableResponse {

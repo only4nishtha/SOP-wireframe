@@ -18,6 +18,13 @@ import {
   normalizeCurrency,
   normalizeMeasure,
 } from '../shared/measure';
+import {
+  computeDemandLayersForCell,
+  createEmptyDemandLayers,
+  DEMAND_LAYER_IDS,
+  DemandLayerValues,
+  finalizeRoundedDemandLayers,
+} from '../shared/demandLayers';
 export { normalizeMeasure };
 
 export type MasterItem = typeof masterData.items[number];
@@ -365,6 +372,7 @@ export interface AggregatedGroup {
   periodMixedBrand: Record<string, number>;
   periodCdForecast: Record<string, number>;
   periodTotalAhead: Record<string, number>;
+  periodDemandLayers: Record<string, DemandLayerValues>;
   periodAf: Record<string, number>;
   periodActualsPY1: Record<string, number | null>;
   periodActualsPY2: Record<string, number | null>;
@@ -710,6 +718,7 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
         periodMixedBrand: {},
         periodCdForecast: {},
         periodTotalAhead: {},
+        periodDemandLayers: {},
         periodAf: {},
         periodActualsPY1: {},
         periodActualsPY2: {},
@@ -930,6 +939,20 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
         g.periodMixedBrand[p.label] = (g.periodMixedBrand[p.label] || 0) + mixedBrandVal;
         g.periodCdForecast[p.label] = (g.periodCdForecast[p.label] || 0) + cdForecastVal;
 
+        const cellLayers = computeDemandLayersForCell({
+          fuId: it.fuId,
+          apg: it.apg,
+          period: p.label,
+          selected: pSelectedUnits,
+          totalAssumptions: pTotalAssumptionsUnits,
+          specialPack: pSpecialPackUnits,
+          mixedBrand: pMixedBrandUnits,
+        });
+        const accLayers = (g.periodDemandLayers[p.label] ||= createEmptyDemandLayers());
+        for (const layerId of DEMAND_LAYER_IDS) {
+          accLayers[layerId] += convert(cellLayers[layerId]);
+        }
+
         if (params.pureForecast) {
           g.periodForecast[p.label] = (g.periodForecast[p.label] || 0) + val;
           g.periodOpportunity[p.label] = (g.periodOpportunity[p.label] || 0) + opp;
@@ -1060,6 +1083,11 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
         g.periodTotalAssumptions[k] +
         g.periodSpecialPack[k] +
         g.periodMixedBrand[k];
+      g.periodDemandLayers[k] = finalizeRoundedDemandLayers(
+        g.periodDemandLayers[k],
+        g.periodTotalAhead[k],
+        g.periodTotalAssumptions[k]
+      );
       g.periodAf[k] = Math.round(g.periodAf[k] || 0);
 
       const py1 = g.periodActualsPY1[k];

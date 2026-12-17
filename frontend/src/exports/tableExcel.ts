@@ -6,6 +6,12 @@ import { LEVELS } from '../constants/hierarchy';
 import { ROW_DEFS, RowDef } from '../constants/tableRows';
 import { labels } from '../constants/labels';
 import { ExportContextBlock, buildExportFileName, contextToRows } from './exportContext';
+import {
+  ExpandedDemandLayerItem,
+  getDemandLayerCellValue,
+  getRowDemandLayerValue,
+  getVisibleDemandLayerRows,
+} from '../components/table/demandLayerRows';
 
 export interface TableExportInput {
   tableData: TableResponse;
@@ -15,6 +21,7 @@ export interface TableExportInput {
   mode: TableMode;
   hiddenRows: string[];
   draftEdits: Record<string, DraftCellEdit>;
+  expandedLayerNodes?: string[];
   compare: CompareState;
   context: ExportContextBlock;
   includeContextSheet: boolean;
@@ -181,7 +188,8 @@ function computeCellForNormalOrDelta(
 }
 
 export function buildTableExportSheetModel(input: TableExportInput): TableExportSheetModel {
-  const { tableData, productLevel, measure, currency = DEFAULT_CURRENCY, mode, hiddenRows, draftEdits, compare } = input;
+  const { tableData, productLevel, measure, currency = DEFAULT_CURRENCY, mode, hiddenRows, draftEdits, expandedLayerNodes, compare } = input;
+  const expandedLayerSet = new Set(expandedLayerNodes || []);
   const rows = tableData.rows || [];
   const period = tableData.period || [];
   const currentMonthIndex = tableData.currentMonthIndex ?? 0;
@@ -218,8 +226,17 @@ export function buildTableExportSheetModel(input: TableExportInput): TableExport
     const fu = row.forecastUnit || row.product || row.forecastGroup || row.brand || row.id;
     const apg = row.apg || 'All';
 
+    type ExportSubItem = { kind: 'def'; def: RowDef } | ExpandedDemandLayerItem;
+    const rowSubItems: ExportSubItem[] = [];
+    for (const def of visibleRowDefs) {
+      rowSubItems.push({ kind: 'def', def });
+      if (def.id === 'totalAhead' && row.demandLayers) {
+        rowSubItems.push(...getVisibleDemandLayerRows(row.id, expandedLayerSet));
+      }
+    }
+
     const startRowIdx = exportRows.length + 1; // +1 for header row
-    const rowSpan = visibleRowDefs.length;
+    const rowSpan = rowSubItems.length;
 
     if (rowSpan > 1) {
       for (let c = 0; c < activeLevels.length + 1; c++) {
@@ -230,15 +247,58 @@ export function buildTableExportSheetModel(input: TableExportInput): TableExport
       }
     }
 
-    for (let defIdx = 0; defIdx < visibleRowDefs.length; defIdx++) {
-      const def = visibleRowDefs[defIdx];
-      const defLabel = rowLabels?.[def.id] || def.defaultLabel;
+    for (let subIdx = 0; subIdx < rowSubItems.length; subIdx++) {
+      const subItem = rowSubItems[subIdx];
       const line: TableExportCell[] = [];
 
       for (const lvl of activeLevels) {
-        line.push({ v: defIdx === 0 ? getLevelValue(row, lvl.id) : '', t: 's' });
+        line.push({ v: subIdx === 0 ? getLevelValue(row, lvl.id) : '', t: 's' });
       }
-      line.push({ v: defIdx === 0 ? getApgValue(row) : '', t: 's' });
+      line.push({ v: subIdx === 0 ? getApgValue(row) : '', t: 's' });
+
+      if (subItem.kind === 'layer') {
+        const prefix = '  '.repeat(subItem.indentLevel);
+        line.push({ v: `${prefix}${subItem.label}`, t: 's', bold: subItem.indentLevel === 1 });
+        const fmt = subItem.isSigned ? '+#,##0;-#,##0;0' : '#,##0';
+
+        for (let mIdx = 0; mIdx < period.length; mIdx++) {
+          const m = period[mIdx];
+          const isPast = mIdx < currentMonthIndex;
+          if (isComparing) {
+            const valA = getRowDemandLayerValue(row, subItem.node.id, m, 0);
+            const valB = getDemandLayerCellValue(row.demandLayersB, subItem.node.id, m, 0);
+            const delta = valA !== null && valB !== null ? valA - valB : null;
+            line.push(
+              valA === null ? { v: null } : { v: valA, t: 'n', z: fmt },
+              valB === null ? { v: null } : { v: valB, t: 'n', z: fmt },
+              delta === null ? { v: null } : { v: delta, t: 'n', z: '+#,##0;-#,##0;0' }
+            );
+          } else {
+            const cellDelta = draftEdits[makeDraftKey(fu, apg, m)];
+            const kg = row.kgPerUnit || 0.5;
+            const fcstDeltaMeasure =
+              !isPast && cellDelta?.forecast !== undefined
+                ? toMeasure(cellDelta.forecast, measure, upc, prc, kg, currency)
+                : 0;
+            const val = getRowDemandLayerValue(row, subItem.node.id, m, fcstDeltaMeasure);
+            line.push(
+              val === null
+                ? { v: null }
+                : {
+                    v: val,
+                    t: 'n',
+                    z: fmt,
+                    fontRgb: val < 0 ? 'C0392B' : undefined,
+                  }
+            );
+          }
+        }
+        exportRows.push(line);
+        continue;
+      }
+
+      const def = subItem.def;
+      const defLabel = rowLabels?.[def.id] || def.defaultLabel;
       line.push({ v: def.indented ? `  ${defLabel}` : defLabel, t: 's', bold: def.bold });
 
       for (let mIdx = 0; mIdx < period.length; mIdx++) {

@@ -43,6 +43,7 @@ interface TableState {
   rowDensity: RowDensity;
   fitColumnsNonce: number;
   dockHeight: number;
+  expandedLayerNodes: string[];
 
   setMode: (mode: TableMode) => void;
   setCellEdit: (key: CellEditKey, deltaBase: number) => void;
@@ -60,6 +61,7 @@ interface TableState {
   setRowDensity: (density: RowDensity) => void;
   requestFitColumns: () => void;
   setDockHeight: (height: number) => void;
+  toggleLayerNode: (nodeKey: string) => void;
 }
 
 const LEGACY_HIDDEN_ROWS_KEY = 'planning_table_hidden_rows';
@@ -174,6 +176,7 @@ export const useTableStore = create<TableState>((set, get) => {
     rowDensity: initialView.rowDensity,
     fitColumnsNonce: 0,
     dockHeight: loadDockHeight(),
+    expandedLayerNodes: [],
 
     setMode: (mode) =>
       set((s) => {
@@ -359,6 +362,17 @@ export const useTableStore = create<TableState>((set, get) => {
       const next = Math.max(140, Math.round(height));
       saveDockHeight(next);
       set({ dockHeight: next });
+    },
+
+    toggleLayerNode: (nodeKey) => {
+      set((s) => {
+        const exists = s.expandedLayerNodes.includes(nodeKey);
+        return {
+          expandedLayerNodes: exists
+            ? s.expandedLayerNodes.filter((k) => k !== nodeKey)
+            : [...s.expandedLayerNodes, nodeKey],
+        };
+      });
     },
   };
 });

@@ -1,6 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { PlanningTableRow, ProductLevel } from '../../types';
 import { TableMode, DraftCellEdit, makeDraftKey, useTableStore } from '../../store/tableStore';
+import {
+  ExpandedDemandLayerItem,
+  getRowDemandLayerValue,
+  getVisibleDemandLayerRows,
+  totalAheadExpandKey,
+} from './demandLayerRows';
 import { EditableCell } from './EditableCell';
 import { DeltaCell } from './DeltaCell';
 import { formatCompactNumber } from '../../utils/formatters';
@@ -93,7 +100,10 @@ export const PlanningTable: React.FC<PlanningTableProps> = ({
     fitColumnsNonce,
     setColumnWidth,
     setColumnWidths,
+    expandedLayerNodes,
+    toggleLayerNode,
   } = useTableStore();
+  const expandedLayerSet = useMemo(() => new Set(expandedLayerNodes), [expandedLayerNodes]);
   const [showAllCols, setShowAllCols] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
@@ -509,7 +519,7 @@ export const PlanningTable: React.FC<PlanningTableProps> = ({
   const tableTotalWidth = stickyTotalWidth + periodWidths.reduce((acc, w) => acc + w, 0);
   const tableMinWidth = stickyTotalWidth + period.length * DEFAULT_PERIOD_WIDTH;
 
-  const renderDefinitionCell = (def: RowDef, isFirstSubRow: boolean) => {
+  const renderDefinitionCell = (def: RowDef, isFirstSubRow: boolean, row?: PlanningTableRow) => {
     const label = rowLabels?.[def.id] || def.defaultLabel;
     let colorCls = 'text-text-secondary bg-surface group-hover:bg-[#F7F7FD]';
     if (def.id === 'opportunity') {
@@ -521,6 +531,10 @@ export const PlanningTable: React.FC<PlanningTableProps> = ({
     } else if (def.bold) {
       colorCls = 'font-bold text-text-primary bg-surface group-hover:bg-[#F7F7FD]';
     }
+
+    const canExpand = def.id === 'totalAhead' && Boolean(row?.demandLayers);
+    const expandKey = row ? totalAheadExpandKey(row.id) : '';
+    const isRowExpanded = canExpand && expandedLayerSet.has(expandKey);
 
     const topSep = isFirstSubRow ? '#C8CCDA' : '#EFF1F6';
     const boxShadow = isHorizontallyScrolled
@@ -539,12 +553,157 @@ export const PlanningTable: React.FC<PlanningTableProps> = ({
         title={label}
         className={`sticky z-10 ${cellPy} px-2 ${wrapText ? 'whitespace-normal' : 'whitespace-nowrap'} transition-colors ${colorCls}`}
       >
-        <span
-          style={wrapText ? { overflowWrap: 'break-word', wordBreak: 'normal' } : undefined}
-          className={`${wrapText ? 'line-clamp-3 whitespace-normal leading-[1.25]' : 'block truncate'} ${def.indented ? 'pl-[12px]' : ''}`}
+        <div className={`flex items-center gap-1 ${def.indented ? 'pl-[12px]' : ''}`}>
+          {canExpand && (
+            <button
+              type="button"
+              onClick={() => toggleLayerNode(expandKey)}
+              aria-expanded={isRowExpanded}
+              aria-label={
+                isRowExpanded
+                  ? labels.demandLayers.collapseRow(label)
+                  : labels.demandLayers.expandRow(label)
+              }
+              className="p-0.5 rounded hover:bg-bg-subtle text-text-secondary hover:text-text-primary transition-colors cursor-pointer shrink-0"
+            >
+              {isRowExpanded ? (
+                <ChevronDown className="w-3 h-3" />
+              ) : (
+                <ChevronRight className="w-3 h-3" />
+              )}
+            </button>
+          )}
+          <span
+            style={wrapText ? { overflowWrap: 'break-word', wordBreak: 'normal' } : undefined}
+            className={wrapText ? 'line-clamp-3 whitespace-normal leading-[1.25]' : 'block truncate'}
+          >
+            {label}
+          </span>
+        </div>
+      </td>
+    );
+  };
+
+  const renderLayerDefinitionCell = (item: ExpandedDemandLayerItem) => {
+    const indentCls =
+      item.indentLevel === 1
+        ? 'pl-[20px]'
+        : item.indentLevel === 2
+          ? 'pl-[34px]'
+          : 'pl-[48px]';
+    const colorCls =
+      item.indentLevel === 1
+        ? 'font-medium text-text-primary bg-surface group-hover:bg-[#F7F7FD]'
+        : 'text-text-secondary bg-surface group-hover:bg-[#F7F7FD]';
+    const boxShadow = isHorizontallyScrolled
+      ? 'inset -1px 0 0 #E0E3EC, inset 0 1px 0 #EFF1F6, 4px 0 8px -2px rgba(0, 0, 0, 0.10)'
+      : 'inset -1px 0 0 #E0E3EC, inset 0 1px 0 #EFF1F6';
+
+    return (
+      <td
+        style={{
+          left: `${defLeft}px`,
+          width: `${defWidth}px`,
+          minWidth: `${defWidth}px`,
+          maxWidth: `${defWidth}px`,
+          boxShadow,
+        }}
+        title={item.label}
+        className={`sticky z-10 ${cellPy} px-2 ${wrapText ? 'whitespace-normal' : 'whitespace-nowrap'} transition-colors ${colorCls}`}
+      >
+        <div className={`flex items-center gap-1 ${indentCls}`}>
+          {item.hasChildren ? (
+            <button
+              type="button"
+              onClick={() => toggleLayerNode(item.key)}
+              aria-expanded={item.isExpanded}
+              aria-label={
+                item.isExpanded
+                  ? labels.demandLayers.collapseRow(item.label)
+                  : labels.demandLayers.expandRow(item.label)
+              }
+              className="p-0.5 rounded hover:bg-bg-subtle text-text-secondary hover:text-text-primary transition-colors cursor-pointer shrink-0"
+            >
+              {item.isExpanded ? (
+                <ChevronDown className="w-3 h-3" />
+              ) : (
+                <ChevronRight className="w-3 h-3" />
+              )}
+            </button>
+          ) : (
+            <span className="w-4 inline-block shrink-0" />
+          )}
+          <span
+            style={wrapText ? { overflowWrap: 'break-word', wordBreak: 'normal' } : undefined}
+            className={wrapText ? 'line-clamp-3 whitespace-normal leading-[1.25]' : 'block truncate'}
+          >
+            {item.label}
+          </span>
+        </div>
+      </td>
+    );
+  };
+
+  const renderLayerPeriodCell = (
+    row: PlanningTableRow,
+    item: ExpandedDemandLayerItem,
+    m: string,
+    mIdx: number,
+    colWidth: number
+  ) => {
+    const isPast = mIdx < currentMonthIndex;
+    const isFirstForecast = mIdx === currentMonthIndex && currentMonthIndex > 0;
+    const boundaryCls = isFirstForecast ? 'border-l border-l-[#C8CCDA]' : '';
+    const upc = row.unitsPerCase || 12;
+    const prc = row.price || 100;
+    const fu = row.forecastUnit || row.product || row.forecastGroup || row.brand || row.id;
+    const apg = row.apg || 'All';
+    const cellDelta = draftEdits[makeDraftKey(fu, apg, m)];
+    const fcstDeltaMeasure =
+      cellDelta?.forecast !== undefined ? toMeasure(cellDelta.forecast, upc, prc) : 0;
+    const wStyle = isStretchMode
+      ? undefined
+      : { width: `${colWidth}px`, minWidth: `${colWidth}px`, maxWidth: `${colWidth}px` };
+
+    const val = getRowDemandLayerValue(row, item.node.id, m, isPast ? 0 : fcstDeltaMeasure);
+
+    if (isPast) {
+      return (
+        <td
+          key={m}
+          style={wStyle}
+          title={val === null ? undefined : formatExactNumber(val, { isNeutral: !item.isSigned, withSign: item.isSigned, measure, currency })}
+          className={`${cellPy} px-2 text-center text-text-secondary/60 tabular-nums whitespace-nowrap ${boundaryCls} border-t border-[#EFF1F6] bg-[#F1F2F7]`}
         >
-          {label}
-        </span>
+          {val === null
+            ? '–'
+            : formatScaledNumber(val, effectiveScale, {
+                isNeutral: !item.isSigned,
+                withSign: item.isSigned,
+              })}
+        </td>
+      );
+    }
+
+    const displayVal = val ?? 0;
+    const signCls =
+      displayVal < 0
+        ? 'text-negative'
+        : item.indentLevel === 1
+          ? 'text-text-primary'
+          : 'text-text-secondary';
+
+    return (
+      <td
+        key={m}
+        style={wStyle}
+        title={formatExactNumber(displayVal, { isNeutral: !item.isSigned, withSign: item.isSigned, measure, currency })}
+        className={`${cellPy} px-2 text-center tabular-nums whitespace-nowrap ${boundaryCls} border-t border-[#EFF1F6] ${signCls}`}
+      >
+        {formatScaledNumber(displayVal, effectiveScale, {
+          isNeutral: !item.isSigned,
+          withSign: item.isSigned,
+        })}
       </td>
     );
   };
@@ -968,74 +1127,97 @@ export const PlanningTable: React.FC<PlanningTableProps> = ({
             </thead>
 
             <tbody>
-              {rows.map((row) => (
-                <React.Fragment key={row.id}>
-                  {visibleRowDefs.map((def, defIdx) => (
-                    <tr
-                      key={`${row.id}_${def.id}`}
-                      className={`group ${isFullscreen || !wrapText ? rowH : ''} hover:bg-[#F7F7FD] transition-colors`}
-                    >
-                      {defIdx === 0 && (
-                        <>
-                          {visibleLevels.map((lvl, lvlIdx) => {
-                            const w = levelWidths[lvlIdx];
-                            const val = getLevelValue(row, lvl.id);
-                            return (
+              {rows.map((row) => {
+                type SubItem =
+                  | { kind: 'def'; def: RowDef }
+                  | ExpandedDemandLayerItem;
+                const rowSubItems: SubItem[] = [];
+                for (const def of visibleRowDefs) {
+                  rowSubItems.push({ kind: 'def', def });
+                  if (def.id === 'totalAhead' && row.demandLayers) {
+                    rowSubItems.push(...getVisibleDemandLayerRows(row.id, expandedLayerSet));
+                  }
+                }
+                const rowSpanCount = rowSubItems.length;
+
+                return (
+                  <React.Fragment key={row.id}>
+                    {rowSubItems.map((subItem, subIdx) => (
+                      <tr
+                        key={
+                          subItem.kind === 'def'
+                            ? `${row.id}_${subItem.def.id}`
+                            : `${row.id}_layer_${subItem.node.id}`
+                        }
+                        className={`group ${isFullscreen || !wrapText ? rowH : ''} hover:bg-[#F7F7FD] transition-colors`}
+                      >
+                        {subIdx === 0 && (
+                          <>
+                            {visibleLevels.map((lvl, lvlIdx) => {
+                              const w = levelWidths[lvlIdx];
+                              const val = getLevelValue(row, lvl.id);
+                              return (
+                                <td
+                                  key={lvl.id}
+                                  rowSpan={rowSpanCount}
+                                  style={{
+                                    left: `${levelLefts[lvlIdx]}px`,
+                                    width: `${w}px`,
+                                    minWidth: `${w}px`,
+                                    maxWidth: `${w}px`,
+                                    boxShadow: stickyBodyBoxShadow,
+                                  }}
+                                  title={val}
+                                  className={`sticky z-10 py-1.5 px-2.5 align-top font-medium text-text-primary bg-surface ${wrapText ? 'whitespace-normal' : 'whitespace-nowrap'}`}
+                                >
+                                  <span
+                                    style={wrapText ? { overflowWrap: 'break-word', wordBreak: 'normal' } : undefined}
+                                    className={wrapText ? 'line-clamp-2 whitespace-normal leading-[1.25]' : 'block truncate'}
+                                  >
+                                    {val}
+                                  </span>
+                                </td>
+                              );
+                            })}
+                            {showApg && (
                               <td
-                                key={lvl.id}
-                                rowSpan={visibleRowDefs.length}
+                                rowSpan={rowSpanCount}
                                 style={{
-                                  left: `${levelLefts[lvlIdx]}px`,
-                                  width: `${w}px`,
-                                  minWidth: `${w}px`,
-                                  maxWidth: `${w}px`,
+                                  left: `${apgLeft}px`,
+                                  width: `${apgWidth}px`,
+                                  minWidth: `${apgWidth}px`,
+                                  maxWidth: `${apgWidth}px`,
                                   boxShadow: stickyBodyBoxShadow,
                                 }}
-                                title={val}
-                                className={`sticky z-10 py-1.5 px-2.5 align-top font-medium text-text-primary bg-surface ${wrapText ? 'whitespace-normal' : 'whitespace-nowrap'}`}
+                                title={getApgValue(row)}
+                                className={`sticky z-10 py-1.5 px-2.5 align-top text-text-secondary bg-surface ${wrapText ? 'whitespace-normal' : 'whitespace-nowrap'}`}
                               >
                                 <span
                                   style={wrapText ? { overflowWrap: 'break-word', wordBreak: 'normal' } : undefined}
                                   className={wrapText ? 'line-clamp-2 whitespace-normal leading-[1.25]' : 'block truncate'}
                                 >
-                                  {val}
+                                  {getApgValue(row)}
                                 </span>
                               </td>
-                            );
-                          })}
-                          {showApg && (
-                            <td
-                              rowSpan={visibleRowDefs.length}
-                              style={{
-                                left: `${apgLeft}px`,
-                                width: `${apgWidth}px`,
-                                minWidth: `${apgWidth}px`,
-                                maxWidth: `${apgWidth}px`,
-                                boxShadow: stickyBodyBoxShadow,
-                              }}
-                              title={getApgValue(row)}
-                              className={`sticky z-10 py-1.5 px-2.5 align-top text-text-secondary bg-surface ${wrapText ? 'whitespace-normal' : 'whitespace-nowrap'}`}
-                            >
-                              <span
-                                style={wrapText ? { overflowWrap: 'break-word', wordBreak: 'normal' } : undefined}
-                                className={wrapText ? 'line-clamp-2 whitespace-normal leading-[1.25]' : 'block truncate'}
-                              >
-                                {getApgValue(row)}
-                              </span>
-                            </td>
-                          )}
-                        </>
-                      )}
+                            )}
+                          </>
+                        )}
 
-                      {renderDefinitionCell(def, defIdx === 0)}
+                        {subItem.kind === 'def'
+                          ? renderDefinitionCell(subItem.def, subIdx === 0, row)
+                          : renderLayerDefinitionCell(subItem)}
 
-                      {period.map((m, mIdx) =>
-                        renderPeriodCell(row, def, m, mIdx, periodWidths[mIdx] ?? DEFAULT_PERIOD_WIDTH, defIdx === 0)
-                      )}
-                    </tr>
-                  ))}
-                </React.Fragment>
-              ))}
+                        {period.map((m, mIdx) => {
+                          const colW = periodWidths[mIdx] ?? DEFAULT_PERIOD_WIDTH;
+                          return subItem.kind === 'def'
+                            ? renderPeriodCell(row, subItem.def, m, mIdx, colW, subIdx === 0)
+                            : renderLayerPeriodCell(row, subItem, m, mIdx, colW);
+                        })}
+                      </tr>
+                    ))}
+                  </React.Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
