@@ -21,6 +21,9 @@ export class KpiRepository {
     snapshotId?: string;
     compareTo?: string;
     activity?: string;
+    promo?: string;
+    abcd?: string;
+    layerScope?: string;
     pastPeriodsOnly?: boolean;
     userId?: string;
   }): Promise<KpiItem[]> {
@@ -82,6 +85,9 @@ export class KpiRepository {
       scenarioId: params.scenarioId,
       itemIds: params.itemIds,
       excludeCommitted: params.excludeCommitted,
+      promo: params.promo,
+      abcd: params.abcd,
+      layerScope: params.layerScope,
     });
 
     let totalForecast = groups.reduce((s, g) => s + g.totalForecast, 0);
@@ -106,6 +112,9 @@ export class KpiRepository {
       planningCycle: 'MRF',
       snapshotId: params.snapshotId,
       activity: params.activity,
+      promo: params.promo,
+      abcd: params.abcd,
+      layerScope: params.layerScope,
     });
     const baseline = Math.round(mrfGroups.reduce((s, g) => s + g.totalForecast, 0));
 
@@ -161,6 +170,9 @@ export class KpiRepository {
           planningCycle: params.planningCycle,
           snapshotId: params.snapshotId,
           activity: params.activity,
+          promo: params.promo,
+          abcd: params.abcd,
+          layerScope: params.layerScope,
         });
         const currVal = groups.reduce((s, g) => s + (g.periodForecast[currP.label] || 0), 0);
         const prevVal = prevGroups.reduce((s, g) => s + (g.periodForecast[prevP.label] || 0), 0);

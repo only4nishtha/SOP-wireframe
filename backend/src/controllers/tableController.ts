@@ -18,6 +18,9 @@ export class TableController {
       const compareTo = req.query.compareTo as string | undefined;
       const activity = req.query.activity as string | undefined;
       const scenarioId = req.query.scenarioId as string | undefined;
+      const promo = req.query.promo as string | undefined;
+      const abcd = req.query.abcd as string | undefined;
+      const layerScope = req.query.layerScope as string | undefined;
       const excludeCommitted = req.query.excludeCommitted === 'true' || req.query.excludeCommitted === '1';
       const rawItemIds = req.query.itemIds;
       const itemIds = typeof rawItemIds === 'string'
@@ -36,7 +39,7 @@ export class TableController {
       } else if (req.body?.edits) {
         edits = req.body.edits;
       }
-      const data = await tableService.getTable({ productLevel, scope, apg, timeGrain, measure, currency, from, to, planningCycle, snapshotId, compareTo, activity, scenarioId, itemIds: itemIds !== undefined ? itemIds : undefined, excludeCommitted, userId: req.user?.id, edits, filters: req.query });
+      const data = await tableService.getTable({ productLevel, scope, apg, timeGrain, measure, currency, from, to, planningCycle, snapshotId, compareTo, activity, scenarioId, promo, abcd, layerScope, itemIds: itemIds !== undefined ? itemIds : undefined, excludeCommitted, userId: req.user?.id, edits, filters: req.query });
       res.json(data);
     } catch (err: any) {
       res.status(500).json({ error: err.message || 'Error fetching table data' });

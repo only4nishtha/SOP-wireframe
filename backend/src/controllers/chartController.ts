@@ -41,6 +41,9 @@ function extractParams(req: AuthenticatedRequest): DataQueryParams {
     // TODO: apply salesBasis & packView when backend data supports it
     salesBasis: req.query.salesBasis as string | undefined,
     packView: req.query.packView as string | undefined,
+    promo: req.query.promo as string | undefined,
+    abcd: req.query.abcd as string | undefined,
+    layerScope: req.query.layerScope as string | undefined,
     userId: req.user?.id,
     edits: parseEdits(req.query.edits ?? req.body?.edits),
   };

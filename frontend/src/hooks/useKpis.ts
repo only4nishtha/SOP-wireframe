@@ -10,7 +10,7 @@ import { labels } from '../constants/labels';
 import { getSnapshotById } from '@shared/snapshots';
 
 export function useKpis() {
-  const { productLevel, scope, apg, measure, currency, timeGrain, compare, salesBasis, packView, snapshotId: viewSnapshotId } = useViewStore();
+  const { productLevel, scope, apg, measure, currency, timeGrain, compare, salesBasis, packView, promoFilter, abcdFilter, scopeFilter, snapshotId: viewSnapshotId } = useViewStore();
   const { appliedFilters } = useFilterStore();
   const { activeScenario, isBaselineOnly, customMixIds, reviewContext } = useScenarioStore();
   const { draftEdits, savedEdits } = useTableStore();
@@ -47,6 +47,9 @@ export function useKpis() {
     activity: appliedFilters.activity,
     salesBasis,
     packView,
+    promo: promoFilter,
+    abcd: abcdFilter,
+    layerScope: scopeFilter,
   };
 
   const query = useQuery({

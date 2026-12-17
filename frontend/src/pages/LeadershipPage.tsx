@@ -23,6 +23,9 @@ export const LeadershipPage: React.FC = () => {
     timeGrain,
     scope,
     apg,
+    promoFilter,
+    abcdFilter,
+    scopeFilter,
     setProductLevel,
     setCustomerView,
     setMeasure,
@@ -97,7 +100,10 @@ export const LeadershipPage: React.FC = () => {
     apg.length +
     (appliedFilters.planningCycle && appliedFilters.planningCycle !== 'Current cycle' ? 1 : 0) +
     (appliedFilters.activity && appliedFilters.activity !== 'Demand driver' ? 1 : 0) +
-    (appliedFilters.plannerId ? 1 : 0);
+    (appliedFilters.plannerId ? 1 : 0) +
+    (promoFilter !== 'all' ? 1 : 0) +
+    (abcdFilter !== 'all' ? 1 : 0) +
+    (scopeFilter !== 'all' ? 1 : 0);
 
   return (
     <AppShell

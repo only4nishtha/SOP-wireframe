@@ -1,3 +1,8 @@
+export type PromoFilter = 'all' | 'promo' | 'non_promo';
+export type AbcdSegment = 'A' | 'B' | 'C' | 'D';
+export type AbcdFilter = 'all' | AbcdSegment;
+export type ScopeFilter = 'all' | 'in_scope' | 'out_of_scope';
+
 export type DemandLayerId =
   | 'ml_baseline'
   | 'innovation_repack'
@@ -122,6 +127,20 @@ function hashSigned(key: string): number {
   return hashUnit(key) * 2 - 1;
 }
 
+/** Deterministic ABCD segment per forecast unit. */
+export function getFuAbcdSegment(fuId: string): AbcdSegment {
+  const u = hashUnit(`abcd|${fuId}`);
+  if (u < 0.25) return 'A';
+  if (u < 0.5) return 'B';
+  if (u < 0.75) return 'C';
+  return 'D';
+}
+
+/** Deterministic promo share in [0.12, 0.38] per forecast unit x APG x period. */
+export function getPromoShareForCell(fuId: string, apg: string, period: string): number {
+  return 0.12 + 0.26 * hashUnit(`promo|${fuId}|${apg}|${period}`);
+}
+
 export interface DemandLayerCellInput {
   fuId: string;
   apg: string;
@@ -210,10 +229,24 @@ export function finalizeRoundedDemandLayers(
   totalHeaderRounded: number,
   totalAssumptionsRounded: number,
   specialPackRounded = 0,
-  mixedBrandRounded = 0
+  mixedBrandRounded = 0,
+  scopeFilter: ScopeFilter = 'all'
 ): DemandLayerValues {
   const out = createEmptyDemandLayers();
   if (!raw) {
+    if (scopeFilter === 'out_of_scope') {
+      out.special_pack = specialPackRounded;
+      out.mixed_brand = mixedBrandRounded;
+      out.other_out_of_scope = totalHeaderRounded - specialPackRounded - mixedBrandRounded;
+      out.innovation_repack = totalHeaderRounded;
+      return out;
+    }
+    if (scopeFilter === 'in_scope') {
+      out.sop_adjustment = totalAssumptionsRounded;
+      out.sop_promo = totalAssumptionsRounded;
+      out.ml_baseline = totalHeaderRounded - totalAssumptionsRounded;
+      return out;
+    }
     out.special_pack = specialPackRounded;
     out.mixed_brand = mixedBrandRounded;
     out.innovation_repack = specialPackRounded + mixedBrandRounded;
@@ -223,17 +256,26 @@ export function finalizeRoundedDemandLayers(
     return out;
   }
 
-  out.gifting = Math.round(raw.gifting || 0);
-  out.shipper = Math.round(raw.shipper || 0);
-  out.regular_repack = Math.round(raw.regular_repack || 0);
-  out.repack = out.gifting + out.shipper + out.regular_repack;
+  if (scopeFilter !== 'in_scope') {
+    out.gifting = Math.round(raw.gifting || 0);
+    out.shipper = Math.round(raw.shipper || 0);
+    out.regular_repack = Math.round(raw.regular_repack || 0);
+    out.repack = out.gifting + out.shipper + out.regular_repack;
 
-  out.new_products = Math.round(raw.new_products || 0);
-  out.special_pack = specialPackRounded;
-  out.mixed_brand = mixedBrandRounded;
-  out.other_out_of_scope = Math.round(raw.other_out_of_scope || 0);
-  out.innovation_repack =
-    out.new_products + out.special_pack + out.mixed_brand + out.repack + out.other_out_of_scope;
+    out.new_products = Math.round(raw.new_products || 0);
+    out.special_pack = specialPackRounded;
+    out.mixed_brand = mixedBrandRounded;
+    out.other_out_of_scope = Math.round(raw.other_out_of_scope || 0);
+    out.innovation_repack =
+      out.new_products + out.special_pack + out.mixed_brand + out.repack + out.other_out_of_scope;
+  }
+
+  if (scopeFilter === 'out_of_scope') {
+    const diff = totalHeaderRounded - out.innovation_repack;
+    out.other_out_of_scope += diff;
+    out.innovation_repack = totalHeaderRounded;
+    return out;
+  }
 
   out.post_processing = Math.round(raw.post_processing || 0);
   out.planner_overrides = Math.round(raw.planner_overrides || 0);

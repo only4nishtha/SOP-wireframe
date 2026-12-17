@@ -25,6 +25,9 @@ export class TableRepository {
     scenarioId?: string;
     itemIds?: string[];
     excludeCommitted?: boolean;
+    promo?: string;
+    abcd?: string;
+    layerScope?: string;
     userId?: string;
     edits?: DraftEditOverlay[] | Record<string, DraftEditOverlay>;
     filters?: any;
@@ -80,6 +83,9 @@ export class TableRepository {
       scenarioId: params.scenarioId,
       itemIds: params.itemIds,
       excludeCommitted: params.excludeCommitted,
+      promo: params.promo,
+      abcd: params.abcd,
+      layerScope: params.layerScope,
       edits: params.edits,
     });
 

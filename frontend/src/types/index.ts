@@ -286,6 +286,9 @@ export interface PresetFilters {
   planningCycle: string;
   activity: string;
   timeRange: PresetTimeRange | null;
+  promo?: import('@shared/demandLayers').PromoFilter;
+  abcd?: import('@shared/demandLayers').AbcdFilter;
+  layerScope?: import('@shared/demandLayers').ScopeFilter;
 }
 
 export type SalesBasis = 'primary' | 'secondary';

@@ -153,6 +153,9 @@ export interface CurrentFilterAndViewState {
   customerView: CustomerViewOption;
   salesBasis?: SalesBasis;
   packView?: PackView;
+  promo?: import('@shared/demandLayers').PromoFilter;
+  abcd?: import('@shared/demandLayers').AbcdFilter;
+  layerScope?: import('@shared/demandLayers').ScopeFilter;
 }
 
 export function isPresetModified(
@@ -175,6 +178,15 @@ export function isPresetModified(
   const presetActivity = preset.filters.activity || 'Demand driver';
   const currentActivity = current.appliedFilters.activity || 'Demand driver';
   if (presetActivity !== currentActivity) {
+    return true;
+  }
+  if (current.promo !== undefined && (preset.filters.promo ?? 'all') !== current.promo) {
+    return true;
+  }
+  if (current.abcd !== undefined && (preset.filters.abcd ?? 'all') !== current.abcd) {
+    return true;
+  }
+  if (current.layerScope !== undefined && (preset.filters.layerScope ?? 'all') !== current.layerScope) {
     return true;
   }
 

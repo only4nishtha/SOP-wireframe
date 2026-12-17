@@ -22,6 +22,9 @@ export const tableService = {
     if (params.excludeCommitted) p.set('excludeCommitted', 'true');
     if (params.salesBasis) p.set('salesBasis', params.salesBasis);
     if (params.packView) p.set('packView', params.packView);
+    if (params.promo && params.promo !== 'all') p.set('promo', params.promo);
+    if (params.abcd && params.abcd !== 'all') p.set('abcd', params.abcd);
+    if (params.layerScope && params.layerScope !== 'all') p.set('layerScope', params.layerScope);
     const qs = p.toString() ? `?${p.toString()}` : '';
     return request<TableResponse>(`/table${qs}`);
   },

@@ -19,11 +19,16 @@ import {
   normalizeMeasure,
 } from '../shared/measure';
 import {
+  AbcdFilter,
   computeDemandLayersForCell,
   createEmptyDemandLayers,
   DEMAND_LAYER_IDS,
   DemandLayerValues,
   finalizeRoundedDemandLayers,
+  getFuAbcdSegment,
+  getPromoShareForCell,
+  PromoFilter,
+  ScopeFilter,
 } from '../shared/demandLayers';
 export { normalizeMeasure };
 
@@ -352,6 +357,9 @@ export interface AggregateParams {
   includeActivities?: boolean;
   activityOverlay?: Array<{ fuId: string; apg: string; period: string; grain?: string; deltaUnits: number }>;
   overlayKind?: 'activity' | 'adjustment';
+  promo?: string;
+  abcd?: string;
+  layerScope?: string;
 }
 
 export interface AggregatedGroup {
@@ -481,6 +489,9 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
   const normCurr = normalizeCurrency(currency);
   const normCycle = (planningCycle || 'Current cycle').toLowerCase().trim();
   const normActivity = (activity || 'Demand driver').toLowerCase().trim();
+  const promoFilter = (params.promo as PromoFilter) || 'all';
+  const abcdFilter = (params.abcd as AbcdFilter) || 'all';
+  const layerScope = (params.layerScope as ScopeFilter) || 'all';
   const snapshot: ForecastSnapshot | undefined = getSnapshotById(
     params.snapshotId || (planningCycle && getSnapshotById(planningCycle) ? planningCycle : undefined)
   );
@@ -500,6 +511,10 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
     if (fuIds.size > 0) {
       items = items.filter(it => fuIds.has(it.fuId));
     }
+  }
+
+  if (abcdFilter !== 'all') {
+    items = items.filter(it => getFuAbcdSegment(it.fuId) === abcdFilter);
   }
 
   const { activePeriods, allPeriods } = getPeriodsForGrain(normGrain, from, to, snapshot?.id);
@@ -915,6 +930,80 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
         }
       }
 
+      if (promoFilter !== 'all') {
+        const share = getPromoShareForCell(it.fuId, it.apg, p.label);
+        const promoMult = promoFilter === 'promo' ? share : 1 - share;
+        pUnits *= promoMult;
+        pSelectedUnits *= promoMult;
+        pOpp *= promoMult;
+        pRisk *= promoMult;
+        pPlanUnits *= promoMult;
+        pActUnits *= promoMult;
+        pTotalAssumptionsUnits *= promoMult;
+        pSpecialPackUnits *= promoMult;
+        pMixedBrandUnits *= promoMult;
+        pCdForecastUnits *= promoMult;
+      }
+
+      let cellLayers: DemandLayerValues | null = null;
+      let scopeShare = 1;
+      if (pOverlapsHorizon || layerScope !== 'all') {
+        cellLayers = computeDemandLayersForCell({
+          fuId: it.fuId,
+          apg: it.apg,
+          period: p.label,
+          selected: pOverlapsHorizon ? pSelectedUnits : (pPlanUnits || pActUnits),
+          totalAssumptions: pOverlapsHorizon ? pTotalAssumptionsUnits : 0,
+          specialPack: pOverlapsHorizon ? pSpecialPackUnits : 0,
+          mixedBrand: pOverlapsHorizon ? pMixedBrandUnits : 0,
+        });
+        if (layerScope !== 'all') {
+          const refTotal =
+            (pOverlapsHorizon ? pSelectedUnits : (pPlanUnits || pActUnits)) +
+            (pOverlapsHorizon ? pTotalAssumptionsUnits : 0) +
+            (pOverlapsHorizon ? pSpecialPackUnits : 0) +
+            (pOverlapsHorizon ? pMixedBrandUnits : 0);
+          const oosUnits = cellLayers.innovation_repack;
+          const oosShare = refTotal !== 0 ? oosUnits / refTotal : 0;
+          scopeShare = layerScope === 'out_of_scope' ? oosShare : 1 - oosShare;
+          pUnits *= scopeShare;
+          pActUnits *= scopeShare;
+          pOpp *= scopeShare;
+          pRisk *= scopeShare;
+          pCdForecastUnits *= scopeShare;
+          pPlanUnits *= scopeShare;
+          if (pOverlapsHorizon) {
+            if (layerScope === 'out_of_scope') {
+              pTotalAssumptionsUnits = 0;
+              pSpecialPackUnits = cellLayers.special_pack;
+              pMixedBrandUnits = cellLayers.mixed_brand;
+              pSelectedUnits = oosUnits - pSpecialPackUnits - pMixedBrandUnits;
+              cellLayers.ml_baseline = 0;
+              cellLayers.post_processing = 0;
+              cellLayers.planner_overrides = 0;
+              cellLayers.sop_adjustment = 0;
+              for (const id of DEMAND_LAYER_IDS) {
+                if (id.startsWith('sop_')) cellLayers[id] = 0;
+              }
+            } else {
+              const inScopeUnits = refTotal - oosUnits;
+              pSpecialPackUnits = 0;
+              pMixedBrandUnits = 0;
+              pSelectedUnits = inScopeUnits - pTotalAssumptionsUnits;
+              cellLayers.innovation_repack = 0;
+              cellLayers.new_products = 0;
+              cellLayers.special_pack = 0;
+              cellLayers.mixed_brand = 0;
+              cellLayers.repack = 0;
+              cellLayers.gifting = 0;
+              cellLayers.shipper = 0;
+              cellLayers.regular_repack = 0;
+              cellLayers.other_out_of_scope = 0;
+            }
+          }
+        }
+      }
+
       const val = convert(pUnits);
       const selectedVal = convert(pSelectedUnits);
       const opp = convert(pOpp);
@@ -939,18 +1028,11 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
         g.periodMixedBrand[p.label] = (g.periodMixedBrand[p.label] || 0) + mixedBrandVal;
         g.periodCdForecast[p.label] = (g.periodCdForecast[p.label] || 0) + cdForecastVal;
 
-        const cellLayers = computeDemandLayersForCell({
-          fuId: it.fuId,
-          apg: it.apg,
-          period: p.label,
-          selected: pSelectedUnits,
-          totalAssumptions: pTotalAssumptionsUnits,
-          specialPack: pSpecialPackUnits,
-          mixedBrand: pMixedBrandUnits,
-        });
-        const accLayers = (g.periodDemandLayers[p.label] ||= createEmptyDemandLayers());
-        for (const layerId of DEMAND_LAYER_IDS) {
-          accLayers[layerId] += convert(cellLayers[layerId]);
+        if (cellLayers) {
+          const accLayers = (g.periodDemandLayers[p.label] ||= createEmptyDemandLayers());
+          for (const layerId of DEMAND_LAYER_IDS) {
+            accLayers[layerId] += convert(cellLayers[layerId]);
+          }
         }
 
         if (params.pureForecast) {
@@ -1010,6 +1092,18 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
         if (priorEditDelta !== 0) {
           priorFcstUnits += priorEditDelta;
         }
+        if (promoFilter !== 'all') {
+          const pShare = getPromoShareForCell(it.fuId, it.apg, priorLabel);
+          const pMult = promoFilter === 'promo' ? pShare : 1 - pShare;
+          priorUnits *= pMult;
+          priorActUnits *= pMult;
+          priorFcstUnits *= pMult;
+        }
+        if (layerScope !== 'all') {
+          priorUnits *= scopeShare;
+          priorActUnits *= scopeShare;
+          priorFcstUnits *= scopeShare;
+        }
         const priorVal = convert(priorUnits);
         g.priorTotalForecast += priorVal;
         if (p.isActual) {
@@ -1041,6 +1135,13 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
           if (pw2.isActual) {
             prior2ActUnits += (it.weeklyActuals?.[pw2.wLabel] ?? 0) * weight;
           }
+        }
+        if (promoFilter !== 'all') {
+          const p2Share = getPromoShareForCell(it.fuId, it.apg, prior2Label);
+          prior2ActUnits *= promoFilter === 'promo' ? p2Share : 1 - p2Share;
+        }
+        if (layerScope !== 'all') {
+          prior2ActUnits *= scopeShare;
         }
         const prior2ActVal = convert(prior2ActUnits);
         if (prior2P?.isActual || prior2ActUnits > 0) {
@@ -1088,7 +1189,8 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
         g.periodTotalAhead[k],
         g.periodTotalAssumptions[k],
         g.periodSpecialPack[k],
-        g.periodMixedBrand[k]
+        g.periodMixedBrand[k],
+        layerScope
       );
       g.periodAf[k] = Math.round(g.periodAf[k] || 0);
 

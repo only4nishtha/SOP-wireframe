@@ -22,6 +22,7 @@ import { Bookmark, ChevronDown } from 'lucide-react';
 import { useSnapshots } from '../../hooks/useCycle';
 import { useSnapshotController } from '../../hooks/useSnapshotController';
 import { buildSnapshotPickerOptions, parseSnapshotParam } from '../../utils/snapshotUtils';
+import { AbcdFilter, PromoFilter, ScopeFilter } from '@shared/demandLayers';
 import { getSnapshotById } from '@shared/snapshots';
 
 interface FilterDrawerProps {
@@ -49,6 +50,9 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({
     customerView,
     salesBasis,
     packView,
+    promoFilter,
+    abcdFilter,
+    scopeFilter,
     setScope,
     setApg,
     setProductLevel,
@@ -57,6 +61,9 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({
     setCustomerView,
     setSalesBasis,
     setPackView,
+    setPromoFilter,
+    setAbcdFilter,
+    setScopeFilter,
   } = useViewStore();
   const { activePresetId, setActivePresetId, openSavePresetModal } = usePresetStore();
   const { presets } = usePresets();
@@ -85,6 +92,9 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({
   const [draftPlannerId, setDraftPlannerId] = useState<string>(
     appliedFilters.plannerId || ''
   );
+  const [draftPromo, setDraftPromo] = useState<PromoFilter>(promoFilter);
+  const [draftAbcd, setDraftAbcd] = useState<AbcdFilter>(abcdFilter);
+  const [draftLayerScope, setDraftLayerScope] = useState<ScopeFilter>(scopeFilter);
   const [draftPresetId, setDraftPresetId] = useState<string | null>(activePresetId);
   const [draftView, setDraftView] = useState<PresetView | null>(null);
 
@@ -96,11 +106,14 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({
       setDraftPlanningCycle(snapshotId || '');
       setDraftActivity(appliedFilters.activity || 'Demand driver');
       setDraftPlannerId(appliedFilters.plannerId || '');
+      setDraftPromo(promoFilter);
+      setDraftAbcd(abcdFilter);
+      setDraftLayerScope(scopeFilter);
       setDraftPresetId(activePresetId);
       setDraftView(null);
       discardDraft();
     }
-  }, [isOpen, scope, apg, snapshotId, appliedFilters, activePresetId, discardDraft]);
+  }, [isOpen, scope, apg, promoFilter, abcdFilter, scopeFilter, snapshotId, appliedFilters, activePresetId, discardDraft]);
 
   const draftSelectedPreset = useMemo(
     () => presets.find((p) => p.id === draftPresetId) || null,
@@ -125,6 +138,9 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({
         customerView: draftView ? draftView.customerView : customerView,
         salesBasis: draftView ? (draftView.salesBasis ?? 'primary') : salesBasis,
         packView: draftView ? (draftView.packView ?? 'unexploded') : packView,
+        promo: draftPromo,
+        abcd: draftAbcd,
+        layerScope: draftLayerScope,
       }),
     [
       draftSelectedPreset,
@@ -132,6 +148,9 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({
       draftApg,
       draftPlanningCycle,
       draftActivity,
+      draftPromo,
+      draftAbcd,
+      draftLayerScope,
       draftFilters,
       draftView,
       productLevel,
@@ -151,6 +170,9 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({
       setDraftApg([]);
       setDraftPlanningCycle('');
       setDraftActivity('Demand driver');
+      setDraftPromo('all');
+      setDraftAbcd('all');
+      setDraftLayerScope('all');
       resetDraft(timeGrain);
       return;
     }
@@ -161,6 +183,9 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({
     setDraftApg([...(preset.filters.apg || [])]);
     setDraftPlanningCycle(parseSnapshotParam(preset.filters.planningCycle) || '');
     setDraftActivity(preset.filters.activity || 'Demand driver');
+    setDraftPromo(preset.filters.promo ?? 'all');
+    setDraftAbcd(preset.filters.abcd ?? 'all');
+    setDraftLayerScope(preset.filters.layerScope ?? 'all');
     setDraftView(preset.view);
 
     if (preset.filters.timeRange) {
@@ -207,6 +232,10 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({
       return true;
     }
 
+    if (draftPromo !== promoFilter || draftAbcd !== abcdFilter || draftLayerScope !== scopeFilter) {
+      return true;
+    }
+
     // 5. Compare time range
     if (
       draftFilters.timeRange[0] !== appliedFilters.timeRange[0] ||
@@ -226,6 +255,12 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({
     draftPlanningCycle,
     draftActivity,
     draftPlannerId,
+    draftPromo,
+    draftAbcd,
+    draftLayerScope,
+    promoFilter,
+    abcdFilter,
+    scopeFilter,
     snapshotId,
     appliedFilters,
     draftFilters,
@@ -237,6 +272,9 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({
   const handleApply = () => {
     setScope(draftScope);
     setApg(draftApg);
+    setPromoFilter(draftPromo);
+    setAbcdFilter(draftAbcd);
+    setScopeFilter(draftLayerScope);
     const nextSnapshotId = parseSnapshotParam(draftPlanningCycle);
     if (nextSnapshotId !== (snapshotId || null)) {
       selectSnapshot(nextSnapshotId, { syncUrl: true });
@@ -272,6 +310,9 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({
     setDraftPlanningCycle('');
     setDraftActivity('Demand driver');
     setDraftPlannerId('');
+    setDraftPromo('all');
+    setDraftAbcd('all');
+    setDraftLayerScope('all');
     resetDraft(timeGrain);
   };
 
@@ -282,6 +323,9 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({
     setDraftPlanningCycle(snapshotId || '');
     setDraftActivity(appliedFilters.activity || 'Demand driver');
     setDraftPlannerId(appliedFilters.plannerId || '');
+    setDraftPromo(promoFilter);
+    setDraftAbcd(abcdFilter);
+    setDraftLayerScope(scopeFilter);
     discardDraft();
     onClose();
   };
@@ -392,6 +436,44 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({
             allLabel="All APGs"
           />
 
+          {/* Promo filter */}
+          <SingleFilterSelect
+            label="Promo"
+            value={draftPromo}
+            onChange={(v) => setDraftPromo(v as PromoFilter)}
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'promo', label: 'Promo only' },
+              { value: 'non_promo', label: 'Non-promo only' },
+            ]}
+          />
+
+          {/* ABCD segment filter */}
+          <SingleFilterSelect
+            label="ABCD segment"
+            value={draftAbcd}
+            onChange={(v) => setDraftAbcd(v as AbcdFilter)}
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'A', label: 'A' },
+              { value: 'B', label: 'B' },
+              { value: 'C', label: 'C' },
+              { value: 'D', label: 'D' },
+            ]}
+          />
+
+          {/* Scope filter */}
+          <SingleFilterSelect
+            label="Scope"
+            value={draftLayerScope}
+            onChange={(v) => setDraftLayerScope(v as ScopeFilter)}
+            options={[
+              { value: 'all', label: 'All, including out of scope' },
+              { value: 'in_scope', label: 'In scope only' },
+              { value: 'out_of_scope', label: 'Out of scope only' },
+            ]}
+          />
+
           {/* Planner filter (Leadership view) */}
           {plannerOptions && (
             <SingleFilterSelect
@@ -417,6 +499,9 @@ export const FilterDrawer: React.FC<FilterDrawerProps> = ({
                     apg: [...draftApg],
                     planningCycle: draftPlanningCycle || 'Current cycle',
                     activity: draftActivity || 'Demand driver',
+                    promo: draftPromo,
+                    abcd: draftAbcd,
+                    layerScope: draftLayerScope,
                     timeRange: {
                       timeRange: draftFilters.timeRange,
                       startDate: draftFilters.startDate,

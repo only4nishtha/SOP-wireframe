@@ -440,6 +440,9 @@ export interface DataQueryParams {
   excludeCommitted?: boolean;
   salesBasis?: SalesBasis | string;
   packView?: PackView | string;
+  promo?: string;
+  abcd?: string;
+  layerScope?: string;
   userId?: string;
   edits?: DraftEditOverlay[] | Record<string, DraftEditOverlay>;
 }

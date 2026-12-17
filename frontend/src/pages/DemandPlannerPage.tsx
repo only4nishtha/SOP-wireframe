@@ -88,6 +88,9 @@ export const DemandPlannerPage: React.FC = () => {
     timeGrain,
     apg,
     compare,
+    promoFilter,
+    abcdFilter,
+    scopeFilter,
     setProductLevel,
     setCustomerView,
     setMeasure,
@@ -392,7 +395,10 @@ export const DemandPlannerPage: React.FC = () => {
     scope.length +
     (apg.length > 0 ? 1 : 0) +
     (isPlanningCycleActive ? 1 : 0) +
-    (isActivityActive ? 1 : 0);
+    (isActivityActive ? 1 : 0) +
+    (promoFilter !== 'all' ? 1 : 0) +
+    (abcdFilter !== 'all' ? 1 : 0) +
+    (scopeFilter !== 'all' ? 1 : 0);
 
   const { charts: cl } = labels;
   const levelLabel = LEVEL_MAP[productLevel]?.label || 'Brand';

@@ -96,6 +96,9 @@ export function useChartData(hierarchyNodes: HierarchyNode[] = []) {
     compare,
     salesBasis,
     packView,
+    promoFilter,
+    abcdFilter,
+    scopeFilter,
     drillHistory,
     highlightChanges,
     activityMode,
@@ -153,6 +156,9 @@ export function useChartData(hierarchyNodes: HierarchyNode[] = []) {
     excludeCommitted,
     salesBasis,
     packView,
+    promo: promoFilter,
+    abcd: abcdFilter,
+    layerScope: scopeFilter,
   };
 
   const keyPrefix = [
@@ -173,6 +179,9 @@ export function useChartData(hierarchyNodes: HierarchyNode[] = []) {
     excludeCommitted,
     salesBasis,
     packView,
+    promoFilter,
+    abcdFilter,
+    scopeFilter,
   ];
 
   const forecastLineQuery = useQuery({
@@ -212,6 +221,9 @@ export function useChartData(hierarchyNodes: HierarchyNode[] = []) {
     excludeCommitted,
     salesBasis,
     packView,
+    promoFilter,
+    abcdFilter,
+    scopeFilter,
   ];
 
   const stackedBarQuery = useQuery({

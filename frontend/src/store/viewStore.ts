@@ -6,11 +6,13 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { ProductLevelNum, Uom, TimeGrain, HierarchyNode, ActivityMode, ActivityDraft, ActivityScope, ActivityFuLine, SalesBasis, PackView, CurrencyCode } from '../types';
 import { DEFAULT_CURRENCY } from '@shared/measure';
+import { AbcdFilter, PromoFilter, ScopeFilter } from '@shared/demandLayers';
 import { APG_OPTIONS } from '../constants/hierarchy';
 import { PreSnapshotTimeFilter, parseSnapshotParam } from '../utils/snapshotUtils';
 
 export type CustomerViewOption = 'apg';
 export type BuildupDetailLevel = 1 | 2 | 3;
+export type { PromoFilter, AbcdFilter, ScopeFilter };
 
 export interface CompareState {
   on: boolean;
@@ -32,6 +34,9 @@ interface ViewState {
   salesBasis: SalesBasis;
   packView: PackView;
   apg: string[];            // selected APG values (empty = all)
+  promoFilter: PromoFilter;
+  abcdFilter: AbcdFilter;
+  scopeFilter: ScopeFilter;
   drillHistory: DrillState[];
   compare: CompareState;
   activityMode: ActivityMode;
@@ -53,6 +58,9 @@ interface ViewState {
   setSalesBasis: (basis: SalesBasis) => void;
   setPackView: (view: PackView) => void;
   setApg: (apg: string[]) => void;
+  setPromoFilter: (promo: PromoFilter) => void;
+  setAbcdFilter: (abcd: AbcdFilter) => void;
+  setScopeFilter: (scopeFilter: ScopeFilter) => void;
   setCompare: (compare: CompareState | boolean, b?: string) => void;
   drillDown: (nodeId: string, childLevel?: ProductLevelNum) => void;
   drillUp: (parentScopeOrNodes?: string[] | HierarchyNode[], parentLevel?: ProductLevelNum) => void;
@@ -95,6 +103,9 @@ export const useViewStore = create<ViewState>()(
       salesBasis: DEFAULT.salesBasis,
       packView: DEFAULT.packView,
       apg: [],
+      promoFilter: 'all',
+      abcdFilter: 'all',
+      scopeFilter: 'all',
       drillHistory: [],
       compare: { on: false, b: '' },
       activityMode: 'none',
@@ -116,6 +127,9 @@ export const useViewStore = create<ViewState>()(
       setSalesBasis: (basis) => set({ salesBasis: basis }),
       setPackView: (view) => set({ packView: view }),
       setApg: (apg) => set({ apg }),
+      setPromoFilter: (promoFilter) => set({ promoFilter }),
+      setAbcdFilter: (abcdFilter) => set({ abcdFilter }),
+      setScopeFilter: (scopeFilter) => set({ scopeFilter }),
       setCompare: (compare, b) =>
         set((state) => {
           if (typeof compare === 'boolean') {
@@ -203,6 +217,9 @@ export const useViewStore = create<ViewState>()(
           salesBasis: DEFAULT.salesBasis,
           packView: DEFAULT.packView,
           apg: [],
+          promoFilter: 'all',
+          abcdFilter: 'all',
+          scopeFilter: 'all',
           drillHistory: [],
           compare: { on: false, b: '' },
           activityMode: 'none',
@@ -230,6 +247,9 @@ export const useViewStore = create<ViewState>()(
         salesBasis: state.salesBasis,
         packView: state.packView,
         apg: state.apg,
+        promoFilter: state.promoFilter,
+        abcdFilter: state.abcdFilter,
+        scopeFilter: state.scopeFilter,
         drillHistory: state.drillHistory,
         compare: state.compare,
         buildupDetailLevel: state.buildupDetailLevel,
