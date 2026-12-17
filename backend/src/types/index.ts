@@ -379,7 +379,6 @@ export interface PlanningTableRow {
     actualsPY1: Record<string, number | null>;
     actualsPY2: Record<string, number | null>;
     growthCur: Record<string, number | null>;
-    growthPY: Record<string, number | null>;
   };
   demandLayers?: Record<string, Record<string, number>>;
   demandLayersB?: Record<string, Record<string, number>>;

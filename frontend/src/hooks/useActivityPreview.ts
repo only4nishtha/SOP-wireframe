@@ -112,7 +112,6 @@ export function useActivityPreview(baseTableData?: TableResponse) {
           actualsPY1: g.periodActualsPY1 || {},
           actualsPY2: g.periodActualsPY2 || {},
           growthCur: g.periodGrowthCur || {},
-          growthPY: g.periodGrowthPY || {},
         },
       };
     });

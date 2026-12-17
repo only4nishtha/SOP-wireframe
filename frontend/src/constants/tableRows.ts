@@ -2,19 +2,18 @@ export type RowDefId =
   | 'opportunity'
   | 'selected'
   | 'risk'
-  | 'totalAssumptions'
   | 'totalAhead'
-  | 'specialPack'
-  | 'mixedBrand'
   | 'af'
   | 'actualsPY2'
   | 'actualsPY1'
-  | 'growthCur'
-  | 'growthPY';
+  | 'growthCur';
+
+export type RowDefGroup = 'forecast' | 'actuals';
 
 export interface RowDef {
   id: RowDefId;
   defaultLabel: string;
+  group: RowDefGroup;
   editable: boolean;
   bold: boolean;
   format: 'signed' | 'number' | 'percent';
@@ -23,16 +22,12 @@ export interface RowDef {
 }
 
 export const ROW_DEFS: readonly RowDef[] = [
-  { id: 'opportunity', defaultLabel: 'Opportunity', editable: true, bold: false, format: 'signed', forecastOnly: true },
-  { id: 'selected', defaultLabel: 'Selected forecast', editable: true, bold: false, format: 'number', forecastOnly: true },
-  { id: 'risk', defaultLabel: 'Risk', editable: true, bold: false, format: 'signed', forecastOnly: true },
-  { id: 'totalAssumptions', defaultLabel: 'Total assumptions', editable: false, bold: false, format: 'number', forecastOnly: true },
-  { id: 'totalAhead', defaultLabel: 'Total header forecast', editable: false, bold: false, format: 'number', forecastOnly: true },
-  { id: 'specialPack', defaultLabel: 'Special pack', editable: false, bold: false, format: 'number', forecastOnly: true },
-  { id: 'mixedBrand', defaultLabel: 'Mixed brand', editable: false, bold: false, format: 'number', forecastOnly: true },
-  { id: 'af', defaultLabel: 'Actuals + forecast', editable: false, bold: true, format: 'number' },
-  { id: 'actualsPY2', defaultLabel: 'Actuals, 2 years prior', editable: false, bold: false, format: 'number', indented: true },
-  { id: 'actualsPY1', defaultLabel: 'Actuals, prior year', editable: false, bold: false, format: 'number', indented: true },
-  { id: 'growthCur', defaultLabel: 'A+F growth vs prior year', editable: false, bold: false, format: 'percent', indented: true },
-  { id: 'growthPY', defaultLabel: 'Prior-year A+F growth vs 2 years prior', editable: false, bold: false, format: 'percent', indented: true },
+  { id: 'opportunity', defaultLabel: 'Opportunity', group: 'forecast', editable: true, bold: false, format: 'signed', forecastOnly: true },
+  { id: 'selected', defaultLabel: 'Selected forecast', group: 'forecast', editable: true, bold: false, format: 'number', forecastOnly: true },
+  { id: 'risk', defaultLabel: 'Risk', group: 'forecast', editable: true, bold: false, format: 'signed', forecastOnly: true },
+  { id: 'totalAhead', defaultLabel: 'Total header forecast', group: 'forecast', editable: false, bold: false, format: 'number', forecastOnly: true },
+  { id: 'af', defaultLabel: 'Actuals + forecast', group: 'actuals', editable: false, bold: true, format: 'number' },
+  { id: 'actualsPY2', defaultLabel: 'Actuals, 2 years prior', group: 'actuals', editable: false, bold: false, format: 'number', indented: true },
+  { id: 'actualsPY1', defaultLabel: 'Actuals, prior year', group: 'actuals', editable: false, bold: false, format: 'number', indented: true },
+  { id: 'growthCur', defaultLabel: 'A+F growth vs prior year', group: 'actuals', editable: false, bold: false, format: 'percent', indented: true },
 ];

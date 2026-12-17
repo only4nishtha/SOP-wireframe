@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { ROW_DEFS } from '../constants/tableRows';
 
 export type TableMode = 'view' | 'edit' | 'delta';
 export type RowDensity = 'compact' | 'default' | 'comfortable';
@@ -6,10 +7,9 @@ export type RowDensity = 'compact' | 'default' | 'comfortable';
 export const DEFAULT_HIDDEN_ROWS: string[] = [
   'opportunity',
   'risk',
-  'totalAssumptions',
-  'specialPack',
-  'mixedBrand',
+  'actualsPY2',
 ];
+const VALID_ROW_IDS = new Set<string>(ROW_DEFS.map((d) => d.id));
 
 export interface DraftCellEdit {
   forecastUnit: string;
@@ -71,8 +71,8 @@ interface TableState {
 }
 
 const LEGACY_HIDDEN_ROWS_KEY = 'planning_table_hidden_rows';
-const PREV_HIDDEN_ROWS_KEY = 'planning_table_hidden_rows_v2';
-const HIDDEN_ROWS_STORAGE_KEY = 'planning_table_hidden_rows_v3';
+const PREV_HIDDEN_ROWS_KEY = 'planning_table_hidden_rows_v3';
+const HIDDEN_ROWS_STORAGE_KEY = 'planning_table_hidden_rows_v4';
 const VIEW_SETTINGS_STORAGE_KEY = 'planning_table_view_v3';
 const DOCK_HEIGHT_STORAGE_KEY = 'planning_table_dock_height_v1';
 export const DEFAULT_DOCK_HEIGHT = typeof window !== 'undefined' ? Math.max(140, Math.round(window.innerHeight * 0.4)) : 360;
@@ -84,18 +84,22 @@ interface PersistedViewSettings {
   rowDensity: RowDensity;
 }
 
+function sanitizeHiddenRows(list: unknown): string[] {
+  if (!Array.isArray(list)) return [...DEFAULT_HIDDEN_ROWS];
+  return Array.from(new Set(list.filter((id): id is string => typeof id === 'string' && VALID_ROW_IDS.has(id))));
+}
+
 function loadHiddenRows(): string[] {
   try {
-    const rawV2 = localStorage.getItem(HIDDEN_ROWS_STORAGE_KEY);
-    if (rawV2) {
-      const parsed = JSON.parse(rawV2);
-      if (Array.isArray(parsed)) return parsed;
+    const rawV4 = localStorage.getItem(HIDDEN_ROWS_STORAGE_KEY);
+    if (rawV4) {
+      return sanitizeHiddenRows(JSON.parse(rawV4));
     }
     const rawPrev = localStorage.getItem(PREV_HIDDEN_ROWS_KEY);
     if (rawPrev) {
       const parsed = JSON.parse(rawPrev);
       if (Array.isArray(parsed)) {
-        const migrated = Array.from(new Set([...parsed, ...DEFAULT_HIDDEN_ROWS]));
+        const migrated = Array.from(new Set([...sanitizeHiddenRows(parsed), 'actualsPY2']));
         localStorage.setItem(HIDDEN_ROWS_STORAGE_KEY, JSON.stringify(migrated));
         return migrated;
       }
@@ -104,7 +108,7 @@ function loadHiddenRows(): string[] {
     if (rawLegacy) {
       const parsed = JSON.parse(rawLegacy);
       if (Array.isArray(parsed)) {
-        const migrated = Array.from(new Set([...parsed, ...DEFAULT_HIDDEN_ROWS]));
+        const migrated = Array.from(new Set([...sanitizeHiddenRows(parsed), ...DEFAULT_HIDDEN_ROWS]));
         localStorage.setItem(HIDDEN_ROWS_STORAGE_KEY, JSON.stringify(migrated));
         return migrated;
       }

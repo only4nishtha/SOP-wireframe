@@ -100,7 +100,6 @@ export class TableRepository {
         actualsPY1: g.periodActualsPY1,
         actualsPY2: g.periodActualsPY2,
         growthCur: g.periodGrowthCur,
-        growthPY: g.periodGrowthPY,
       };
       const lines = {} as NonNullable<PlanningTableRow['lines']>;
       for (const def of TABLE_LINE_ROWS_CONFIG) {

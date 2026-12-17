@@ -439,6 +439,16 @@ export const labels = {
       timeGrain: 'Switch to Month or Week to edit',
     },
     drillDownBanner: 'Showing disaggregated values at product level.',
+    rowsMenu: {
+      buttonLabel: 'Rows',
+      buttonTitle: 'Show or hide table rows',
+      heading: 'Visible row types',
+      reset: 'Reset',
+      groups: {
+        forecast: 'Forecast',
+        actuals: 'Actuals & comparison',
+      },
+    },
     noData: 'No planning records for the current selection.',
     loading: 'Loading table…',
     error: 'Something went wrong. Try again.',
