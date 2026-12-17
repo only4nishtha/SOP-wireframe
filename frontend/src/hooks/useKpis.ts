@@ -84,86 +84,72 @@ export function useKpis() {
     }
   }
 
-  const rawKpis: KpiItem[] = (query.data || []).map((item) => {
-    if (item.key === 'total_forecast' && totalForecastDelta !== 0 && item.value !== null) {
-      return { ...item, value: item.value + totalForecastDelta };
-    }
-    if (item.key === 'opportunity' && totalOpportunityDelta !== 0 && item.value !== null) {
-      return { ...item, value: item.value + totalOpportunityDelta };
-    }
-    if (item.key === 'risk' && totalRiskDelta !== 0 && item.value !== null) {
-      return { ...item, value: item.value + totalRiskDelta };
-    }
-    if (item.key === 'fy_growth' || item.key === 'ytg_growth' || item.key === 'growth_prev') {
-      const roDelta = totalOpportunityDelta + totalRiskDelta;
-      if (item.value !== null && (roDelta !== 0 || totalForecastDelta !== 0)) {
+  const rawTf = query.data?.find((k) => k.key === 'total_forecast')?.value ?? null;
+  const rawYtg = query.data?.find((k) => k.key === 'forecast_ytg')?.value ?? null;
+
+  const kpis: KpiItem[] = (query.data || [])
+    .filter((item) => item.key !== 'forecast_adj')
+    .map((item) => {
+      if (item.key === 'total_forecast' && totalForecastDelta !== 0 && item.value !== null) {
+        const newVal = item.value + totalForecastDelta;
+        let newSub = item.subValue;
+        if (item.subValue !== null && item.subValue !== undefined && item.value > 0 && 1 + item.subValue / 100 > 0) {
+          const prev = item.value / (1 + item.subValue / 100);
+          newSub = +(((newVal - prev) / prev) * 100).toFixed(1);
+        }
+        return { ...item, value: newVal, subValue: newSub };
+      }
+      if (item.key === 'forecast_ytg' && totalForecastDelta !== 0 && item.value !== null) {
+        const newVal = item.value + totalForecastDelta;
+        let newSub = item.subValue;
+        if (item.subValue !== null && item.subValue !== undefined && item.value > 0 && 1 + item.subValue / 100 > 0) {
+          const prev = item.value / (1 + item.subValue / 100);
+          newSub = +(((newVal - prev) / prev) * 100).toFixed(1);
+        }
+        return { ...item, value: newVal, subValue: newSub };
+      }
+      if ((item.key === 'vs_last_cycle' || item.key === 'gap_to_target') && totalForecastDelta !== 0 && item.value !== null && rawTf !== null) {
+        const baseVal = rawTf - item.value;
+        const newDiff = item.value + totalForecastDelta;
+        const newPct = baseVal > 0 ? +((newDiff / baseVal) * 100).toFixed(1) : item.subValue;
+        return {
+          ...item,
+          value: newDiff,
+          growthType: newDiff >= 0 ? 'positive' : 'negative',
+          subValue: newPct,
+        };
+      }
+      if (item.key === 'opportunity_risk' && (totalOpportunityDelta !== 0 || totalRiskDelta !== 0)) {
+        return {
+          ...item,
+          opportunityValue: (item.opportunityValue ?? 0) + totalOpportunityDelta,
+          riskValue: (item.riskValue ?? 0) + totalRiskDelta,
+        };
+      }
+      if (item.key === 'growth_prev' && item.value !== null && (totalForecastDelta !== 0 || totalOpportunityDelta !== 0 || totalRiskDelta !== 0)) {
+        const roDelta = totalOpportunityDelta + totalRiskDelta;
         const updated = { ...item };
-        if (item.roValue !== undefined && item.roValue !== null) {
-          const tf = query.data?.find((k) => k.key === 'total_forecast')?.value ?? 0;
-          const opp = query.data?.find((k) => k.key === 'opportunity')?.value ?? 0;
-          const rsk = query.data?.find((k) => k.key === 'risk')?.value ?? 0;
-          const curr0 = tf + opp + rsk;
+        if (item.roValue !== undefined && item.roValue !== null && rawYtg !== null) {
+          const opp = query.data?.find((k) => k.key === 'opportunity_risk')?.opportunityValue ?? 0;
+          const rsk = query.data?.find((k) => k.key === 'opportunity_risk')?.riskValue ?? 0;
+          const curr0 = (rawTf ?? 0) + opp + rsk;
           if (curr0 > 0 && 1 + item.roValue / 100 > 0) {
             const prev = curr0 / (1 + item.roValue / 100);
             const newCurr = curr0 + totalForecastDelta + roDelta;
-            const newGrowth = +(((newCurr - prev) / prev) * 100).toFixed(1);
-            updated.roValue = newGrowth;
+            updated.roValue = +(((newCurr - prev) / prev) * 100).toFixed(1);
           }
         }
-        if (totalForecastDelta !== 0) {
-          const tf = query.data?.find((k) => k.key === 'total_forecast')?.value ?? 0;
-          if (tf > 0 && 1 + item.value / 100 > 0) {
-            const prev = tf / (1 + item.value / 100);
-            const newCurr = tf + totalForecastDelta;
-            const newGrowth = +(((newCurr - prev) / prev) * 100).toFixed(1);
-            updated.value = newGrowth;
-            updated.growthType = newGrowth >= 0 ? 'positive' : 'negative';
-          }
+        if (totalForecastDelta !== 0 && rawTf !== null && rawTf > 0 && 1 + item.value / 100 > 0) {
+          const prev = rawTf / (1 + item.value / 100);
+          const newCurr = rawTf + totalForecastDelta;
+          const newGrowth = +(((newCurr - prev) / prev) * 100).toFixed(1);
+          updated.value = newGrowth;
+          updated.growthType = newGrowth >= 0 ? 'positive' : 'negative';
         }
         return updated;
       }
-    }
-    return item;
-  });
-
-  // Filter out forecast_adj and merge opportunity & risk into ONE card
-  const filteredKpis = rawKpis.filter((item) => item.key !== 'forecast_adj');
-  const oppItem = filteredKpis.find((k) => k.key === 'opportunity');
-  const riskItem = filteredKpis.find((k) => k.key === 'risk');
-
-  let kpis: KpiItem[];
-  if (oppItem && riskItem) {
-    const oppRiskCard: KpiItem = {
-      key: 'opportunity_risk',
-      label: labels.kpi.opportunityRisk,
-      value: null,
-      opportunityValue: oppItem.value ?? 0,
-      riskValue: riskItem.value ?? 0,
-      opportunityDelta: oppItem.delta,
-      riskDelta: riskItem.delta,
-      opportunityCompareValue: oppItem.compareValue,
-      riskCompareValue: riskItem.compareValue,
-      opportunityPctChange: oppItem.pctChange,
-      riskPctChange: riskItem.pctChange,
-      compareTo: oppItem.compareTo || riskItem.compareTo,
-      format: oppItem.format || 'number',
-    };
-    const result: KpiItem[] = [];
-    let inserted = false;
-    for (const item of filteredKpis) {
-      if (item.key === 'opportunity' || item.key === 'risk') {
-        if (!inserted) {
-          result.push(oppRiskCard);
-          inserted = true;
-        }
-      } else {
-        result.push(item);
-      }
-    }
-    kpis = result;
-  } else {
-    kpis = filteredKpis;
-  }
+      return item;
+    });
 
   return { ...query, data: kpis };
 }

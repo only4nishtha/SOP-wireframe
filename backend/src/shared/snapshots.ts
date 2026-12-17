@@ -90,6 +90,17 @@ export function getSnapshotById(id?: string | null): ForecastSnapshot | undefine
   );
 }
 
+/** Return the MRF snapshot immediately preceding the given snapshot (or live cycle). */
+export function getPreviousMrfSnapshot(currentSnapshotId?: string | null): ForecastSnapshot | undefined {
+  if (!currentSnapshotId) {
+    return SNAPSHOTS.length >= 2 ? SNAPSHOTS[SNAPSHOTS.length - 2] : undefined;
+  }
+  const current = getSnapshotById(currentSnapshotId);
+  if (!current) return undefined;
+  const idx = SNAPSHOTS.findIndex((s) => s.id === current.id);
+  return idx > 0 ? SNAPSHOTS[idx - 1] : undefined;
+}
+
 export function isMonthInHorizon(ym: string, snapshot: ForecastSnapshot): boolean {
   return ym >= snapshot.horizonStart && ym <= snapshot.horizonEnd;
 }

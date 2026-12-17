@@ -19,6 +19,9 @@ export class KpiService {
     snapshotId?: string;
     compareTo?: string;
     activity?: string;
+    promo?: string;
+    abcd?: string;
+    layerScope?: string;
     userId?: string;
   }): Promise<KpiItem[]> {
     return kpiRepository.getKpis(params);

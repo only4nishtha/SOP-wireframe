@@ -1,6 +1,5 @@
 import { aggregate, getPeriodsForGrain, normalizeGrain } from '../utils/aggregate';
-import { getSnapshotById } from '../shared/snapshots';
-import masterData from '../data/masterData.json';
+import { getPreviousMrfSnapshot, getSnapshotById } from '../shared/snapshots';
 import { KpiItem, Uom } from '../types';
 
 export class KpiRepository {
@@ -42,6 +41,26 @@ export class KpiRepository {
 
       return kpisA.map(itemA => {
         const itemB = bMap.get(itemA.key);
+        if (itemA.key === 'opportunity_risk') {
+          const oppA = itemA.opportunityValue ?? null;
+          const oppB = itemB?.opportunityValue ?? null;
+          const riskA = itemA.riskValue ?? null;
+          const riskB = itemB?.riskValue ?? null;
+          return {
+            ...itemA,
+            opportunityCompareValue: oppB,
+            opportunityDelta: oppA !== null && oppB !== null ? Math.round(oppB - oppA) : null,
+            opportunityPctChange: oppA !== null && oppB !== null && oppA !== 0
+              ? +(((oppB - oppA) / Math.abs(oppA)) * 100).toFixed(1)
+              : null,
+            riskCompareValue: riskB,
+            riskDelta: riskA !== null && riskB !== null ? Math.round(riskB - riskA) : null,
+            riskPctChange: riskA !== null && riskB !== null && riskA !== 0
+              ? +(((riskB - riskA) / Math.abs(riskA)) * 100).toFixed(1)
+              : null,
+            compareTo: cycleB,
+          };
+        }
         const valA = itemA.value;
         const valB = itemB?.value ?? null;
         let delta: number | null = null;
@@ -68,7 +87,7 @@ export class KpiRepository {
     const meas = params.measure || params.uom || 'units';
     const normGrain = normalizeGrain(params.timeGrain);
 
-    const groups = aggregate({
+    const baseParams = {
       scope: params.scope,
       apg: params.apg,
       level: params.productLevel || 3,
@@ -77,70 +96,111 @@ export class KpiRepository {
       currency: params.currency,
       from: params.from,
       to: params.to,
+      activity: params.activity,
+      promo: params.promo,
+      abcd: params.abcd,
+      layerScope: params.layerScope,
+    };
+
+    const groups = aggregate({
+      ...baseParams,
       planningCycle: params.planningCycle,
       snapshotId: params.snapshotId,
-      activity: params.activity,
       pastPeriodsOnly: params.pastPeriodsOnly,
       userId: params.userId,
       scenarioId: params.scenarioId,
       itemIds: params.itemIds,
       excludeCommitted: params.excludeCommitted,
-      promo: params.promo,
-      abcd: params.abcd,
-      layerScope: params.layerScope,
     });
 
-    let totalForecast = groups.reduce((s, g) => s + g.totalForecast, 0);
-    let totalOpportunity = groups.reduce((s, g) => s + g.totalOpportunity, 0);
-    let totalRisk = groups.reduce((s, g) => s + g.totalRisk, 0);
-    let priorTotalForecast = groups.reduce((s, g) => s + g.priorTotalForecast, 0);
-    let ytdForecast = groups.reduce((s, g) => s + g.ytdForecast, 0);
-    let priorYtdForecast = groups.reduce((s, g) => s + g.priorYtdForecast, 0);
-    let ytgForecast = groups.reduce((s, g) => s + g.ytgForecast, 0);
-    let priorYtgForecast = groups.reduce((s, g) => s + g.priorYtgForecast, 0);
+    const totalOpportunity = Math.round(groups.reduce((s, g) => s + g.totalOpportunity, 0));
+    const totalRisk = Math.round(groups.reduce((s, g) => s + g.totalRisk, 0));
+    const totalTarget = Math.round(groups.reduce((s, g) => s + g.totalTarget, 0));
 
-    // Baseline: MRF baseline sum for the range
+    const { activePeriods, allPeriods } = getPeriodsForGrain(params.timeGrain, params.from, params.to, params.snapshotId);
+    const actualPeriods = activePeriods.filter(p => p.isActual);
+    const ytgPeriods = activePeriods.filter(p => !p.isActual);
+    const activeSnapshot = getSnapshotById(params.snapshotId);
+
+    // 2. Actuals YTD (months before actuals cut-off) & 3. Forecast YTG (remaining months)
+    // Guaranteed invariant: Actuals YTD + Forecast YTG = Total forecast
+    const actualsYtd: number | null = actualPeriods.length > 0
+      ? Math.round(
+          activeSnapshot
+            ? groups.reduce((s, g) => s + actualPeriods.reduce((ps, p) => ps + (g.periodActuals[p.label] || 0), 0), 0)
+            : groups.reduce((s, g) => s + g.ytdForecast, 0)
+        )
+      : null;
+
+    const forecastYtg: number | null = ytgPeriods.length > 0
+      ? Math.round(groups.reduce((s, g) => s + g.ytgForecast, 0))
+      : null;
+
+    const totalForecast: number | null = activePeriods.length > 0
+      ? (actualsYtd ?? 0) + (forecastYtg ?? 0)
+      : null;
+
+    const priorYtdForecast = groups.reduce((s, g) => s + g.priorYtdForecast, 0);
+    const priorYtgForecast = groups.reduce((s, g) => s + g.priorYtgForecast, 0);
+    const priorTotalForecast = priorYtdForecast + priorYtgForecast;
+
+    const calcGrowth = (curr: number | null, prev: number): number | null => {
+      if (curr === null || prev <= 0) return null;
+      return +(((curr - prev) / prev) * 100).toFixed(1);
+    };
+
+    const growthFy = calcGrowth(totalForecast, priorTotalForecast);
+    const growthYtd = calcGrowth(actualsYtd, priorYtdForecast);
+    const growthYtg = calcGrowth(forecastYtg, priorYtgForecast);
+
+    // 4. vs Last cycle: difference and % against the previous MRF snapshot for the same periods
+    const prevSnapshot = !params.pastPeriodsOnly
+      ? getPreviousMrfSnapshot(params.snapshotId)
+      : undefined;
+    let vsLastCycleDiff: number | null = null;
+    let vsLastCyclePct: number | null = null;
+    if (prevSnapshot && totalForecast !== null) {
+      const prevCycleGroups = aggregate({
+        ...baseParams,
+        planningCycle: prevSnapshot.id,
+        snapshotId: prevSnapshot.id,
+      });
+      const prevCycleTotal = Math.round(
+        prevCycleGroups.reduce(
+          (s, g) => s + activePeriods.reduce((ps, p) => ps + (g.periodAf[p.label] || 0), 0),
+          0
+        )
+      );
+      if (prevCycleTotal > 0) {
+        vsLastCycleDiff = Math.round(totalForecast - prevCycleTotal);
+        vsLastCyclePct = +(((totalForecast - prevCycleTotal) / prevCycleTotal) * 100).toFixed(1);
+      }
+    }
+
+    // 5. Gap to target: forecast minus annual operating plan (AOP), and %
+    const gapToTarget: number | null =
+      totalForecast !== null && totalTarget > 0
+        ? Math.round(totalForecast - totalTarget)
+        : null;
+    const gapToTargetPct: number | null =
+      gapToTarget !== null && totalTarget > 0
+        ? +((gapToTarget / totalTarget) * 100).toFixed(1)
+        : null;
+
+    // 6. Baseline: MRF baseline sum for the selected range
     const mrfGroups = aggregate({
-      scope: params.scope,
-      apg: params.apg,
-      level: params.productLevel || 3,
-      timeGrain: params.timeGrain,
-      measure: meas,
-      currency: params.currency,
-      from: params.from,
-      to: params.to,
+      ...baseParams,
       planningCycle: 'MRF',
       snapshotId: params.snapshotId,
-      activity: params.activity,
-      promo: params.promo,
-      abcd: params.abcd,
-      layerScope: params.layerScope,
     });
     const baseline = Math.round(mrfGroups.reduce((s, g) => s + g.totalForecast, 0));
 
-    // Actuals: actual periods in range ("–" if none)
-    const { activePeriods, allPeriods } = getPeriodsForGrain(params.timeGrain, params.from, params.to, params.snapshotId);
-    const actualPeriods = activePeriods.filter(p => p.isActual);
-    let totalActuals: number | null = null;
-    if (actualPeriods.length > 0) {
-      totalActuals = Math.round(
-        groups.reduce((s, g) => {
-          let sum = 0;
-          for (const p of actualPeriods) {
-            sum += (g.periodActuals[p.label] || 0);
-          }
-          return s + sum;
-        }, 0)
-      );
-    }
-
-    // Growth vs previous {period}
-    // "Growth vs previous {period}" follows timeGrain: growth of the last full period in range vs the one before
+    // 8. MoM growth (follows timeGrain)
     const grainLabelName = normGrain === 'half' ? 'half' : normGrain;
     const prevPeriodTitle = `Growth vs previous ${grainLabelName}`;
 
-    let growthPrev = 0;
-    let growthPrevRo = 0;
+    let growthPrev: number | null = null;
+    let growthPrevRo: number | null = null;
     if (activePeriods.length >= 2) {
       const currP = activePeriods[activePeriods.length - 1];
       const prevP = activePeriods[activePeriods.length - 2];
@@ -159,20 +219,11 @@ export class KpiRepository {
       if (currIdx > 0) {
         const prevP = allPeriods[currIdx - 1];
         const prevGroups = aggregate({
-          scope: params.scope,
-          apg: params.apg,
-          level: params.productLevel || 3,
-          timeGrain: params.timeGrain,
-          measure: meas,
-      currency: params.currency,
+          ...baseParams,
           from: prevP.label,
           to: prevP.label,
           planningCycle: params.planningCycle,
           snapshotId: params.snapshotId,
-          activity: params.activity,
-          promo: params.promo,
-          abcd: params.abcd,
-          layerScope: params.layerScope,
         });
         const currVal = groups.reduce((s, g) => s + (g.periodForecast[currP.label] || 0), 0);
         const prevVal = prevGroups.reduce((s, g) => s + (g.periodForecast[prevP.label] || 0), 0);
@@ -185,41 +236,77 @@ export class KpiRepository {
       }
     }
 
-    // Dynamic YoY growth vs same period last year
-    const calcGrowth = (curr: number, prev: number, fallback: number) => {
-      if (prev > 0) {
-        return +(((curr - prev) / prev) * 100).toFixed(1);
-      }
-      return fallback;
-    };
-
-    const growthFy = calcGrowth(totalForecast, priorTotalForecast, masterData.targets.growthFy);
-    const growthYtd = calcGrowth(ytdForecast, priorYtdForecast, masterData.targets.growthYtd);
-    const growthYtg = calcGrowth(ytgForecast, priorYtgForecast, masterData.targets.growthYtg);
-
-    const growthFyRo = calcGrowth(
-      totalForecast + totalOpportunity + totalRisk,
-      priorTotalForecast,
-      masterData.targets.growthFyRo
-    );
-    const growthYtgRo = calcGrowth(
-      ytgForecast + totalOpportunity + totalRisk,
-      priorYtgForecast,
-      masterData.targets.growthYtgRo
-    );
-
     const numFormat = meas === 'value' ? 'currency' : 'number';
 
     return [
-      { key: 'total_forecast', label: 'Total forecast', value: totalForecast, format: numFormat, isNeutral: true },
-      { key: 'baseline', label: 'Baseline', value: baseline, format: numFormat, isNeutral: true },
-      { key: 'actuals', label: 'Actuals', value: totalActuals, format: numFormat, isNeutral: true },
-      { key: 'opportunity', label: 'Opportunity', value: totalOpportunity, format: numFormat, growthType: 'positive' },
-      { key: 'risk', label: 'Risk', value: totalRisk, format: numFormat, growthType: 'negative' },
-      { key: 'growth_prev', label: prevPeriodTitle, value: growthPrev, format: 'percent', growthType: growthPrev >= 0 ? 'positive' : 'negative', roValue: growthPrevRo },
-      { key: 'fy_growth', label: 'FY growth', value: growthFy, format: 'percent', growthType: growthFy >= 0 ? 'positive' : 'negative', roValue: growthFyRo },
-      { key: 'ytd_growth', label: 'YTD growth', value: growthYtd, format: 'percent', growthType: growthYtd >= 0 ? 'positive' : 'negative' },
-      { key: 'ytg_growth', label: 'YTG growth', value: growthYtg, format: 'percent', growthType: growthYtg >= 0 ? 'positive' : 'negative', roValue: growthYtgRo },
+      {
+        key: 'total_forecast',
+        label: 'Total forecast',
+        value: totalForecast,
+        format: numFormat,
+        isNeutral: true,
+        subValue: growthFy,
+        subLabel: 'vs last year',
+      },
+      {
+        key: 'actuals_ytd',
+        label: 'Actuals YTD',
+        value: actualsYtd,
+        format: numFormat,
+        isNeutral: true,
+        subValue: growthYtd,
+        subLabel: 'vs last year',
+      },
+      {
+        key: 'forecast_ytg',
+        label: 'Forecast YTG',
+        value: forecastYtg,
+        format: numFormat,
+        isNeutral: true,
+        subValue: growthYtg,
+        subLabel: 'vs last year',
+      },
+      {
+        key: 'vs_last_cycle',
+        label: 'vs Last cycle',
+        value: vsLastCycleDiff,
+        format: numFormat,
+        growthType: vsLastCycleDiff === null ? 'neutral' : vsLastCycleDiff >= 0 ? 'positive' : 'negative',
+        subValue: vsLastCyclePct,
+        subLabel: prevSnapshot ? `vs ${prevSnapshot.label}` : undefined,
+      },
+      {
+        key: 'gap_to_target',
+        label: 'Gap to target',
+        value: gapToTarget,
+        format: numFormat,
+        growthType: gapToTarget === null ? 'neutral' : gapToTarget >= 0 ? 'positive' : 'negative',
+        subValue: gapToTargetPct,
+        subLabel: 'vs AOP',
+      },
+      {
+        key: 'baseline',
+        label: 'Baseline',
+        value: baseline,
+        format: numFormat,
+        isNeutral: true,
+      },
+      {
+        key: 'opportunity_risk',
+        label: 'Opportunity & Risk',
+        value: null,
+        format: numFormat,
+        opportunityValue: totalOpportunity,
+        riskValue: totalRisk,
+      },
+      {
+        key: 'growth_prev',
+        label: prevPeriodTitle,
+        value: growthPrev,
+        format: 'percent',
+        growthType: growthPrev === null ? 'neutral' : growthPrev >= 0 ? 'positive' : 'negative',
+        ...(growthPrevRo !== null ? { roValue: growthPrevRo } : {}),
+      },
     ];
   }
 }

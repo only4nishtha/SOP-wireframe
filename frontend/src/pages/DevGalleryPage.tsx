@@ -37,14 +37,14 @@ export const DevGalleryPage: React.FC = () => {
   const [editableVal, setEditableVal] = useState(28400);
 
   const sampleKpis: KpiItem[] = [
-    { key: 'total_forecast', label: labels.kpi.totalForecast, value: 1820000, format: 'number', isNeutral: true },
-    { key: 'baseline', label: 'Baseline', value: 1600000, format: 'number', isNeutral: true },
-    { key: 'actuals', label: 'Actuals', value: 720000, format: 'number', isNeutral: true },
+    { key: 'total_forecast', label: labels.kpi.totalForecast, value: 1820000, format: 'number', isNeutral: true, subValue: 2.8, subLabel: labels.kpi.vsLastYear },
+    { key: 'actuals_ytd', label: labels.kpi.actualsYtd, value: 720000, format: 'number', isNeutral: true, subValue: 5.8, subLabel: labels.kpi.vsLastYear },
+    { key: 'forecast_ytg', label: labels.kpi.forecastYtg, value: 1100000, format: 'number', isNeutral: true, subValue: -1.9, subLabel: labels.kpi.vsLastYear },
+    { key: 'vs_last_cycle', label: labels.kpi.vsLastCycle, value: 18200, format: 'number', growthType: 'positive', subValue: 1.0, subLabel: 'vs MRF 1126' },
+    { key: 'gap_to_target', label: labels.kpi.gapToTarget, value: 24500, format: 'number', growthType: 'positive', subValue: 1.4, subLabel: labels.kpi.vsAop },
+    { key: 'baseline', label: labels.kpi.baseline, value: 1600000, format: 'number', isNeutral: true },
     { key: 'opportunity_risk', label: labels.kpi.opportunityRisk, value: null, opportunityValue: 128000, riskValue: -96000, format: 'number' },
-    { key: 'growth_prev', label: 'Growth vs previous month', value: 3.4, format: 'percent', growthType: 'positive', roValue: 4.1 },
-    { key: 'fy_growth', label: labels.kpi.fyGrowth, value: 2.8, format: 'percent', growthType: 'positive', roValue: 3.2 },
-    { key: 'ytd_growth', label: labels.kpi.ytdGrowth, value: 5.8, format: 'percent', growthType: 'positive' },
-    { key: 'ytg_growth', label: labels.kpi.ytgGrowth, value: -1.9, format: 'percent', growthType: 'negative', roValue: -1.2 },
+    { key: 'growth_prev', label: labels.kpi.growthPrev, value: 3.4, format: 'percent', growthType: 'positive', roValue: 4.1 },
   ];
 
   const sampleLinePoints = [

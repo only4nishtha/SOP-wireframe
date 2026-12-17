@@ -100,15 +100,20 @@ function formatKpiDisplay(kpi: KpiItem, measure: Uom, currency?: string): { valu
     const risk = formatCompactNumber(kpi.riskValue ?? 0, { withSign: true, measure, currency });
     return { valueText: `Opp ${opp} / Risk ${risk}`, subText: '' };
   }
-  if (kpi.value === null || kpi.value === undefined) return { valueText: '—', subText: '' };
+  if (kpi.value === null || kpi.value === undefined) return { valueText: '–', subText: '' };
   const isPct = kpi.format === 'percent';
+  const withSign = isPct || kpi.key === 'vs_last_cycle' || kpi.key === 'gap_to_target';
   const valueText = formatCompactNumber(kpi.value, {
     format: isPct ? 'percent' : 'number',
     measure: isPct ? undefined : measure,
     currency: isPct ? undefined : currency,
-    withSign: isPct,
+    withSign,
   });
   const parts: string[] = [];
+  if (kpi.subValue !== undefined && kpi.subValue !== null) {
+    const subSign = kpi.subValue >= 0 ? '+' : '';
+    parts.push(`${subSign}${kpi.subValue.toFixed(1)}%${kpi.subLabel ? ` ${kpi.subLabel}` : ''}`);
+  }
   if (kpi.compareValue !== undefined && kpi.compareValue !== null) {
     const cmp = formatCompactNumber(kpi.compareValue, {
       format: isPct ? 'percent' : 'number',
@@ -429,7 +434,7 @@ async function generatePackPdf(
   doc.setTextColor(90, 96, 120);
   doc.text(formatContextLine(input.ctx), margin, 24);
 
-  const cols = 3;
+  const cols = 4;
   const gap = 6;
   const cardW = (contentW - gap * (cols - 1)) / cols;
   const cardH = 28;
@@ -695,24 +700,24 @@ async function generatePackPptx(
   kpiSlide.addText('KPI Summary', { x: 0.6, y: 0.35, w: 12.0, h: 0.45, fontSize: 18, bold: true, color: '1A1C2E' });
   kpiSlide.addText(formatContextLine(input.ctx), { x: 0.6, y: 0.8, w: 12.0, h: 0.3, fontSize: 9.5, color: '5A6078' });
   input.kpis.forEach((kpi, idx) => {
-    const col = idx % 3;
-    const row = Math.floor(idx / 3);
-    const x = 0.6 + col * 4.15;
+    const col = idx % 4;
+    const row = Math.floor(idx / 4);
+    const x = 0.6 + col * 3.08;
     const y = 1.35 + row * 1.65;
     kpiSlide.addShape(pptx.ShapeType.roundRect, {
       x,
       y,
-      w: 3.9,
+      w: 2.9,
       h: 1.4,
       fill: { color: 'FFFFFF' },
       line: { color: 'E0E3EC', width: 1 },
       rectRadius: 0.08,
     });
-    kpiSlide.addText(kpi.label, { x: x + 0.18, y: y + 0.15, w: 3.5, h: 0.3, fontSize: 10, color: '5A6078' });
+    kpiSlide.addText(kpi.label, { x: x + 0.14, y: y + 0.15, w: 2.6, h: 0.3, fontSize: 10, color: '5A6078' });
     const { valueText, subText } = formatKpiDisplay(kpi, input.measure, input.currency);
-    kpiSlide.addText(valueText, { x: x + 0.18, y: y + 0.5, w: 3.5, h: 0.45, fontSize: 16, bold: true, color: '0F0E9A' });
+    kpiSlide.addText(valueText, { x: x + 0.14, y: y + 0.5, w: 2.6, h: 0.45, fontSize: 15, bold: true, color: '0F0E9A' });
     if (subText) {
-      kpiSlide.addText(subText, { x: x + 0.18, y: y + 1.0, w: 3.5, h: 0.25, fontSize: 8.5, color: '5A6078' });
+      kpiSlide.addText(subText, { x: x + 0.14, y: y + 1.0, w: 2.6, h: 0.25, fontSize: 8.5, color: '5A6078' });
     }
   });
   addFooter(kpiSlide, slideNum);

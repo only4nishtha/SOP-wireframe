@@ -4,55 +4,66 @@
     "label": "Total forecast",
     "value": 1820000,
     "format": "number",
+    "isNeutral": true,
+    "subValue": 2.8,
+    "subLabel": "vs last year"
+  },
+  {
+    "key": "actuals_ytd",
+    "label": "Actuals YTD",
+    "value": 720000,
+    "format": "number",
+    "isNeutral": true,
+    "subValue": 5.8,
+    "subLabel": "vs last year"
+  },
+  {
+    "key": "forecast_ytg",
+    "label": "Forecast YTG",
+    "value": 1100000,
+    "format": "number",
+    "isNeutral": true,
+    "subValue": -1.9,
+    "subLabel": "vs last year"
+  },
+  {
+    "key": "vs_last_cycle",
+    "label": "vs Last cycle",
+    "value": 18200,
+    "format": "number",
+    "growthType": "positive",
+    "subValue": 1.0,
+    "subLabel": "vs MRF 1126"
+  },
+  {
+    "key": "gap_to_target",
+    "label": "Gap to target",
+    "value": 24500,
+    "format": "number",
+    "growthType": "positive",
+    "subValue": 1.4,
+    "subLabel": "vs AOP"
+  },
+  {
+    "key": "baseline",
+    "label": "Baseline",
+    "value": 1600000,
+    "format": "number",
     "isNeutral": true
   },
   {
-    "key": "risk",
-    "label": "Risk",
-    "value": -96000,
+    "key": "opportunity_risk",
+    "label": "Opportunity & Risk",
+    "value": null,
     "format": "number",
-    "growthType": "negative"
+    "opportunityValue": 128000,
+    "riskValue": -96000
   },
   {
-    "key": "opportunity",
-    "label": "Opportunity",
-    "value": 128000,
-    "format": "number",
-    "growthType": "positive"
-  },
-  {
-    "key": "growth_fy",
-    "label": "FY growth",
-    "value": 2.8,
+    "key": "growth_prev",
+    "label": "MoM growth",
+    "value": 3.4,
     "format": "percent",
     "growthType": "positive"
-  },
-  {
-    "key": "growth_ytd",
-    "label": "YTD growth",
-    "value": 5.8,
-    "format": "percent",
-    "growthType": "positive"
-  },
-  {
-    "key": "growth_ytg",
-    "label": "YTG growth",
-    "value": -1.9,
-    "format": "percent",
-    "growthType": "negative"
-  },
-  {
-    "key": "growth_fy_ro",
-    "label": "FY growth (R&O)",
-    "value": 2.8,
-    "format": "percent",
-    "growthType": "positive"
-  },
-  {
-    "key": "growth_ytg_ro",
-    "label": "YTG growth (R&O)",
-    "value": -1.9,
-    "format": "percent",
-    "growthType": "negative"
   }
 ]

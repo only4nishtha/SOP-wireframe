@@ -23,14 +23,14 @@ import { PresetsMenu } from '../presets/PresetsMenu';
 const KpiGrid: React.FC<{ kpis: KpiItem[] }> = ({ kpis }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(
-    typeof window !== 'undefined' && window.innerWidth >= 1200,
+    typeof window !== 'undefined' && window.innerWidth >= 1240,
   );
 
   useEffect(() => {
     const el = ref.current?.parentElement ?? window as unknown as Element;
     const obs = new ResizeObserver(([entry]) => {
       const w = entry?.contentRect?.width;
-      setWide(w ? w >= 1080 : window.innerWidth >= 1200);
+      setWide(w ? w >= 1160 : window.innerWidth >= 1240);
     });
     obs.observe(el as Element);
     return () => obs.disconnect();
@@ -45,7 +45,7 @@ const KpiGrid: React.FC<{ kpis: KpiItem[] }> = ({ kpis }) => {
     .join(' ');
 
   const narrowColumns = kpis
-    .map((k) => (isOppRisk(k) ? 'minmax(240px, 1.6fr)' : 'minmax(150px, 1fr)'))
+    .map((k) => (isOppRisk(k) ? 'minmax(240px, 1.6fr)' : 'minmax(160px, 1fr)'))
     .join(' ');
 
   const gridStyle: React.CSSProperties = wide

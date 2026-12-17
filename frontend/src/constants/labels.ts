@@ -133,6 +133,11 @@ export const labels = {
   // ─── KPIs ─────────────────────────────────────────────────────────────
   kpi: {
     totalForecast: 'Total forecast',
+    actualsYtd: 'Actuals YTD',
+    forecastYtg: 'Forecast YTG',
+    vsLastCycle: 'vs Last cycle',
+    gapToTarget: 'Gap to target',
+    baseline: 'Baseline',
     risk: 'Risk',
     opportunity: 'Opportunity',
     opportunityRisk: 'Opportunity & Risk',
@@ -143,24 +148,22 @@ export const labels = {
       quarter: 'QoQ growth',
       year: 'YoY growth',
     } as Record<string, string>,
-    fyGrowth: 'FY growth',
-    ytdGrowth: 'YTD growth',
-    ytgGrowth: 'YTG growth',
-    fyGrowthRO: 'FY growth (R&O)',
-    ytgGrowthRO: 'YTG growth (R&O)',
     vsLastYear: 'vs last year',
+    vsAop: 'vs AOP',
+    noData: '–',
 
-    /** One-line tooltip definitions */
+    /** Tooltip definitions explaining formula and period */
     tooltips: {
-      totalForecast: 'Sum of all forecast units for the full fiscal year.',
+      totalForecast: 'Actuals YTD + Forecast YTG for the selected year and range.',
+      actualsYtd: 'Sum of closed actuals for months before the actuals cut-off.',
+      forecastYtg: 'Sum of forecast for the remaining months from the cut-off to year-end.',
+      vsLastCycle: 'Difference and % vs the previous MRF snapshot for the same periods.',
+      gapToTarget: 'Total forecast minus Annual Operating Plan (AOP) target, and % variance.',
+      baseline: 'MRF baseline sum for the selected periods.',
       risk: 'Downside volume risk relative to the base forecast.',
       opportunity: 'Upside volume opportunity relative to the base forecast.',
-      opportunityRisk: 'Upside volume opportunity and downside volume risk relative to the base forecast.',
-      fyGrowth: 'Year-on-year growth for the full fiscal year.',
-      ytdGrowth: 'Year-on-year growth from Jan to the latest closed month.',
-      ytgGrowth: 'Year-on-year growth for the remaining months of the year.',
-      fyGrowthRO: 'FY growth including risk and opportunity adjustments.',
-      ytgGrowthRO: 'YTG growth including risk and opportunity adjustments.',
+      opportunityRisk: 'Upside opportunity and downside risk for remaining forecast months.',
+      growthPrev: 'Period-over-period % change: (latest period − prior period) / prior period.',
     },
   },
 

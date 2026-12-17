@@ -15,15 +15,25 @@ interface KpiCardProps {
 
 const TOOLTIP_MAP: Record<string, string> = {
   total_forecast: labels.kpi.tooltips.totalForecast,
-  baseline: 'MRF baseline sum for the selected range.',
-  actuals: 'Actual closed periods in the selected range.',
+  actuals_ytd: labels.kpi.tooltips.actualsYtd,
+  forecast_ytg: labels.kpi.tooltips.forecastYtg,
+  vs_last_cycle: labels.kpi.tooltips.vsLastCycle,
+  gap_to_target: labels.kpi.tooltips.gapToTarget,
+  baseline: labels.kpi.tooltips.baseline,
   risk: labels.kpi.tooltips.risk,
   opportunity: labels.kpi.tooltips.opportunity,
   opportunity_risk: labels.kpi.tooltips.opportunityRisk,
-  growth_prev: 'Growth compared to the previous period.',
-  fy_growth: labels.kpi.tooltips.fyGrowth,
-  ytd_growth: labels.kpi.tooltips.ytdGrowth,
-  ytg_growth: labels.kpi.tooltips.ytgGrowth,
+  growth_prev: labels.kpi.tooltips.growthPrev,
+};
+
+const LABEL_MAP: Record<string, string> = {
+  total_forecast: labels.kpi.totalForecast,
+  actuals_ytd: labels.kpi.actualsYtd,
+  forecast_ytg: labels.kpi.forecastYtg,
+  vs_last_cycle: labels.kpi.vsLastCycle,
+  gap_to_target: labels.kpi.gapToTarget,
+  baseline: labels.kpi.baseline,
+  opportunity_risk: labels.kpi.opportunityRisk,
 };
 
 /*
@@ -46,8 +56,8 @@ const TOKEN = {
 
   // font-size tokens
   valSize:   'clamp(14px, 1.25vw, 20px)',
-  lblSize:   'clamp(10.5px, 0.78vw, 12.5px)',
-  subSize:   'clamp(9.5px, 0.68vw, 11px)',
+  lblSize:   'clamp(10px, 0.72vw, 12px)',
+  subSize:   'clamp(9.5px, 0.65vw, 11px)',
 };
 
 // ─── Shared title block ───────────────────────────────────────────────────────
@@ -217,13 +227,14 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
   const isNeutral = Boolean(
     kpi.isNeutral ||
     kpi.key === 'total_forecast' ||
+    kpi.key === 'actuals_ytd' ||
+    kpi.key === 'forecast_ytg' ||
     kpi.key === 'baseline' ||
-    kpi.key === 'actuals' ||
     kpi.value === null
   );
 
   const formattedValue = kpi.value === null
-    ? '–'
+    ? labels.kpi.noData
     : formatCompactNumber(kpi.value, {
         format: kpi.format === 'percent' ? 'percent' : (isValue ? 'currency' : 'number'),
         isNeutral,
@@ -259,15 +270,20 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
         ? TrendingUp
         : TrendingDown;
 
+  const hasSubMetric = kpi.subValue !== undefined || kpi.subLabel !== undefined;
   let bottomCaption = measureCaption;
+  let subColorClass = 'text-text-secondary';
   if (kpi.key === 'growth_prev') {
     bottomCaption = kpi.label.replace(/^Growth\s+/i, '');
-  } else if (
-    kpi.format === 'percent' ||
-    kpi.key.startsWith('growth_') ||
-    kpi.key.endsWith('_growth')
-  ) {
-    bottomCaption = labels.kpi.vsLastYear;
+  } else if (hasSubMetric) {
+    if (kpi.subValue === null || kpi.subValue === undefined) {
+      bottomCaption = kpi.subLabel ? `${labels.kpi.noData} ${kpi.subLabel}` : labels.kpi.noData;
+    } else {
+      const subSign = kpi.subValue >= 0 ? '+' : '';
+      const suffix = kpi.subLabel ? ` ${kpi.subLabel}` : '';
+      bottomCaption = `${subSign}${kpi.subValue.toFixed(1)}%${suffix}`;
+      subColorClass = kpi.subValue > 0 ? 'text-positive font-semibold' : kpi.subValue < 0 ? 'text-negative font-semibold' : 'text-text-secondary';
+    }
   }
 
   const isCompareMode = compare.on && Boolean(compare.b) && kpi.delta !== undefined && kpi.delta !== null;
@@ -286,7 +302,7 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
   const displayLabel =
     kpi.key === 'growth_prev'
       ? labels.kpi.growthPrevByGrain[timeGrain] || labels.kpi.growthPrev
-      : kpi.label;
+      : LABEL_MAP[kpi.key] || kpi.label;
 
   return (
     <div className={TOKEN.cardBase} style={TOKEN.cardStyle}>
@@ -321,8 +337,9 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
           </div>
         ) : (
           <div
-            className="text-text-secondary text-center truncate w-full"
+            className={`${subColorClass} text-center truncate tabular-nums w-full`}
             style={{ fontSize: TOKEN.subSize, lineHeight: 1.15 }}
+            title={bottomCaption}
           >
             {bottomCaption}
           </div>

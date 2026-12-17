@@ -42,16 +42,21 @@ function formatKpiDisplay(kpi: KpiItem, measure: Uom, currency?: string): { valu
     return { valueText: `Opp ${opp} / Risk ${risk}`, subText: '' };
   }
   if (kpi.value === null || kpi.value === undefined) {
-    return { valueText: '—', subText: '' };
+    return { valueText: '–', subText: '' };
   }
   const isPct = kpi.format === 'percent';
+  const withSign = isPct || kpi.key === 'vs_last_cycle' || kpi.key === 'gap_to_target';
   const valueText = formatCompactNumber(kpi.value, {
     format: isPct ? 'percent' : 'number',
     measure: isPct ? undefined : measure,
     currency: isPct ? undefined : currency,
-    withSign: isPct,
+    withSign,
   });
   const parts: string[] = [];
+  if (kpi.subValue !== undefined && kpi.subValue !== null) {
+    const subSign = kpi.subValue >= 0 ? '+' : '';
+    parts.push(`${subSign}${kpi.subValue.toFixed(1)}%${kpi.subLabel ? ` ${kpi.subLabel}` : ''}`);
+  }
   if (kpi.compareValue !== undefined && kpi.compareValue !== null) {
     const cmp = formatCompactNumber(kpi.compareValue, {
       format: isPct ? 'percent' : 'number',
@@ -145,7 +150,7 @@ async function generatePdfReport(
     doc.setTextColor(90, 96, 120);
     doc.text(formatContextLine(input.context), margin, 25);
 
-    const cols = 3;
+    const cols = 4;
     const gap = 6;
     const cardW = (pageW - margin * 2 - gap * (cols - 1)) / cols;
     const cardH = 30;

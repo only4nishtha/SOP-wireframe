@@ -105,6 +105,8 @@ export interface KpiItem {
   growthType?: 'positive' | 'negative' | 'neutral';
   isNeutral?: boolean;
   roValue?: number;
+  subValue?: number | null;
+  subLabel?: string;
   compareValue?: number | null;
   delta?: number | null;
   pctChange?: number | null;

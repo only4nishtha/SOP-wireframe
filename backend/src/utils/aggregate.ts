@@ -393,6 +393,7 @@ export interface AggregatedGroup {
   monthlyOpportunity: Record<string, number>;
   monthlyRisk: Record<string, number>;
   totalForecast: number;
+  totalTarget: number;
   totalActivityUplift: number;
   totalOpportunity: number;
   totalRisk: number;
@@ -746,6 +747,7 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
         monthlyOpportunity: {},
         monthlyRisk: {},
         totalForecast: 0,
+        totalTarget: 0,
         totalActivityUplift: 0,
         totalOpportunity: 0,
         totalRisk: 0,
@@ -816,8 +818,19 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
       let pSpecialPackUnits = 0;
       let pMixedBrandUnits = 0;
       let pCdForecastUnits = 0;
+      let pTargetUnits = 0;
 
       for (const { week: w, weight } of pWeights) {
+        const aopKey = `${it.fuId}__${it.apg}__${w.mLabel}`;
+        let aopHash = 2166136261;
+        for (let i = 0; i < aopKey.length; i++) {
+          aopHash ^= aopKey.charCodeAt(i);
+          aopHash = Math.imul(aopHash, 16777619);
+        }
+        const aopFactor = 0.95 + ((aopHash >>> 0) % 1001) / 10000; // deterministic 0.95..1.05 per FU x APG x month
+        const baseAopWeek = (it.weeklyForecast?.[w.wLabel] ?? it.weeklyActuals?.[w.wLabel] ?? 0) * weight;
+        pTargetUnits += baseAopWeek * aopFactor;
+
         if (snapshot) {
           const wYm = normGrain === 'month' ? pStartYm : (w.thu ? w.thu.slice(0, 7) : w.start.slice(0, 7));
           const wIsActual = isMonthActualInSnapshot(wYm, snapshot);
@@ -943,6 +956,7 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
         pSpecialPackUnits *= promoMult;
         pMixedBrandUnits *= promoMult;
         pCdForecastUnits *= promoMult;
+        pTargetUnits *= promoMult;
       }
 
       let cellLayers: DemandLayerValues | null = null;
@@ -972,6 +986,7 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
           pRisk *= scopeShare;
           pCdForecastUnits *= scopeShare;
           pPlanUnits *= scopeShare;
+          pTargetUnits *= scopeShare;
           if (pOverlapsHorizon) {
             if (layerScope === 'out_of_scope') {
               pTotalAssumptionsUnits = 0;
@@ -1005,6 +1020,8 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
       }
 
       const val = convert(pUnits);
+      const targetVal = convert(pTargetUnits);
+      g.totalTarget += targetVal;
       const selectedVal = convert(pSelectedUnits);
       const opp = convert(pOpp);
       const rsk = convert(pRisk);
@@ -1161,6 +1178,7 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
   // Round totals appropriately for cases/value/units
   for (const g of Object.values(groups)) {
     g.totalForecast = Math.round(g.totalForecast);
+    g.totalTarget = Math.round(g.totalTarget);
     g.totalActivityUplift = Math.round(g.totalActivityUplift);
     g.totalOpportunity = Math.round(g.totalOpportunity);
     g.totalRisk = Math.round(g.totalRisk);
