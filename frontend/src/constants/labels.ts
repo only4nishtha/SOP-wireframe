@@ -182,6 +182,8 @@ export const labels = {
 
     fullscreenExpand: 'Expand',
     fullscreenExit: 'Exit fullscreen',
+    switchChartAria: 'Switch chart',
+    chartOptionsAria: 'Chart options',
     showTable: 'Show table',
     drillDown: 'Drill down to products',
     drillUp: 'Drill up to brands',

@@ -45,6 +45,8 @@ function computeIdealTableHeight(visibleRowCount: number, hasContextLine: boolea
 
 interface FullscreenChartFrameProps {
   title: string;
+  titleSlot?: React.ReactNode;
+  chartKey?: string;
   subtitle?: string;
   onClose: () => void;
   children: React.ReactNode;
@@ -59,6 +61,8 @@ interface FullscreenChartFrameProps {
 
 export const FullscreenChartFrame: React.FC<FullscreenChartFrameProps> = ({
   title,
+  titleSlot,
+  chartKey,
   subtitle,
   onClose,
   children,
@@ -108,13 +112,14 @@ export const FullscreenChartFrame: React.FC<FullscreenChartFrameProps> = ({
     ro.observe(el);
     notifyResize();
     return () => ro.disconnect();
-  }, [chartHeight]);
+  }, [chartHeight, chartKey]);
 
   return (
     <div className="w-full flex flex-col animate-in fade-in zoom-in-95 duration-150">
       <div ref={chartWrapperRef} style={{ height: `${chartHeight}px` }} className="w-full shrink-0">
         <ChartCard
           title={title}
+          titleSlot={titleSlot}
           subtitle={subtitle}
           onToggleFullscreen={onClose}
           isFullscreen={true}

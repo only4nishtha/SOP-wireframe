@@ -8,6 +8,10 @@ import { SelectionKpiRow, KpiNumbersRow } from '../components/kpi/KpiCardRow';
 import { ChartCard } from '../components/charts/ChartCard';
 import { FullscreenChartFrame } from '../components/charts/FullscreenChartFrame';
 import {
+  FullscreenChartOption,
+  FullscreenChartSwitcher,
+} from '../components/charts/FullscreenChartSwitcher';
+import {
   ForecastLineChart,
   ForecastLineSeriesPopover,
   useForecastLineVisibility,
@@ -745,6 +749,48 @@ export const DemandPlannerPage: React.FC = () => {
       >
         {fullscreenChartId ? (
           (() => {
+            type SummaryFullscreenKey = 'trend' | 'buildup' | 'byLevel' | 'bridge' | 'productMix';
+            const activeFullscreenKey: SummaryFullscreenKey =
+              fullscreenChartId === 'chart-line'
+                ? 'trend'
+                : fullscreenChartId === 'chart-stacked'
+                  ? effectiveBarChartMode === 'buildup'
+                    ? 'buildup'
+                    : 'byLevel'
+                  : fullscreenChartId === 'chart-waterfall'
+                    ? 'bridge'
+                    : 'productMix';
+
+            const fullscreenChartOptions: FullscreenChartOption[] = [
+              { key: 'trend', label: cl.forecastTrend },
+              {
+                key: 'buildup',
+                label: cl.forecastBuildup,
+                disabled: isCompareActive,
+                disabledReason: cl.buildupDisabledInCompare,
+              },
+              { key: 'byLevel', label: cl.byLevelToggle(levelLabel) },
+              { key: 'bridge', label: cl.forecastBridge },
+              { key: 'productMix', label: cl.productMix },
+            ];
+
+            const handleSwitchFullscreenChart = (nextKey: SummaryFullscreenKey) => {
+              if (nextKey === 'trend') {
+                setFullscreenChartId('chart-line');
+              } else if (nextKey === 'buildup') {
+                if (isCompareActive) return;
+                setBarChartMode('buildup');
+                setFullscreenChartId('chart-stacked');
+              } else if (nextKey === 'byLevel') {
+                setBarChartMode('byLevel');
+                setFullscreenChartId('chart-stacked');
+              } else if (nextKey === 'bridge') {
+                setFullscreenChartId('chart-waterfall');
+              } else if (nextKey === 'productMix') {
+                setFullscreenChartId('chart-treemap');
+              }
+            };
+
             const visibleRowCount = Math.max(1, ROW_DEFS.length - hiddenRows.length);
             const fullscreenTableSlot = tableVisible ? (
               <BottomDockInline
@@ -757,45 +803,44 @@ export const DemandPlannerPage: React.FC = () => {
               />
             ) : undefined;
             const showTableHandler = !tableVisible ? handleShowFullscreenTable : undefined;
-            return (
-          <div className="w-full">
-            {fullscreenChartId === 'chart-line' && (
-              <FullscreenChartFrame
-                title={cl.forecastTrend}
-                onClose={handleRequestCloseFullscreen}
-                headerAction={lineHeaderAction}
-                exportConfig={lineExportConfig}
-                tableSlot={fullscreenTableSlot}
-                visibleRowCount={visibleRowCount}
-                onShowTable={showTableHandler}
-              >
-                <ForecastLineChart
-                  data={chartData.forecastLine.data?.points}
-                  forecastLines={chartData.forecastLines.data}
-                  isLoading={chartData.forecastLine.isLoading || chartData.forecastLines.isLoading}
-                  isError={chartData.forecastLine.isError}
-                  isFullscreen
-                  visibility={lineVisibility}
-                  onRetry={() => {
-                    chartData.forecastLine.refetch();
-                    chartData.forecastLines.refetch();
-                  }}
-                />
-              </FullscreenChartFrame>
-            )}
-            {fullscreenChartId === 'chart-stacked' && (
-              <FullscreenChartFrame
-                title={stackedBarTitle}
-                subtitle={stackedBarSubtitle}
-                onClose={handleRequestCloseFullscreen}
-                headerAction={renderBarHeaderAction(false)}
-                contextBanner={effectiveBarChartMode === 'byLevel' ? highlightBanner : undefined}
-                exportConfig={stackedExportConfig}
-                tableSlot={fullscreenTableSlot}
-                visibleRowCount={visibleRowCount}
-                onShowTable={showTableHandler}
-              >
-                {effectiveBarChartMode === 'buildup' ? (
+
+            const fullscreenConfigByKey: Record<
+              SummaryFullscreenKey,
+              {
+                title: string;
+                subtitle?: string;
+                headerAction?: React.ReactNode;
+                contextBanner?: React.ReactNode;
+                exportConfig: ChartExportConfig;
+                content: React.ReactNode;
+              }
+            > = {
+              trend: {
+                title: cl.forecastTrend,
+                headerAction: lineHeaderAction,
+                exportConfig: lineExportConfig,
+                content: (
+                  <ForecastLineChart
+                    data={chartData.forecastLine.data?.points}
+                    forecastLines={chartData.forecastLines.data}
+                    isLoading={chartData.forecastLine.isLoading || chartData.forecastLines.isLoading}
+                    isError={chartData.forecastLine.isError}
+                    isFullscreen
+                    visibility={lineVisibility}
+                    onRetry={() => {
+                      chartData.forecastLine.refetch();
+                      chartData.forecastLines.refetch();
+                    }}
+                  />
+                ),
+              },
+              buildup: {
+                title: cl.forecastBuildup,
+                headerAction: (
+                  <BuildupSeriesPopover data={chartData.buildup.data} visibility={buildupVisibility} />
+                ),
+                exportConfig: stackedExportConfig,
+                content: (
                   <BuildupChart
                     data={chartData.buildup.data}
                     isLoading={chartData.buildup.isLoading}
@@ -804,7 +849,15 @@ export const DemandPlannerPage: React.FC = () => {
                     visibility={buildupVisibility}
                     onRetry={chartData.buildup.refetch}
                   />
-                ) : (
+                ),
+              },
+              byLevel: {
+                title: cl.byLevelToggle(levelLabel),
+                subtitle: totalRangeText,
+                headerAction: drillToolbar,
+                contextBanner: highlightBanner,
+                exportConfig: stackedExportConfig,
+                content: (
                   <StackedBarChart
                     data={chartData.stackedBar.data?.items}
                     drillOn={barDrillOn}
@@ -815,54 +868,70 @@ export const DemandPlannerPage: React.FC = () => {
                     onRetry={chartData.stackedBar.refetch}
                     isFullscreen
                   />
-                )}
-              </FullscreenChartFrame>
-            )}
-            {fullscreenChartId === 'chart-waterfall' && (
-              <FullscreenChartFrame
-                title={cl.forecastBridge}
-                subtitle={totalRangeText}
-                onClose={handleRequestCloseFullscreen}
-                exportConfig={waterfallExportConfig}
-                tableSlot={fullscreenTableSlot}
-                visibleRowCount={visibleRowCount}
-                onShowTable={showTableHandler}
-              >
-                <WaterfallChart
-                  data={chartData.waterfall.data?.steps}
-                  isLoading={chartData.waterfall.isLoading}
-                  isError={chartData.waterfall.isError}
-                  onRetry={chartData.waterfall.refetch}
-                  isFullscreen={true}
-                />
-              </FullscreenChartFrame>
-            )}
-            {fullscreenChartId === 'chart-treemap' && (
-              <FullscreenChartFrame
-                title={cl.productMix}
-                subtitle={totalRangeText}
-                onClose={handleRequestCloseFullscreen}
-                headerAction={treemapDrillToolbar}
-                contextBanner={highlightBanner}
-                exportConfig={treemapExportConfig}
-                tableSlot={fullscreenTableSlot}
-                visibleRowCount={visibleRowCount}
-                onShowTable={showTableHandler}
-              >
-                <TreemapChart
-                  data={chartData.treemap.data?.data}
-                  level={legacyLevel}
-                  productLevelNum={productLevel}
-                  isLoading={chartData.treemap.isLoading}
-                  isError={chartData.treemap.isError}
-                  onRetry={chartData.treemap.refetch}
-                  drillOn={treemapDrillOn}
-                  onDrillDown={handleDrillDown}
-                  isFullscreen={true}
-                />
-              </FullscreenChartFrame>
-            )}
-          </div>
+                ),
+              },
+              bridge: {
+                title: cl.forecastBridge,
+                subtitle: totalRangeText,
+                exportConfig: waterfallExportConfig,
+                content: (
+                  <WaterfallChart
+                    data={chartData.waterfall.data?.steps}
+                    isLoading={chartData.waterfall.isLoading}
+                    isError={chartData.waterfall.isError}
+                    onRetry={chartData.waterfall.refetch}
+                    isFullscreen={true}
+                  />
+                ),
+              },
+              productMix: {
+                title: cl.productMix,
+                subtitle: totalRangeText,
+                headerAction: treemapDrillToolbar,
+                contextBanner: highlightBanner,
+                exportConfig: treemapExportConfig,
+                content: (
+                  <TreemapChart
+                    data={chartData.treemap.data?.data}
+                    level={legacyLevel}
+                    productLevelNum={productLevel}
+                    isLoading={chartData.treemap.isLoading}
+                    isError={chartData.treemap.isError}
+                    onRetry={chartData.treemap.refetch}
+                    drillOn={treemapDrillOn}
+                    onDrillDown={handleDrillDown}
+                    isFullscreen={true}
+                  />
+                ),
+              },
+            };
+
+            const activeConfig = fullscreenConfigByKey[activeFullscreenKey];
+
+            return (
+              <div className="w-full">
+                <FullscreenChartFrame
+                  title={activeConfig.title}
+                  titleSlot={
+                    <FullscreenChartSwitcher
+                      options={fullscreenChartOptions}
+                      value={activeFullscreenKey}
+                      onChange={(k) => handleSwitchFullscreenChart(k as SummaryFullscreenKey)}
+                    />
+                  }
+                  chartKey={activeFullscreenKey}
+                  subtitle={activeConfig.subtitle}
+                  onClose={handleRequestCloseFullscreen}
+                  headerAction={activeConfig.headerAction}
+                  contextBanner={activeConfig.contextBanner}
+                  exportConfig={activeConfig.exportConfig}
+                  tableSlot={fullscreenTableSlot}
+                  visibleRowCount={visibleRowCount}
+                  onShowTable={showTableHandler}
+                >
+                  {activeConfig.content}
+                </FullscreenChartFrame>
+              </div>
             );
           })()
         ) : (

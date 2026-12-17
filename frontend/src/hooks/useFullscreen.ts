@@ -6,7 +6,7 @@ export function useFullscreen(onRequestClose?: () => void) {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && fullscreenChartId) {
+      if (e.key === 'Escape' && !e.defaultPrevented && fullscreenChartId) {
         if (onRequestClose) {
           onRequestClose();
         } else {
