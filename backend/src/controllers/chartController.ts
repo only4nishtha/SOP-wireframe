@@ -95,6 +95,15 @@ export class ChartController {
     }
   }
 
+  async getForecastBridge(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const data = await chartService.getForecastBridge(extractParams(req));
+      res.json(data);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Error fetching forecast bridge data' });
+    }
+  }
+
   async getTreemap(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const data = await chartService.getTreemap(extractParams(req));

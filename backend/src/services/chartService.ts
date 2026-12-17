@@ -5,6 +5,7 @@ import {
   BuildupResponse,
   StackedBarResponse,
   WaterfallResponse,
+  ForecastBridgeResponse,
   TreemapResponse,
   ForecastHealthResponse,
   DataQueryParams,
@@ -29,6 +30,10 @@ export class ChartService {
 
   async getWaterfall(params: DataQueryParams = {}): Promise<WaterfallResponse> {
     return chartRepository.getWaterfall(params);
+  }
+
+  async getForecastBridge(params: DataQueryParams = {}): Promise<ForecastBridgeResponse> {
+    return chartRepository.getForecastBridge(params);
   }
 
   async getTreemap(params: DataQueryParams = {}): Promise<TreemapResponse> {

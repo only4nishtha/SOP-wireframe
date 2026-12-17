@@ -1,3 +1,4 @@
+import type { DemandLayerId } from '../shared/demandLayers';
 export type Role = 'demand_planner' | 'leadership';
 
 export type ProductLevelNum = 1 | 2 | 3 | 4 | 5;
@@ -234,6 +235,42 @@ export interface WaterfallResponse {
   steps: WaterfallStep[];
   compareTo?: string;
   cycleA?: string;
+}
+
+export type ForecastBridgePeriodKey = 'fy' | 'ytd' | 'ytg';
+export type ForecastBridgeView = 'bridge' | 'drivers';
+
+export interface ForecastBridgeStep extends WaterfallStep {
+  layerId?: DemandLayerId;
+  lastYearValue?: number;
+  thisYearValue?: number;
+}
+
+export interface ForecastBridgeDriverItem {
+  id: DemandLayerId;
+  label: string;
+  level: 1 | 2 | 3;
+  parentId?: DemandLayerId;
+  children?: DemandLayerId[];
+  value: number;
+  sharePct: number;
+  isSigned: boolean;
+}
+
+export interface ForecastBridgePeriodData {
+  period: ForecastBridgePeriodKey;
+  hasPeriods: boolean;
+  periodLabels: string[];
+  lastYearActuals: number;
+  thisYearTotal: number;
+  steps: ForecastBridgeStep[];
+  drivers: ForecastBridgeDriverItem[];
+}
+
+export interface ForecastBridgeResponse {
+  fy: ForecastBridgePeriodData;
+  ytd: ForecastBridgePeriodData;
+  ytg: ForecastBridgePeriodData;
 }
 
 export interface TreemapNode {

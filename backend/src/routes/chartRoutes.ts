@@ -8,6 +8,7 @@ router.get('/forecast-lines', authenticateJwt, chartController.getForecastLines.
 router.get('/buildup', authenticateJwt, chartController.getBuildup.bind(chartController));
 router.get('/stacked-bar', authenticateJwt, chartController.getStackedBar.bind(chartController));
 router.get('/waterfall', authenticateJwt, chartController.getWaterfall.bind(chartController));
+router.get('/forecast-bridge', authenticateJwt, chartController.getForecastBridge.bind(chartController));
 router.get('/treemap', authenticateJwt, chartController.getTreemap.bind(chartController));
 router.get('/forecast-health', authenticateJwt, chartController.getForecastHealth.bind(chartController));
 

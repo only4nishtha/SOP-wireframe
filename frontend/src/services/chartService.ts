@@ -4,6 +4,7 @@ import {
   ForecastLinesResponse,
   StackedBarResponse,
   WaterfallResponse,
+  ForecastBridgeResponse,
   TreemapResponse,
   BuildupResponse,
   ForecastHealthResponse,
@@ -75,6 +76,10 @@ export const chartService = {
 
   async getWaterfall(params: DataParams = {}): Promise<WaterfallResponse> {
     return request<WaterfallResponse>(`/charts/waterfall${toQs(params)}`);
+  },
+
+  async getForecastBridge(params: DataParams = {}): Promise<ForecastBridgeResponse> {
+    return request<ForecastBridgeResponse>(`/charts/forecast-bridge${toQs(params)}`);
   },
 
   async getTreemap(params: DataParams = {}): Promise<TreemapResponse> {

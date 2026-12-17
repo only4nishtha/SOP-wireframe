@@ -1,5 +1,7 @@
 import {
   BuildupResponse,
+  ForecastBridgePeriodData,
+  ForecastBridgeView,
   ForecastHealthResponse,
   ForecastLinePoint,
   ForecastLinesResponse,
@@ -263,6 +265,35 @@ export function buildStackedBarExportData(opts: {
 export function buildWaterfallExportData(steps?: WaterfallStep[]): ChartSheetModel {
   const headers = ['Step', 'Value', 'Type'];
   const rows = (steps || []).map((s) => [s.name, s.value, s.type]);
+  return { headers, rows };
+}
+
+export function buildForecastBridgeExportData(
+  data: ForecastBridgePeriodData | undefined,
+  view: ForecastBridgeView
+): ChartSheetModel {
+  const cl = labels.charts;
+  if (!data || !data.hasPeriods) {
+    return { headers: ['Step', 'Value'], rows: [] };
+  }
+  if (view === 'drivers') {
+    const headers = ['Layer', 'Level', cl.bridgeThisYearCol, cl.bridgeShareCol];
+    const rows = data.drivers.map((d) => [
+      labels.demandLayers.layers[d.id] ?? d.label,
+      `L${d.level}`,
+      d.value,
+      d.sharePct / 100,
+    ]);
+    return { headers, rows, percentCols: [3] };
+  }
+  const headers = ['Step', 'Type', cl.bridgeLastYearCol, cl.bridgeThisYearCol, cl.bridgeChangeCol];
+  const rows = data.steps.map((s) => [
+    s.layerId ? (labels.demandLayers.layers[s.layerId] ?? s.name) : s.name,
+    s.type,
+    s.lastYearValue ?? (s.type === 'total' && s.name === 'Last year actuals' ? s.value : null),
+    s.thisYearValue ?? (s.type === 'total' && s.name === 'This year forecast' ? s.value : null),
+    s.value,
+  ]);
   return { headers, rows };
 }
 

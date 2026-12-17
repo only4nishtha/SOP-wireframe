@@ -32,33 +32,7 @@ import {
   FormattedTimeLabel,
 } from '../../utils/xAxisLabels';
 import { CompactLegendRow, CompactLegendItem, CompactLegendTier } from './CompactLegendRow';
-
-const LAYER_COLORS: Record<DemandLayerId | 'other', string> = {
-  ml_baseline: 'var(--color-layer-ml-baseline)',
-  innovation_repack: 'var(--color-layer-innovation-repack)',
-  new_products: 'var(--color-layer-new-products)',
-  special_pack: 'var(--color-layer-special-pack)',
-  mixed_brand: 'var(--color-layer-mixed-brand)',
-  repack: 'var(--color-layer-repack)',
-  gifting: 'var(--color-layer-gifting)',
-  shipper: 'var(--color-layer-shipper)',
-  regular_repack: 'var(--color-layer-regular-repack)',
-  other_out_of_scope: 'var(--color-layer-other-oos)',
-  post_processing: 'var(--color-layer-post-processing)',
-  planner_overrides: 'var(--color-layer-planner-overrides)',
-  sop_adjustment: 'var(--color-layer-sop-adjustment)',
-  sop_new_product_innovation: 'var(--color-layer-sop-new-prod)',
-  sop_customer_events: 'var(--color-layer-sop-cust-events)',
-  sop_price_changes: 'var(--color-layer-sop-price-changes)',
-  sop_customer_inventory: 'var(--color-layer-sop-cust-inv)',
-  sop_competition: 'var(--color-layer-sop-competition)',
-  sop_advertising_media: 'var(--color-layer-sop-adv-media)',
-  sop_weather: 'var(--color-layer-sop-weather)',
-  sop_distribution: 'var(--color-layer-sop-distribution)',
-  sop_promo: 'var(--color-layer-sop-promo)',
-  sop_delist: 'var(--color-layer-sop-delist)',
-  other: 'var(--color-layer-other)',
-};
+import { LAYER_COLORS } from '../../constants/demandLayerColors';
 
 const MAX_NON_BASELINE_DRIVERS = 6;
 

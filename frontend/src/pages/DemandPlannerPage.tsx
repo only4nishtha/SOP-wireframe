@@ -25,7 +25,10 @@ import {
   useBuildupVisibility,
 } from '../components/charts/BuildupChart';
 import { DrillToolbar } from '../components/charts/DrillToolbar';
-import { WaterfallChart } from '../components/charts/WaterfallChart';
+import {
+  ForecastBridgeChart,
+  ForecastBridgeHeaderControls,
+} from '../components/charts/ForecastBridgeChart';
 import { TreemapChart } from '../components/charts/TreemapChart';
 import {
   ForecastHealthChart,
@@ -56,11 +59,11 @@ import { ExportReportModal } from '../components/exports/ExportReportModal';
 import { ChartExportConfig } from '../components/charts/ChartDownloadMenu';
 import {
   buildBuildupExportData,
+  buildForecastBridgeExportData,
   buildForecastHealthExportData,
   buildForecastTrendExportData,
   buildStackedBarExportData,
   buildTreemapExportData,
-  buildWaterfallExportData,
 } from '../exports/chartExport';
 import { useFullscreen } from '../hooks/useFullscreen';
 import { metaService } from '../services/metaService';
@@ -125,6 +128,8 @@ export const DemandPlannerPage: React.FC = () => {
   const [barDrillOn, setBarDrillOn] = React.useState(false);
   const [treemapDrillOn, setTreemapDrillOn] = React.useState(false);
   const [healthView, setHealthView] = React.useState<ForecastHealthView>('accuracyBias');
+  const [bridgePeriod, setBridgePeriod] = React.useState<'fy' | 'ytd' | 'ytg'>('fy');
+  const [bridgeView, setBridgeView] = React.useState<'bridge' | 'drivers'>('bridge');
 
   const { appliedFilters, applyFilters, resetAll, syncWithGrain, replaceAppliedFilters } = useFilterStore();
   const { snapshotId, activeSnapshot, isSnapshotReadOnly, selectSnapshot } = useSnapshotController();
@@ -598,11 +603,22 @@ export const DemandPlannerPage: React.FC = () => {
           }),
   };
 
+  const activeBridgeData = chartData.forecastBridge.data?.[bridgePeriod];
+
+  const bridgeHeaderControls = (
+    <ForecastBridgeHeaderControls
+      period={bridgePeriod}
+      onChangePeriod={setBridgePeriod}
+      view={bridgeView}
+      onChangeView={setBridgeView}
+    />
+  );
+
   const waterfallExportConfig: ChartExportConfig = {
     chartId: 'chart-waterfall',
     area: 'ForecastBridge',
     title: cl.forecastBridge,
-    getSheetModel: () => buildWaterfallExportData(chartData.waterfall.data?.steps),
+    getSheetModel: () => buildForecastBridgeExportData(activeBridgeData, bridgeView),
   };
 
   const treemapExportConfig: ChartExportConfig = {
@@ -912,13 +928,15 @@ export const DemandPlannerPage: React.FC = () => {
               bridge: {
                 title: cl.forecastBridge,
                 subtitle: totalRangeText,
+                headerAction: bridgeHeaderControls,
                 exportConfig: waterfallExportConfig,
                 content: (
-                  <WaterfallChart
-                    data={chartData.waterfall.data?.steps}
-                    isLoading={chartData.waterfall.isLoading}
-                    isError={chartData.waterfall.isError}
-                    onRetry={chartData.waterfall.refetch}
+                  <ForecastBridgeChart
+                    data={activeBridgeData}
+                    view={bridgeView}
+                    isLoading={chartData.forecastBridge.isLoading}
+                    isError={chartData.forecastBridge.isError}
+                    onRetry={chartData.forecastBridge.refetch}
                     isFullscreen={true}
                   />
                 ),
@@ -1048,14 +1066,17 @@ export const DemandPlannerPage: React.FC = () => {
             <ChartCard
               title={cl.forecastBridge}
               subtitle={totalRangeText}
+              stackedHeader
+              headerAction={bridgeHeaderControls}
               onToggleFullscreen={() => openFullscreen('chart-waterfall')}
               exportConfig={waterfallExportConfig}
             >
-              <WaterfallChart
-                data={chartData.waterfall.data?.steps}
-                isLoading={chartData.waterfall.isLoading}
-                isError={chartData.waterfall.isError}
-                onRetry={chartData.waterfall.refetch}
+              <ForecastBridgeChart
+                data={activeBridgeData}
+                view={bridgeView}
+                isLoading={chartData.forecastBridge.isLoading}
+                isError={chartData.forecastBridge.isError}
+                onRetry={chartData.forecastBridge.refetch}
               />
             </ChartCard>
 

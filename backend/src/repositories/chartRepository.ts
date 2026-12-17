@@ -14,6 +14,11 @@ import {
   StackedBarItem,
   WaterfallResponse,
   WaterfallStep,
+  ForecastBridgePeriodData,
+  ForecastBridgePeriodKey,
+  ForecastBridgeResponse,
+  ForecastBridgeStep,
+  ForecastBridgeDriverItem,
   TreemapResponse,
   TreemapNode,
   ProductLevel,
@@ -28,8 +33,12 @@ import {
 } from '../constants/buildupConfig';
 import {
   AbcdFilter,
+  DEMAND_LAYER_IDS,
   DEMAND_LAYER_TREE,
+  DemandLayerId,
+  L1_DEMAND_LAYER_IDS,
   PromoFilter,
+  createEmptyDemandLayers,
   getFuAbcdSegment,
   getPromoShareForCell,
 } from '../shared/demandLayers';
@@ -1174,6 +1183,176 @@ export class ChartRepository {
       currency: normCurr,
       grain: normGrain,
       hasWeeklyActuals: normGrain === 'week' ? hasWeeklyActuals : undefined,
+    };
+  }
+
+  async getForecastBridge(params: DataQueryParams = {}): Promise<ForecastBridgeResponse> {
+    const level = params.productLevel || 3;
+    const { activePeriods } = getPeriodsForGrain(
+      params.timeGrain as string,
+      params.from,
+      params.to,
+      params.snapshotId
+    );
+
+    const groups = aggregate({
+      scope: params.scope,
+      apg: params.apg,
+      level,
+      timeGrain: params.timeGrain as string,
+      measure: params.measure || params.uom,
+      currency: params.currency,
+      from: params.from,
+      to: params.to,
+      planningCycle: params.planningCycle,
+      snapshotId: params.snapshotId,
+      activity: params.activity,
+      promo: params.promo,
+      abcd: params.abcd,
+      layerScope: params.layerScope,
+      edits: params.edits,
+      userId: params.userId,
+      scenarioId: params.scenarioId,
+      itemIds: params.itemIds,
+      excludeCommitted: params.excludeCommitted,
+    });
+
+    const nodeById = new Map(DEMAND_LAYER_TREE.map((n) => [n.id, n]));
+
+    const buildSlice = (
+      period: ForecastBridgePeriodKey,
+      periods: typeof activePeriods
+    ): ForecastBridgePeriodData => {
+      if (periods.length === 0) {
+        return {
+          period,
+          hasPeriods: false,
+          periodLabels: [],
+          lastYearActuals: 0,
+          thisYearTotal: 0,
+          steps: [],
+          drivers: [],
+        };
+      }
+
+      const layerSums = createEmptyDemandLayers();
+      let lastYearActuals = 0;
+
+      for (const p of periods) {
+        for (const g of groups) {
+          const pLayers = g.periodDemandLayers[p.label];
+          if (pLayers) {
+            for (const id of DEMAND_LAYER_IDS) {
+              layerSums[id] += pLayers[id] ?? 0;
+            }
+          }
+          lastYearActuals += g.periodActualsPY1[p.label] ?? 0;
+        }
+      }
+
+      const thisYearTotal = L1_DEMAND_LAYER_IDS.reduce((s, id) => s + layerSums[id], 0);
+
+      // Split last year's actuals by this year's L1 layer mix, preserving exact sum
+      const lastYearByL1 = {} as Record<DemandLayerId, number>;
+      if (thisYearTotal !== 0) {
+        let allocated = 0;
+        const remainders: Array<{ id: DemandLayerId; rem: number }> = [];
+        for (const id of L1_DEMAND_LAYER_IDS) {
+          const exact = (lastYearActuals * layerSums[id]) / thisYearTotal;
+          const rounded = Math.round(exact);
+          lastYearByL1[id] = rounded;
+          allocated += rounded;
+          remainders.push({ id, rem: exact - rounded });
+        }
+        const diff = lastYearActuals - allocated;
+        if (diff !== 0) {
+          remainders.sort((a, b) =>
+            diff > 0 ? b.rem - a.rem : a.rem - b.rem
+          );
+          const targetId = remainders[0]?.id ?? 'ml_baseline';
+          lastYearByL1[targetId] += diff;
+        }
+      } else {
+        for (const id of L1_DEMAND_LAYER_IDS) {
+          lastYearByL1[id] = id === 'ml_baseline' ? lastYearActuals : 0;
+        }
+      }
+
+      const steps: ForecastBridgeStep[] = [
+        {
+          name: 'Last year actuals',
+          value: lastYearActuals,
+          type: 'total',
+        },
+        ...L1_DEMAND_LAYER_IDS.map((id): ForecastBridgeStep => {
+          const thisVal = layerSums[id];
+          const lastVal = lastYearByL1[id];
+          const delta = thisVal - lastVal;
+          const node = nodeById.get(id);
+          const topDrivers = node?.children?.length
+            ? [...node.children]
+                .sort((a, b) => Math.abs(layerSums[b]) - Math.abs(layerSums[a]))
+                .slice(0, 3)
+                .map((cid) => ({
+                  name: DEMAND_LAYER_LABELS[cid] ?? cid,
+                  value: layerSums[cid],
+                }))
+            : undefined;
+          return {
+            name: DEMAND_LAYER_LABELS[id] ?? id,
+            value: delta,
+            type: delta >= 0 ? 'increase' : 'decrease',
+            layerId: id,
+            lastYearValue: lastVal,
+            thisYearValue: thisVal,
+            topDrivers,
+          };
+        }),
+        {
+          name: 'This year forecast',
+          value: thisYearTotal,
+          type: 'total',
+        },
+      ];
+
+      const drivers: ForecastBridgeDriverItem[] = DEMAND_LAYER_TREE.map((node) => {
+        const value = layerSums[node.id] ?? 0;
+        const sharePct = thisYearTotal !== 0 ? +((value / thisYearTotal) * 100).toFixed(1) : 0;
+        const isSigned =
+          node.id === 'post_processing' ||
+          node.id === 'planner_overrides' ||
+          node.id === 'sop_adjustment' ||
+          node.parentId === 'sop_adjustment';
+        return {
+          id: node.id,
+          label: DEMAND_LAYER_LABELS[node.id] ?? node.id,
+          level: node.level,
+          parentId: node.parentId,
+          children: node.children,
+          value,
+          sharePct,
+          isSigned,
+        };
+      });
+
+      return {
+        period,
+        hasPeriods: true,
+        periodLabels: periods.map((p) => p.label),
+        lastYearActuals,
+        thisYearTotal,
+        steps,
+        drivers,
+      };
+    };
+
+    const ytdPeriods = activePeriods.filter((p) => p.isActual);
+    const ytgPeriods = activePeriods.filter((p) => !p.isActual);
+
+    return {
+      fy: buildSlice('fy', activePeriods),
+      ytd: buildSlice('ytd', ytdPeriods),
+      ytg: buildSlice('ytg', ytgPeriods),
     };
   }
 }

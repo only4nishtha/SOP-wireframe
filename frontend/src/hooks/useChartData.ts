@@ -8,7 +8,7 @@ import { useScenarioStore } from '../store/scenarioStore';
 import { useActivities } from './useActivities';
 import { getSnapshotById } from '@shared/snapshots';
 import { APG_DISPLAY_ORDER, APG_NORM_MAP } from '../constants/hierarchy';
-import { ActivityFuLine, ActivityScope, HierarchyNode, ProductLevelNum, TreemapNode } from '../types';
+import { ActivityFuLine, ActivityScope, ForecastBridgePeriodData, HierarchyNode, ProductLevelNum, TreemapNode } from '../types';
 import {
   toMeasureUnits,
   editMatchesFilters,
@@ -247,6 +247,12 @@ export function useChartData(hierarchyNodes: HierarchyNode[] = []) {
   const waterfallQuery = useQuery({
     queryKey: ['waterfall', ...keyPrefix],
     queryFn: () => chartService.getWaterfall(params),
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const forecastBridgeQuery = useQuery({
+    queryKey: ['forecast-bridge', ...keyPrefix],
+    queryFn: () => chartService.getForecastBridge(params),
     staleTime: 1000 * 60 * 5,
   });
 
@@ -598,11 +604,66 @@ export function useChartData(hierarchyNodes: HierarchyNode[] = []) {
       }
     : undefined;
 
+  const forecastBridgeData = useMemo(() => {
+    const raw = forecastBridgeQuery.data;
+    if (!raw) return undefined;
+    if (activeEditsList.length === 0) return raw;
+
+    const applyEditsToSlice = (slice: ForecastBridgePeriodData): ForecastBridgePeriodData => {
+      if (!slice.hasPeriods) return slice;
+      let delta = 0;
+      for (const edit of activeEditsList) {
+        if (edit.forecast && slice.periodLabels.some((lbl) => periodMatchesGrain(edit.period, lbl))) {
+          delta += toMeasureUnits(
+            edit.forecast,
+            measure,
+            edit.unitsPerCase || 12,
+            edit.price || 100,
+            edit.kgPerUnit || 0.5,
+            currency
+          );
+        }
+      }
+      if (delta === 0) return slice;
+
+      const thisYearTotal = slice.thisYearTotal + delta;
+      const steps = slice.steps.map((s, idx) => {
+        if (idx === slice.steps.length - 1 && s.type === 'total') {
+          return { ...s, value: thisYearTotal };
+        }
+        if (s.layerId === 'ml_baseline') {
+          const nextThisYear = (s.thisYearValue ?? 0) + delta;
+          const nextDelta = nextThisYear - (s.lastYearValue ?? 0);
+          return {
+            ...s,
+            thisYearValue: nextThisYear,
+            value: nextDelta,
+            type: (nextDelta >= 0 ? 'increase' : 'decrease') as 'increase' | 'decrease',
+          };
+        }
+        return s;
+      });
+      const drivers = slice.drivers.map((d) => {
+        const value = d.id === 'ml_baseline' ? d.value + delta : d.value;
+        const sharePct = thisYearTotal !== 0 ? +((value / thisYearTotal) * 100).toFixed(1) : 0;
+        return { ...d, value, sharePct };
+      });
+      return { ...slice, thisYearTotal, steps, drivers };
+    };
+
+    return {
+      fy: applyEditsToSlice(raw.fy),
+      ytd: applyEditsToSlice(raw.ytd),
+      ytg: applyEditsToSlice(raw.ytg),
+    };
+  }, [forecastBridgeQuery.data, activeEditsList, measure, currency]);
+
   return {
     forecastLine: { ...forecastLineQuery, data: forecastLineData },
     forecastLines: forecastLinesQuery,
     stackedBar: { ...stackedBarQuery, data: stackedBarData },
     waterfall: { ...waterfallQuery, data: waterfallData },
+    forecastBridge: { ...forecastBridgeQuery, data: forecastBridgeData },
     treemap: { ...treemapQuery, data: treemapData },
     buildup: buildupQuery,
     forecastHealth: forecastHealthQuery,
