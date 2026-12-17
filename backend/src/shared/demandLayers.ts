@@ -2,6 +2,8 @@ export type DemandLayerId =
   | 'ml_baseline'
   | 'innovation_repack'
   | 'new_products'
+  | 'special_pack'
+  | 'mixed_brand'
   | 'repack'
   | 'gifting'
   | 'shipper'
@@ -33,9 +35,11 @@ export const DEMAND_LAYER_TREE: DemandLayerNode[] = [
   {
     id: 'innovation_repack',
     level: 1,
-    children: ['new_products', 'repack', 'other_out_of_scope'],
+    children: ['new_products', 'special_pack', 'mixed_brand', 'repack', 'other_out_of_scope'],
   },
   { id: 'new_products', level: 2, parentId: 'innovation_repack' },
+  { id: 'special_pack', level: 2, parentId: 'innovation_repack' },
+  { id: 'mixed_brand', level: 2, parentId: 'innovation_repack' },
   {
     id: 'repack',
     level: 2,
@@ -143,8 +147,7 @@ export function computeDemandLayersForCell(input: DemandLayerCellInput): DemandL
   // Innovation & repack: specialPack + mixedBrand + small share of selected
   const newProducts = absSel * (0.004 + 0.008 * hashUnit(`${seed}|new_products`));
   const otherOos = absSel * (0.002 + 0.004 * hashUnit(`${seed}|other_oos`));
-  const repackExtra = absSel * (0.003 + 0.007 * hashUnit(`${seed}|repack_extra`));
-  const repack = specialPack + mixedBrand + repackExtra;
+  const repack = absSel * (0.003 + 0.007 * hashUnit(`${seed}|repack_extra`));
 
   const giftingShare = 0.18 + 0.14 * hashUnit(`${seed}|gifting`);
   const shipperShare = 0.22 + 0.16 * hashUnit(`${seed}|shipper`);
@@ -152,7 +155,7 @@ export function computeDemandLayersForCell(input: DemandLayerCellInput): DemandL
   const shipper = repack * shipperShare;
   const regularRepack = repack - gifting - shipper;
 
-  const innovationRepack = newProducts + repack + otherOos;
+  const innovationRepack = newProducts + specialPack + mixedBrand + repack + otherOos;
 
   // Post-processing and planner overrides: small +/- shares of selected
   const postProcessing = selected * 0.015 * hashSigned(`${seed}|post_proc`);
@@ -178,6 +181,8 @@ export function computeDemandLayersForCell(input: DemandLayerCellInput): DemandL
   }
 
   out.new_products = newProducts;
+  out.special_pack = specialPack;
+  out.mixed_brand = mixedBrand;
   out.repack = repack;
   out.gifting = gifting;
   out.shipper = shipper;
@@ -201,13 +206,18 @@ export function computeDemandLayersForCell(input: DemandLayerCellInput): DemandL
 export function finalizeRoundedDemandLayers(
   raw: DemandLayerValues | undefined,
   totalHeaderRounded: number,
-  totalAssumptionsRounded: number
+  totalAssumptionsRounded: number,
+  specialPackRounded = 0,
+  mixedBrandRounded = 0
 ): DemandLayerValues {
   const out = createEmptyDemandLayers();
   if (!raw) {
+    out.special_pack = specialPackRounded;
+    out.mixed_brand = mixedBrandRounded;
+    out.innovation_repack = specialPackRounded + mixedBrandRounded;
     out.sop_adjustment = totalAssumptionsRounded;
     out.sop_promo = totalAssumptionsRounded;
-    out.ml_baseline = totalHeaderRounded - totalAssumptionsRounded;
+    out.ml_baseline = totalHeaderRounded - out.innovation_repack - totalAssumptionsRounded;
     return out;
   }
 
@@ -217,8 +227,11 @@ export function finalizeRoundedDemandLayers(
   out.repack = out.gifting + out.shipper + out.regular_repack;
 
   out.new_products = Math.round(raw.new_products || 0);
+  out.special_pack = specialPackRounded;
+  out.mixed_brand = mixedBrandRounded;
   out.other_out_of_scope = Math.round(raw.other_out_of_scope || 0);
-  out.innovation_repack = out.new_products + out.repack + out.other_out_of_scope;
+  out.innovation_repack =
+    out.new_products + out.special_pack + out.mixed_brand + out.repack + out.other_out_of_scope;
 
   out.post_processing = Math.round(raw.post_processing || 0);
   out.planner_overrides = Math.round(raw.planner_overrides || 0);

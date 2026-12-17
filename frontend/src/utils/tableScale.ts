@@ -54,10 +54,10 @@ export function computeTableScale(
   }
 
   if (maxAbs >= 10_000_000) {
-    return { key: 'millions', divisor: 1_000_000, decimals: 2 };
+    return { key: 'millions', divisor: 1_000_000, decimals: 1 };
   }
   if (maxAbs >= 10_000) {
-    return { key: 'thousands', divisor: 1_000, decimals: 1 };
+    return { key: 'thousands', divisor: 1_000, decimals: 0 };
   }
   return { key: 'units', divisor: 1, decimals: 0 };
 }

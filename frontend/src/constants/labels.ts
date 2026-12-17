@@ -1166,6 +1166,8 @@ export const labels = {
       ml_baseline: 'ML baseline',
       innovation_repack: 'Innovation & repack',
       new_products: 'New products',
+      special_pack: 'Special pack',
+      mixed_brand: 'Mixed brand',
       repack: 'Repack',
       gifting: 'Gifting',
       shipper: 'Shipper',

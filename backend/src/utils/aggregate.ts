@@ -1086,7 +1086,9 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
       g.periodDemandLayers[k] = finalizeRoundedDemandLayers(
         g.periodDemandLayers[k],
         g.periodTotalAhead[k],
-        g.periodTotalAssumptions[k]
+        g.periodTotalAssumptions[k],
+        g.periodSpecialPack[k],
+        g.periodMixedBrand[k]
       );
       g.periodAf[k] = Math.round(g.periodAf[k] || 0);
 
