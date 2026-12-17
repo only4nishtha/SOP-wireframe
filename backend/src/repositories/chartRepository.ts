@@ -1244,15 +1244,22 @@ export class ChartRepository {
 
     const nodeById = new Map(DEMAND_LAYER_TREE.map((n) => [n.id, n]));
 
+    const defaultYear =
+      Number((activePeriods[0]?.end || activePeriods[0]?.start || '').slice(0, 4)) || 2026;
+
     const buildSlice = (
       period: ForecastBridgePeriodKey,
       periods: typeof activePeriods
     ): ForecastBridgePeriodData => {
+      const forecastYear =
+        Number((periods[0]?.end || periods[0]?.start || '').slice(0, 4)) || defaultYear;
+
       if (periods.length === 0) {
         return {
           period,
           hasPeriods: false,
           periodLabels: [],
+          forecastYear,
           lastYearActuals: 0,
           thisYearTotal: 0,
           steps: [],
@@ -1277,66 +1284,50 @@ export class ChartRepository {
 
       const thisYearTotal = L1_DEMAND_LAYER_IDS.reduce((s, id) => s + layerSums[id], 0);
 
-      // Split last year's actuals by this year's L1 layer mix, preserving exact sum
-      const lastYearByL1 = {} as Record<DemandLayerId, number>;
-      if (thisYearTotal !== 0) {
-        let allocated = 0;
-        const remainders: Array<{ id: DemandLayerId; rem: number }> = [];
-        for (const id of L1_DEMAND_LAYER_IDS) {
-          const exact = (lastYearActuals * layerSums[id]) / thisYearTotal;
-          const rounded = Math.round(exact);
-          lastYearByL1[id] = rounded;
-          allocated += rounded;
-          remainders.push({ id, rem: exact - rounded });
-        }
-        const diff = lastYearActuals - allocated;
-        if (diff !== 0) {
-          remainders.sort((a, b) =>
-            diff > 0 ? b.rem - a.rem : a.rem - b.rem
-          );
-          const targetId = remainders[0]?.id ?? 'ml_baseline';
-          lastYearByL1[targetId] += diff;
-        }
-      } else {
-        for (const id of L1_DEMAND_LAYER_IDS) {
-          lastYearByL1[id] = id === 'ml_baseline' ? lastYearActuals : 0;
-        }
-      }
+      const stepLayerIds = L1_DEMAND_LAYER_IDS.filter((id) => id !== 'ml_baseline');
+      const buildTopDrivers = (id: DemandLayerId) => {
+        const node = nodeById.get(id);
+        return node?.children?.length
+          ? [...node.children]
+              .sort((a, b) => Math.abs(layerSums[b]) - Math.abs(layerSums[a]))
+              .slice(0, 3)
+              .map((cid) => ({
+                name: DEMAND_LAYER_LABELS[cid] ?? cid,
+                value: layerSums[cid],
+              }))
+          : undefined;
+      };
 
       const steps: ForecastBridgeStep[] = [
         {
           name: 'Last year actuals',
           value: lastYearActuals,
           type: 'total',
+          isReference: true,
         },
-        ...L1_DEMAND_LAYER_IDS.map((id): ForecastBridgeStep => {
-          const thisVal = layerSums[id];
-          const lastVal = lastYearByL1[id];
-          const delta = thisVal - lastVal;
-          const node = nodeById.get(id);
-          const topDrivers = node?.children?.length
-            ? [...node.children]
-                .sort((a, b) => Math.abs(layerSums[b]) - Math.abs(layerSums[a]))
-                .slice(0, 3)
-                .map((cid) => ({
-                  name: DEMAND_LAYER_LABELS[cid] ?? cid,
-                  value: layerSums[cid],
-                }))
-            : undefined;
+        {
+          name: DEMAND_LAYER_LABELS.ml_baseline ?? 'ML baseline',
+          value: layerSums.ml_baseline,
+          type: 'total',
+          layerId: 'ml_baseline',
+          thisYearValue: layerSums.ml_baseline,
+        },
+        ...stepLayerIds.map((id): ForecastBridgeStep => {
+          const val = layerSums[id];
           return {
             name: DEMAND_LAYER_LABELS[id] ?? id,
-            value: delta,
-            type: delta >= 0 ? 'increase' : 'decrease',
+            value: val,
+            type: val >= 0 ? 'increase' : 'decrease',
             layerId: id,
-            lastYearValue: lastVal,
-            thisYearValue: thisVal,
-            topDrivers,
+            thisYearValue: val,
+            topDrivers: buildTopDrivers(id),
           };
         }),
         {
-          name: 'This year forecast',
+          name: `${forecastYear} Total header forecast`,
           value: thisYearTotal,
           type: 'total',
+          thisYearValue: thisYearTotal,
         },
       ];
 
@@ -1364,6 +1355,7 @@ export class ChartRepository {
         period,
         hasPeriods: true,
         periodLabels: periods.map((p) => p.label),
+        forecastYear,
         lastYearActuals,
         thisYearTotal,
         steps,

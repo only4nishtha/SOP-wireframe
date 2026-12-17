@@ -192,9 +192,19 @@ export function computeDemandLayersForCell(input: DemandLayerCellInput): DemandL
     out.sop_price_changes = priceChanges;
 
     let otherSum = delist + priceChanges;
+    const sopWeights: Partial<Record<DemandLayerId, [number, number]>> = {
+      sop_new_product_innovation: [0.024, 0.016],
+      sop_customer_events: [0.018, 0.012],
+      sop_distribution: [0.014, 0.010],
+      sop_advertising_media: [0.011, 0.008],
+      sop_customer_inventory: [0.008, 0.007],
+      sop_competition: [0.005, 0.005],
+      sop_weather: [0.003, 0.004],
+    };
     for (const id of SOP_REASON_IDS) {
       if (id === 'sop_delist' || id === 'sop_price_changes' || id === 'sop_promo') continue;
-      const val = baseScale * (0.010 + 0.010 * hashUnit(`${seed}|${id}`));
+      const [baseW, spreadW] = sopWeights[id] ?? [0.010, 0.010];
+      const val = baseScale * (baseW + spreadW * hashUnit(`${seed}|${id}`));
       out[id] = val;
       otherSum += val;
     }

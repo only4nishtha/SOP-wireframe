@@ -276,25 +276,53 @@ export function buildForecastBridgeExportData(
   if (!data || !data.hasPeriods) {
     return { headers: ['Step', 'Value'], rows: [] };
   }
+  const forecastYear = data.forecastYear ?? 2026;
   if (view === 'drivers') {
-    const headers = ['Layer', 'Level', cl.bridgeThisYearCol, cl.bridgeShareCol];
-    const rows = data.drivers.map((d) => [
+    const headers = ['Layer', 'Level', cl.bridgeValueCol, cl.bridgeShareCol];
+    const rows: Array<Array<string | number | null>> = data.drivers.map((d) => [
       labels.demandLayers.layers[d.id] ?? d.label,
       `L${d.level}`,
       d.value,
       d.sharePct / 100,
     ]);
+    rows.push([cl.bridgeThisYearForecast, 'Total', data.thisYearTotal, 1]);
     return { headers, rows, percentCols: [3] };
   }
-  const headers = ['Step', 'Type', cl.bridgeLastYearCol, cl.bridgeThisYearCol, cl.bridgeChangeCol];
-  const rows = data.steps.map((s) => [
-    s.layerId ? (labels.demandLayers.layers[s.layerId] ?? s.name) : s.name,
-    s.type,
-    s.lastYearValue ?? (s.type === 'total' && s.name === 'Last year actuals' ? s.value : null),
-    s.thisYearValue ?? (s.type === 'total' && s.name === 'This year forecast' ? s.value : null),
-    s.value,
-  ]);
-  return { headers, rows };
+  const diffVsLy = data.thisYearTotal - data.lastYearActuals;
+  const pctVsLy =
+    data.lastYearActuals !== 0
+      ? (diffVsLy / Math.abs(data.lastYearActuals))
+      : null;
+  const headers = [
+    'Step',
+    'Type',
+    cl.bridgeValueCol,
+    cl.bridgeShareCol,
+    cl.bridgeVsLastYearCol,
+    cl.bridgeVsLastYearPctCol,
+  ];
+  const rows: Array<Array<string | number | null>> = data.steps.map((s, idx) => {
+    const isRef = Boolean(s.isReference || idx === 0);
+    const isClosing = idx === data.steps.length - 1;
+    const name = isRef
+      ? cl.bridgeLastYearActuals
+      : isClosing
+        ? cl.bridgeTotalHeaderForecastYear(forecastYear)
+        : s.layerId
+          ? (labels.demandLayers.layers[s.layerId] ?? s.name)
+          : s.name;
+    const stepType = isRef ? 'reference' : isClosing ? 'total' : s.layerId === 'ml_baseline' ? 'baseline' : s.type;
+    const share = isRef ? null : data.thisYearTotal !== 0 ? s.value / data.thisYearTotal : 0;
+    return [
+      name,
+      stepType,
+      s.value,
+      share,
+      isClosing ? diffVsLy : null,
+      isClosing ? pctVsLy : null,
+    ];
+  });
+  return { headers, rows, percentCols: [3, 5] };
 }
 
 export function buildTreemapExportData(items?: TreemapNode[]): ChartSheetModel {

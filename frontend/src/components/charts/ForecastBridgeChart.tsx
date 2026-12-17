@@ -8,6 +8,8 @@ import {
   Tooltip,
   CartesianGrid,
   Cell,
+  LabelList,
+  Customized,
 } from 'recharts';
 import { ChevronDown, ChevronRight, Info } from 'lucide-react';
 import { DemandLayerId } from '@shared/demandLayers';
@@ -32,13 +34,26 @@ import {
 } from '../../utils/xAxisLabels';
 
 const COLORS = {
-  baseline: 'var(--color-wf-baseline)',
+  reference: 'var(--color-chart-muted-accent)',
+  baseline: LAYER_COLORS.ml_baseline,
   increase: 'var(--color-wf-increase)',
-  decrease: 'var(--color-wf-decrease)',
+  decrease: 'var(--color-negative)',
   final: 'var(--color-wf-final)',
   grid: 'var(--color-chart-grid)',
   axis: 'var(--color-text-secondary)',
 };
+
+function formatDriverValue(value: number, measure?: string, currency?: string): string {
+  const abs = Math.abs(value);
+  const decimals = abs >= 1_000_000 ? 2 : abs >= 1_000 ? 1 : 0;
+  return formatCompactNumber(value, {
+    isNeutral: true,
+    withSign: false,
+    decimals,
+    measure,
+    currency,
+  });
+}
 
 const MAX_ITEMS = 8;
 
@@ -203,67 +218,63 @@ const CustomHorizontalYAxisTick = (props: any) => {
   );
 };
 
-/** Custom bar shape that draws a clear zigzag axis-break mark on total bars when axisMin > 0. */
-const BreakableBarShape = (props: any) => {
-  const { x, y, width, height, fill, payload, hasAxisBreak, isHorizontal } = props;
-  if (!width || !height || width <= 0 || height <= 0) return null;
-
-  const showBreak = Boolean(hasAxisBreak && payload?.isTotal);
-  if (!showBreak) {
-    return <rect x={x} y={y} width={width} height={height} fill={fill} rx={2} ry={2} />;
-  }
+/** Simple bar shape that ensures non-zero thin steps remain at least 2px visible. */
+const BridgeBarShape = (props: any) => {
+  const { x, y, width, height, fill, payload, isHorizontal } = props;
+  if (x === undefined || y === undefined) return null;
+  const hasValue = payload && payload.rawDelta !== 0;
 
   if (isHorizontal) {
-    const breakX = x + Math.min(14, width * 0.35);
-    const midY = y + height / 2;
-    const bandW = 5;
+    const w = hasValue ? Math.max(width || 0, 2) : width || 0;
+    if (!w || w <= 0 || !height || height <= 0) return null;
+    return <rect x={x} y={y} width={w} height={height} fill={fill} rx={2} ry={2} />;
+  }
+
+  const h = hasValue ? Math.max(height || 0, 2) : height || 0;
+  if (!width || width <= 0 || !h || h <= 0) return null;
+  const adjustedY = h > (height || 0) ? y - (h - (height || 0)) : y;
+  return <rect x={x} y={adjustedY} width={width} height={h} fill={fill} rx={2} ry={2} />;
+};
+
+/** Draws a dashed separator between Last year actuals (bar 0) and ML baseline (bar 1). */
+const BridgeSeparator = (props: any) => {
+  const { formattedGraphicalItems, offset, isHorizontal } = props;
+  if (!formattedGraphicalItems || !offset) return null;
+  const heightBar = formattedGraphicalItems.find(
+    (item: any) => item?.props?.dataKey === 'height'
+  );
+  const bars = heightBar?.props?.data;
+  if (!Array.isArray(bars) || bars.length < 2) return null;
+  const b0 = bars[0];
+  const b1 = bars[1];
+  if (!b0 || !b1) return null;
+
+  if (isHorizontal) {
+    const sepY = (b0.y + b0.height + b1.y) / 2;
     return (
-      <g>
-        <rect x={x} y={y} width={width} height={height} fill={fill} rx={2} ry={2} />
-        <polygon
-          points={`${breakX - bandW / 2},${y} ${breakX + bandW / 2},${y} ${breakX + bandW / 2 + 3},${midY} ${breakX + bandW / 2},${y + height} ${breakX - bandW / 2},${y + height} ${breakX - bandW / 2 + 3},${midY}`}
-          fill="var(--color-surface)"
-        />
-        <polyline
-          points={`${breakX - bandW / 2},${y} ${breakX - bandW / 2 + 3},${midY} ${breakX - bandW / 2},${y + height}`}
-          fill="none"
-          stroke={COLORS.axis}
-          strokeWidth={1.2}
-        />
-        <polyline
-          points={`${breakX + bandW / 2},${y} ${breakX + bandW / 2 + 3},${midY} ${breakX + bandW / 2},${y + height}`}
-          fill="none"
-          stroke={COLORS.axis}
-          strokeWidth={1.2}
-        />
-      </g>
+      <line
+        x1={offset.left}
+        x2={offset.left + offset.width}
+        y1={sepY}
+        y2={sepY}
+        stroke="var(--color-border)"
+        strokeWidth={1.5}
+        strokeDasharray="4 3"
+      />
     );
   }
 
-  // Vertical bar: zigzag near bottom of the bar
-  const breakY = y + height - Math.min(14, height * 0.35);
-  const midX = x + width / 2;
-  const bandH = 5;
+  const sepX = (b0.x + b0.width + b1.x) / 2;
   return (
-    <g>
-      <rect x={x} y={y} width={width} height={height} fill={fill} rx={2} ry={2} />
-      <polygon
-        points={`${x},${breakY - bandH / 2} ${midX},${breakY - bandH / 2 - 3} ${x + width},${breakY - bandH / 2} ${x + width},${breakY + bandH / 2} ${midX},${breakY + bandH / 2 - 3} ${x},${breakY + bandH / 2}`}
-        fill="var(--color-surface)"
-      />
-      <polyline
-        points={`${x},${breakY - bandH / 2} ${midX},${breakY - bandH / 2 - 3} ${x + width},${breakY - bandH / 2}`}
-        fill="none"
-        stroke={COLORS.axis}
-        strokeWidth={1.2}
-      />
-      <polyline
-        points={`${x},${breakY + bandH / 2} ${midX},${breakY + bandH / 2 - 3} ${x + width},${breakY + bandH / 2}`}
-        fill="none"
-        stroke={COLORS.axis}
-        strokeWidth={1.2}
-      />
-    </g>
+    <line
+      x1={sepX}
+      x2={sepX}
+      y1={offset.top}
+      y2={offset.top + offset.height}
+      stroke="var(--color-border)"
+      strokeWidth={1.5}
+      strokeDasharray="4 3"
+    />
   );
 };
 
@@ -438,12 +449,7 @@ const DriversView: React.FC<{
           const barWidthPct = (Math.abs(row.value) / span) * 100;
           const barLeftPct = isNeg ? Math.max(0, zeroPct - barWidthPct) : zeroPct;
           const indentPx = row.indentLevel === 1 ? 0 : row.indentLevel === 2 ? 14 : 28;
-          const valFormatted = formatCompactNumber(row.value, {
-            measure,
-            currency,
-            withSign: row.isSigned,
-            isNeutral: !row.isSigned,
-          });
+          const valFormatted = formatDriverValue(row.value, measure, currency);
           const shareFormatted = `${row.sharePct.toFixed(1)}%`;
 
           return (
@@ -550,13 +556,8 @@ const DriversView: React.FC<{
           )}
           <div className="flex justify-between gap-4 pt-0.5">
             <span className="text-text-secondary">{labels.charts.bridgeThisYearCol}</span>
-            <span className="font-semibold tabular-nums text-text-primary">
-              {formatCompactNumber(hoveredRow.value, {
-                measure,
-                currency,
-                withSign: hoveredRow.isSigned,
-                isNeutral: !hoveredRow.isSigned,
-              })}
+            <span className={`font-semibold tabular-nums ${hoveredRow.value < 0 ? 'text-negative' : 'text-text-primary'}`}>
+              {formatDriverValue(hoveredRow.value, measure, currency)}
             </span>
           </div>
           <div className="flex justify-between gap-4">
@@ -572,12 +573,8 @@ const DriversView: React.FC<{
       <div className="shrink-0 mt-1 pt-1.5 border-t border-border flex items-center justify-between px-1.5 text-xs font-semibold text-text-primary">
         <span>{labels.charts.bridgeThisYearForecast}</span>
         <div className="flex items-center gap-1.5 tabular-nums">
-          <span>
-            {formatCompactNumber(data.thisYearTotal, {
-              isNeutral: true,
-              measure,
-              currency,
-            })}
+          <span className={data.thisYearTotal < 0 ? 'text-negative' : ''}>
+            {formatDriverValue(data.thisYearTotal, measure, currency)}
           </span>
           <span className="text-[10.5px] font-medium text-text-secondary w-[42px] text-right">
             100.0%
@@ -647,70 +644,77 @@ export const ForecastBridgeChart: React.FC<ForecastBridgeChartProps> = ({
 
   // Bridge view
   const cappedSteps = capBridgeSteps(data.steps);
-  const middleNonZero = cappedSteps
-    .slice(1, -1)
-    .filter((s) => s.value !== 0)
-    .map((s) => Math.abs(s.value));
-  const smallestDelta = middleNonZero.length > 0 ? Math.min(...middleNonZero) : 0;
-
-  // Compute running totals to decide if y-axis break is needed
-  const runningValues: number[] = [];
-  let running = 0;
-  for (let i = 0; i < cappedSteps.length; i++) {
-    const s = cappedSteps[i];
-    if (s.type === 'total') {
-      running = s.value;
-      runningValues.push(s.value);
-    } else {
-      running += s.value;
-      runningValues.push(running);
-    }
-  }
-  const minRunning = Math.min(...runningValues);
-  const maxRunning = Math.max(...runningValues);
-  const range = maxRunning - minRunning;
-
-  const needsAxisBreak =
-    minRunning > 0 &&
-    maxRunning > 0 &&
-    ((smallestDelta > 0 && smallestDelta / maxRunning < 0.03) ||
-      range / maxRunning < 0.35);
-
-  const axisMin = needsAxisBreak
-    ? Math.max(0, Math.floor(minRunning - Math.max(range, maxRunning * 0.02) * 0.28))
-    : 0;
-  const hasAxisBreak = axisMin > 0;
+  const forecastYear = data.forecastYear ?? 2026;
+  const thisYearTotal = data.thisYearTotal;
+  const lastYearActuals = data.lastYearActuals;
+  const diffVsLy = thisYearTotal - lastYearActuals;
+  const pctVsLy =
+    lastYearActuals !== 0 ? (diffVsLy / Math.abs(lastYearActuals)) * 100 : null;
 
   let cur = 0;
   const processedData = cappedSteps.map((step, idx) => {
+    const isReference = Boolean(step.isReference || idx === 0);
+    const isBaseline = !isReference && step.layerId === 'ml_baseline';
+    const isClosing = idx === cappedSteps.length - 1;
+    const isStep = !isReference && !isBaseline && !isClosing;
+
     let base = 0;
     let height = Math.abs(step.value);
 
-    if (step.type === 'total') {
-      base = hasAxisBreak ? axisMin : 0;
-      height = Math.max(0, step.value - base);
+    if (isReference || isClosing) {
+      base = 0;
+      height = Math.max(0, step.value);
+    } else if (isBaseline) {
+      base = 0;
+      height = Math.max(0, step.value);
       cur = step.value;
-    } else if (step.type === 'decrease') {
-      cur -= height;
-      base = cur;
+    } else if (step.value < 0) {
+      cur += step.value;
+      base = Math.max(0, cur);
+      height = Math.abs(step.value);
     } else {
-      base = cur;
-      cur += height;
+      base = Math.max(0, cur);
+      height = step.value;
+      cur += step.value;
     }
 
-    const displayName =
-      idx === 0
-        ? cl.bridgeLastYearActuals
-        : idx === cappedSteps.length - 1
-          ? cl.bridgeThisYearForecast
-          : step.layerId
-            ? labels.demandLayers.layers[step.layerId] ?? step.name
-            : step.name;
+    const displayName = isReference
+      ? cl.bridgeLastYearActuals
+      : isClosing
+        ? cl.bridgeTotalHeaderForecastYear(forecastYear)
+        : step.layerId
+          ? labels.demandLayers.layers[step.layerId] ?? step.name
+          : step.name;
 
-    let color = COLORS.baseline;
-    if (step.type === 'increase') color = COLORS.increase;
-    else if (step.type === 'decrease') color = COLORS.decrease;
-    else if (idx === cappedSteps.length - 1) color = COLORS.final;
+    let color = COLORS.reference;
+    if (isClosing) color = COLORS.final;
+    else if (isBaseline) color = COLORS.baseline;
+    else if (isStep && step.value < 0) color = COLORS.decrease;
+    else if (step.layerId) color = LAYER_COLORS[step.layerId] ?? COLORS.increase;
+    else if (isStep) color = COLORS.increase;
+
+    const sharePct = isReference
+      ? null
+      : isClosing
+        ? 100
+        : thisYearTotal !== 0
+          ? (step.value / thisYearTotal) * 100
+          : 0;
+
+    const labelLine1 = isStep
+      ? formatCompactNumber(step.value, { withSign: true, measure, currency })
+      : formatCompactNumber(step.value, { isNeutral: true, measure, currency });
+
+    let labelLine2 = '';
+    if (isClosing) {
+      const diffStr = formatCompactNumber(diffVsLy, { withSign: true, measure, currency });
+      labelLine2 =
+        pctVsLy !== null
+          ? `${diffStr} (${pctVsLy >= 0 ? '+' : ''}${pctVsLy.toFixed(1)}%)`
+          : diffStr;
+    } else if (sharePct !== null) {
+      labelLine2 = `${sharePct.toFixed(1)}%`;
+    }
 
     return {
       name: displayName,
@@ -720,19 +724,24 @@ export const ForecastBridgeChart: React.FC<ForecastBridgeChartProps> = ({
       totalValue: step.value,
       type: step.type,
       color,
-      isTotal: step.type === 'total',
+      isReference,
+      isBaseline,
+      isClosing,
+      isStep,
+      isTotal: isReference || isBaseline || isClosing,
+      sharePct,
+      labelLine1,
+      labelLine2,
       layerId: step.layerId,
-      lastYearValue: step.lastYearValue,
-      thisYearValue: step.thisYearValue,
       topDrivers: step.topDrivers,
     };
   });
 
   const compactLegendItems: CompactLegendItem[] = [
-    { id: 'lastYear', label: cl.bridgeLastYearActuals, color: COLORS.baseline, kind: 'square' },
-    { id: 'increase', label: 'Increase', color: COLORS.increase, kind: 'square' },
+    { id: 'lastYear', label: cl.bridgeLastYearActuals, color: COLORS.reference, kind: 'square' },
+    { id: 'mlBaseline', label: labels.demandLayers.layers.ml_baseline, color: COLORS.baseline, kind: 'square' },
     { id: 'decrease', label: 'Decrease', color: COLORS.decrease, kind: 'square' },
-    { id: 'thisYear', label: cl.bridgeThisYearForecast, color: COLORS.final, kind: 'square' },
+    { id: 'thisYear', label: cl.bridgeTotalHeaderForecastYear(forecastYear), color: COLORS.final, kind: 'square' },
   ];
 
   const isHorizontal = plotSize.width > 0 && plotSize.width < 460;
@@ -761,10 +770,10 @@ export const ForecastBridgeChart: React.FC<ForecastBridgeChartProps> = ({
               data={processedData}
               margin={
                 isHorizontal
-                  ? { top: 6, right: 16, left: 4, bottom: 4 }
+                  ? { top: 8, right: 96, left: 4, bottom: 4 }
                   : isFullscreen
-                    ? { top: 14, right: 15, left: 0, bottom: xAxisLayout.bottomMargin }
-                    : { top: 4, right: 15, left: 0, bottom: xAxisLayout.bottomMargin }
+                    ? { top: 38, right: 28, left: 0, bottom: xAxisLayout.bottomMargin }
+                    : { top: 34, right: 28, left: 0, bottom: xAxisLayout.bottomMargin }
               }
               barSize={isHorizontal ? 20 : 48}
             >
@@ -778,7 +787,7 @@ export const ForecastBridgeChart: React.FC<ForecastBridgeChartProps> = ({
                 <>
                   <XAxis
                     type="number"
-                    domain={[hasAxisBreak ? axisMin : 0, 'auto']}
+                    domain={[0, (dataMax: number) => (dataMax > 0 ? Math.ceil(dataMax * 1.12) : 100)]}
                     tick={{ fontSize: 10.5, fill: COLORS.axis }}
                     tickLine={false}
                     axisLine={{ stroke: COLORS.grid }}
@@ -790,7 +799,7 @@ export const ForecastBridgeChart: React.FC<ForecastBridgeChartProps> = ({
                   <YAxis
                     type="category"
                     dataKey="name"
-                    width={116}
+                    width={120}
                     interval={0}
                     tick={<CustomHorizontalYAxisTick />}
                     tickLine={false}
@@ -808,7 +817,7 @@ export const ForecastBridgeChart: React.FC<ForecastBridgeChartProps> = ({
                     axisLine={{ stroke: COLORS.grid }}
                   />
                   <YAxis
-                    domain={[hasAxisBreak ? axisMin : 0, 'auto']}
+                    domain={[0, (dataMax: number) => (dataMax > 0 ? Math.ceil(dataMax * 1.12) : 100)]}
                     tick={{ fontSize: 12, fill: COLORS.axis }}
                     tickLine={false}
                     axisLine={{ stroke: COLORS.grid }}
@@ -824,21 +833,17 @@ export const ForecastBridgeChart: React.FC<ForecastBridgeChartProps> = ({
                 content={({ active, payload }) => {
                   if (!active || !payload || !payload.length) return null;
                   const item = payload[0].payload;
-                  const formattedMain = item.isTotal
-                    ? formatCompactNumber(item.totalValue, { isNeutral: true, measure, currency })
-                    : formatCompactNumber(item.rawDelta, { withSign: true, measure, currency });
+                  const formattedMain = item.labelLine1;
                   const drivers = item.topDrivers || [];
 
                   return (
                     <div className="bg-surface border border-border p-2.5 text-xs shadow-md rounded-card space-y-1.5 z-50 min-w-[215px]">
                       <div className="font-semibold text-text-primary border-b border-border pb-1 flex items-center justify-between gap-3">
                         <span className="flex items-center gap-1.5">
-                          {item.layerId && (
-                            <span
-                              className="w-2 h-2 rounded-[2px] shrink-0"
-                              style={{ backgroundColor: LAYER_COLORS[item.layerId as DemandLayerId] ?? item.color }}
-                            />
-                          )}
+                          <span
+                            className="w-2 h-2 rounded-[2px] shrink-0"
+                            style={{ backgroundColor: item.color }}
+                          />
                           <span>{item.name}</span>
                         </span>
                         <span
@@ -854,32 +859,27 @@ export const ForecastBridgeChart: React.FC<ForecastBridgeChartProps> = ({
                         </span>
                       </div>
 
-                      {!item.isTotal &&
-                        item.lastYearValue !== undefined &&
-                        item.thisYearValue !== undefined && (
-                          <div className="space-y-0.5 text-[11px]">
-                            <div className="flex justify-between gap-3">
-                              <span className="text-text-secondary">{cl.bridgeLastYearCol}</span>
-                              <span className="font-medium tabular-nums text-text-primary">
-                                {formatCompactNumber(item.lastYearValue, {
-                                  isNeutral: true,
-                                  measure,
-                                  currency,
-                                })}
-                              </span>
-                            </div>
-                            <div className="flex justify-between gap-3">
-                              <span className="text-text-secondary">{cl.bridgeThisYearCol}</span>
-                              <span className="font-medium tabular-nums text-text-primary">
-                                {formatCompactNumber(item.thisYearValue, {
-                                  isNeutral: true,
-                                  measure,
-                                  currency,
-                                })}
-                              </span>
-                            </div>
-                          </div>
-                        )}
+                      {item.sharePct !== null && (
+                        <div className="flex justify-between gap-3 text-[11px]">
+                          <span className="text-text-secondary">{cl.bridgeShareCol}</span>
+                          <span className="font-medium tabular-nums text-text-primary">
+                            {item.sharePct.toFixed(1)}%
+                          </span>
+                        </div>
+                      )}
+
+                      {item.isClosing && (
+                        <div className="flex justify-between gap-3 text-[11px]">
+                          <span className="text-text-secondary">{cl.bridgeVsLastYearCol}</span>
+                          <span
+                            className={`font-semibold tabular-nums ${
+                              diffVsLy >= 0 ? 'text-positive' : 'text-negative'
+                            }`}
+                          >
+                            {item.labelLine2}
+                          </span>
+                        </div>
+                      )}
 
                       {drivers.length > 0 && (
                         <div className="space-y-1 pt-0.5 border-t border-border/60">
@@ -909,17 +909,109 @@ export const ForecastBridgeChart: React.FC<ForecastBridgeChartProps> = ({
                 stroke="none"
                 isAnimationActive={false}
                 shape={(barProps: any) => (
-                  <BreakableBarShape
-                    {...barProps}
-                    hasAxisBreak={hasAxisBreak}
-                    isHorizontal={isHorizontal}
-                  />
+                  <BridgeBarShape {...barProps} isHorizontal={isHorizontal} />
                 )}
               >
                 {processedData.map((entry, index) => (
                   <Cell key={`cell-${index}`} fill={entry.color} />
                 ))}
+                <LabelList
+                  dataKey="height"
+                  content={(labelProps: any) => {
+                    const { x, y, width, height, index } = labelProps;
+                    const entry = processedData[index];
+                    if (!entry || x === undefined || y === undefined) return null;
+                    const isNegStep = entry.isStep && entry.rawDelta < 0;
+
+                    if (isHorizontal) {
+                      const barW = entry.rawDelta !== 0 ? Math.max(width || 0, 2) : width || 0;
+                      const labelX = x + barW + 6;
+                      const centerY = y + (height || 0) / 2;
+                      return (
+                        <g>
+                          <text
+                            x={labelX}
+                            y={entry.labelLine2 ? centerY - 3 : centerY + 3}
+                            textAnchor="start"
+                            fontSize={10}
+                            fontWeight={600}
+                            fill={isNegStep ? COLORS.decrease : 'var(--color-text-primary)'}
+                          >
+                            {entry.labelLine1}
+                          </text>
+                          {entry.labelLine2 && (
+                            <text
+                              x={labelX}
+                              y={centerY + 8}
+                              textAnchor="start"
+                              fontSize={9.5}
+                              fontWeight={500}
+                              fill={
+                                entry.isClosing
+                                  ? diffVsLy >= 0
+                                    ? 'var(--color-positive)'
+                                    : COLORS.decrease
+                                  : isNegStep
+                                    ? COLORS.decrease
+                                    : COLORS.axis
+                              }
+                            >
+                              {entry.labelLine2}
+                            </text>
+                          )}
+                        </g>
+                      );
+                    }
+
+                    const cx = x + (width || 0) / 2;
+                    const placeBelow = isNegStep && entry.base > 0;
+                    const line1Y = placeBelow
+                      ? y + (height || 0) + 12
+                      : y - (entry.labelLine2 ? 16 : 5);
+                    const line2Y = placeBelow ? y + (height || 0) + 23 : y - 5;
+
+                    return (
+                      <g>
+                        <text
+                          x={cx}
+                          y={line1Y}
+                          textAnchor="middle"
+                          fontSize={isFullscreen ? 11 : 10}
+                          fontWeight={600}
+                          fill={isNegStep ? COLORS.decrease : 'var(--color-text-primary)'}
+                        >
+                          {entry.labelLine1}
+                        </text>
+                        {entry.labelLine2 && (
+                          <text
+                            x={cx}
+                            y={line2Y}
+                            textAnchor="middle"
+                            fontSize={isFullscreen ? 10 : 9.5}
+                            fontWeight={500}
+                            fill={
+                              entry.isClosing
+                                ? diffVsLy >= 0
+                                  ? 'var(--color-positive)'
+                                  : COLORS.decrease
+                                : isNegStep
+                                  ? COLORS.decrease
+                                  : COLORS.axis
+                            }
+                          >
+                            {entry.labelLine2}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  }}
+                />
               </Bar>
+              <Customized
+                component={(chartProps: any) => (
+                  <BridgeSeparator {...chartProps} isHorizontal={isHorizontal} />
+                )}
+              />
             </BarChart>
           </ResponsiveContainer>
         </div>

@@ -244,6 +244,7 @@ export interface ForecastBridgeStep extends WaterfallStep {
   layerId?: DemandLayerId;
   lastYearValue?: number;
   thisYearValue?: number;
+  isReference?: boolean;
 }
 
 export interface ForecastBridgeDriverItem {
@@ -261,6 +262,7 @@ export interface ForecastBridgePeriodData {
   period: ForecastBridgePeriodKey;
   hasPeriods: boolean;
   periodLabels: string[];
+  forecastYear: number;
   lastYearActuals: number;
   thisYearTotal: number;
   steps: ForecastBridgeStep[];
