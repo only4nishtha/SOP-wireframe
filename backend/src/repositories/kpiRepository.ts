@@ -39,28 +39,12 @@ export class KpiRepository {
 
       const bMap = new Map(kpisB.map(b => [b.key, b]));
 
+      const COMPARE_TOTAL_KEYS = new Set(['total_forecast', 'actuals_ytd', 'forecast_ytg']);
       return kpisA.map(itemA => {
-        const itemB = bMap.get(itemA.key);
-        if (itemA.key === 'opportunity_risk') {
-          const oppA = itemA.opportunityValue ?? null;
-          const oppB = itemB?.opportunityValue ?? null;
-          const riskA = itemA.riskValue ?? null;
-          const riskB = itemB?.riskValue ?? null;
-          return {
-            ...itemA,
-            opportunityCompareValue: oppB,
-            opportunityDelta: oppA !== null && oppB !== null ? Math.round(oppB - oppA) : null,
-            opportunityPctChange: oppA !== null && oppB !== null && oppA !== 0
-              ? +(((oppB - oppA) / Math.abs(oppA)) * 100).toFixed(1)
-              : null,
-            riskCompareValue: riskB,
-            riskDelta: riskA !== null && riskB !== null ? Math.round(riskB - riskA) : null,
-            riskPctChange: riskA !== null && riskB !== null && riskA !== 0
-              ? +(((riskB - riskA) / Math.abs(riskA)) * 100).toFixed(1)
-              : null,
-            compareTo: cycleB,
-          };
+        if (!COMPARE_TOTAL_KEYS.has(itemA.key)) {
+          return itemA;
         }
+        const itemB = bMap.get(itemA.key);
         const valA = itemA.value;
         const valB = itemB?.value ?? null;
         let delta: number | null = null;
@@ -198,9 +182,17 @@ export class KpiRepository {
     // 8. MoM growth (follows timeGrain)
     const grainLabelName = normGrain === 'half' ? 'half' : normGrain;
     const prevPeriodTitle = `Growth vs previous ${grainLabelName}`;
+    const formatBenchmarkPeriod = (label: string): string => {
+      const m = label.match(/^([A-Za-z0-9]+)\s+(\d{2})$/);
+      if (m) return `${m[1]} 20${m[2]}`;
+      const fy = label.match(/^FY(\d{2})$/i);
+      if (fy) return `20${fy[1]}`;
+      return label;
+    };
 
     let growthPrev: number | null = null;
     let growthPrevRo: number | null = null;
+    let prevPeriodBenchmark: string | undefined;
     if (activePeriods.length >= 2) {
       const currP = activePeriods[activePeriods.length - 1];
       const prevP = activePeriods[activePeriods.length - 2];
@@ -212,6 +204,7 @@ export class KpiRepository {
       if (prevVal > 0) {
         growthPrev = +(((currVal - prevVal) / prevVal) * 100).toFixed(1);
         growthPrevRo = +((((currVal + currOpp + currRisk) - prevVal) / prevVal) * 100).toFixed(1);
+        prevPeriodBenchmark = `vs ${formatBenchmarkPeriod(prevP.label)}`;
       }
     } else if (activePeriods.length === 1) {
       const currP = activePeriods[0];
@@ -232,9 +225,29 @@ export class KpiRepository {
         if (prevVal > 0) {
           growthPrev = +(((currVal - prevVal) / prevVal) * 100).toFixed(1);
           growthPrevRo = +((((currVal + currOpp + currRisk) - prevVal) / prevVal) * 100).toFixed(1);
+          prevPeriodBenchmark = `vs ${formatBenchmarkPeriod(prevP.label)}`;
         }
       }
     }
+
+    const activeYears = Array.from(new Set(activePeriods.map(p => p.start.slice(0, 4))));
+    const selectedYearLabel = activeYears.length === 1 ? activeYears[0] : activeYears.join('–');
+    const priorYears = Array.from(
+      new Set(
+        activePeriods
+          .filter(p => Boolean(p.priorYearLabel))
+          .map(p => String(Number(p.start.slice(0, 4)) - 1))
+      )
+    );
+    const priorBenchmarkLabel =
+      priorYears.length === 1
+        ? priorYears[0] === '2025'
+          ? 'vs 2025 actuals'
+          : `vs ${priorYears[0]}`
+        : priorYears.length > 1
+          ? `vs ${priorYears.join('–')}`
+          : undefined;
+    const planBenchmarkLabel = selectedYearLabel ? `vs ${selectedYearLabel} plan target` : 'vs plan target';
 
     const numFormat = meas === 'value' ? 'currency' : 'number';
 
@@ -246,7 +259,7 @@ export class KpiRepository {
         format: numFormat,
         isNeutral: true,
         subValue: growthFy,
-        subLabel: 'vs last year',
+        subLabel: growthFy !== null ? priorBenchmarkLabel : undefined,
       },
       {
         key: 'actuals_ytd',
@@ -255,7 +268,7 @@ export class KpiRepository {
         format: numFormat,
         isNeutral: true,
         subValue: growthYtd,
-        subLabel: 'vs last year',
+        subLabel: growthYtd !== null ? priorBenchmarkLabel : undefined,
       },
       {
         key: 'forecast_ytg',
@@ -264,7 +277,7 @@ export class KpiRepository {
         format: numFormat,
         isNeutral: true,
         subValue: growthYtg,
-        subLabel: 'vs last year',
+        subLabel: growthYtg !== null ? priorBenchmarkLabel : undefined,
       },
       {
         key: 'vs_last_cycle',
@@ -273,7 +286,7 @@ export class KpiRepository {
         format: numFormat,
         growthType: vsLastCycleDiff === null ? 'neutral' : vsLastCycleDiff >= 0 ? 'positive' : 'negative',
         subValue: vsLastCyclePct,
-        subLabel: prevSnapshot ? `vs ${prevSnapshot.label}` : undefined,
+        subLabel: vsLastCyclePct !== null && prevSnapshot ? `vs ${prevSnapshot.label}` : undefined,
       },
       {
         key: 'gap_to_target',
@@ -282,7 +295,7 @@ export class KpiRepository {
         format: numFormat,
         growthType: gapToTarget === null ? 'neutral' : gapToTarget >= 0 ? 'positive' : 'negative',
         subValue: gapToTargetPct,
-        subLabel: 'vs AOP',
+        subLabel: gapToTargetPct !== null ? planBenchmarkLabel : undefined,
       },
       {
         key: 'baseline',
@@ -305,6 +318,7 @@ export class KpiRepository {
         value: growthPrev,
         format: 'percent',
         growthType: growthPrev === null ? 'neutral' : growthPrev >= 0 ? 'positive' : 'negative',
+        subLabel: prevPeriodBenchmark,
         ...(growthPrevRo !== null ? { roValue: growthPrevRo } : {}),
       },
     ];

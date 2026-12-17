@@ -52,12 +52,12 @@ const TOKEN = {
     minWidth: 0,        // allow grid cell to shrink below content width
   },
   cardBase:
-    'bg-surface border border-border rounded-card px-2.5 py-1.5 flex flex-col shadow-card select-none hover:shadow-md transition-shadow',
+    'bg-surface border border-border rounded-card px-2 py-1.5 flex flex-col shadow-card select-none hover:shadow-md transition-shadow',
 
   // font-size tokens
   valSize:   'clamp(14px, 1.25vw, 20px)',
   lblSize:   'clamp(10px, 0.72vw, 12px)',
-  subSize:   'clamp(9.5px, 0.65vw, 11px)',
+  subSize:   'clamp(9px, 0.65vw, 11px)',
 };
 
 // ─── Shared title block ───────────────────────────────────────────────────────
@@ -274,10 +274,10 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
   let bottomCaption = measureCaption;
   let subColorClass = 'text-text-secondary';
   if (kpi.key === 'growth_prev') {
-    bottomCaption = kpi.label.replace(/^Growth\s+/i, '');
+    bottomCaption = kpi.value === null ? labels.kpi.noData : (kpi.subLabel || kpi.label.replace(/^Growth\s+/i, ''));
   } else if (hasSubMetric) {
     if (kpi.subValue === null || kpi.subValue === undefined) {
-      bottomCaption = kpi.subLabel ? `${labels.kpi.noData} ${kpi.subLabel}` : labels.kpi.noData;
+      bottomCaption = labels.kpi.noData;
     } else {
       const subSign = kpi.subValue >= 0 ? '+' : '';
       const suffix = kpi.subLabel ? ` ${kpi.subLabel}` : '';
@@ -286,8 +286,10 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
     }
   }
 
-  const isCompareMode = compare.on && Boolean(compare.b) && kpi.delta !== undefined && kpi.delta !== null;
-  const formattedDelta = isCompareMode
+  const COMPARE_TOTAL_KEYS = new Set(['total_forecast', 'actuals_ytd', 'forecast_ytg']);
+  const isCompareCard = compare.on && Boolean(compare.b) && COMPARE_TOTAL_KEYS.has(kpi.key);
+  const hasCompareDelta = isCompareCard && kpi.delta !== undefined && kpi.delta !== null;
+  const formattedDelta = hasCompareDelta
     ? formatCompactNumber(kpi.delta!, {
         format: kpi.format === 'percent' ? 'percent' : (isValue ? 'currency' : 'number'),
         isNeutral: false,
@@ -297,7 +299,11 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
     : '';
   const deltaSign = (kpi.delta ?? 0) >= 0 ? '+' : '';
   const pctSign   = (kpi.pctChange ?? 0) >= 0 ? '+' : '';
-  const formattedDeltaText = `vs ${compare.b}: ${deltaSign}${formattedDelta} (${pctSign}${(kpi.pctChange ?? 0).toFixed(1)}%)`;
+  const formattedDeltaText = hasCompareDelta
+    ? labels.kpi.vsCompareDelta(compare.b, `${deltaSign}${formattedDelta}`, `${pctSign}${(kpi.pctChange ?? 0).toFixed(1)}%`)
+    : isCompareCard
+      ? labels.kpi.vsCompareNoData(compare.b)
+      : '';
 
   const displayLabel =
     kpi.key === 'growth_prev'
@@ -325,10 +331,14 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
           <span className="truncate">{formattedValue}</span>
         </div>
 
-        {isCompareMode ? (
+        {isCompareCard ? (
           <div
             className={`font-semibold text-center truncate tabular-nums w-full ${
-              kpi.delta! >= 0 ? 'text-positive' : 'text-negative'
+              !hasCompareDelta
+                ? 'text-text-secondary font-normal'
+                : kpi.delta! >= 0
+                  ? 'text-positive'
+                  : 'text-negative'
             }`}
             style={{ fontSize: TOKEN.subSize, lineHeight: 1.15 }}
             title={formattedDeltaText}

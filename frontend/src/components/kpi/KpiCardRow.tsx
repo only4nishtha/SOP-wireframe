@@ -45,7 +45,7 @@ const KpiGrid: React.FC<{ kpis: KpiItem[] }> = ({ kpis }) => {
     .join(' ');
 
   const narrowColumns = kpis
-    .map((k) => (isOppRisk(k) ? 'minmax(240px, 1.6fr)' : 'minmax(160px, 1fr)'))
+    .map((k) => (isOppRisk(k) ? 'minmax(240px, 1.6fr)' : 'minmax(175px, 1fr)'))
     .join(' ');
 
   const gridStyle: React.CSSProperties = wide

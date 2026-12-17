@@ -6,7 +6,7 @@
     "format": "number",
     "isNeutral": true,
     "subValue": 2.8,
-    "subLabel": "vs last year"
+    "subLabel": "vs 2025 actuals"
   },
   {
     "key": "actuals_ytd",
@@ -15,7 +15,7 @@
     "format": "number",
     "isNeutral": true,
     "subValue": 5.8,
-    "subLabel": "vs last year"
+    "subLabel": "vs 2025 actuals"
   },
   {
     "key": "forecast_ytg",
@@ -24,7 +24,7 @@
     "format": "number",
     "isNeutral": true,
     "subValue": -1.9,
-    "subLabel": "vs last year"
+    "subLabel": "vs 2025 actuals"
   },
   {
     "key": "vs_last_cycle",
@@ -42,7 +42,7 @@
     "format": "number",
     "growthType": "positive",
     "subValue": 1.4,
-    "subLabel": "vs AOP"
+    "subLabel": "vs 2026 plan target"
   },
   {
     "key": "baseline",
@@ -64,6 +64,7 @@
     "label": "MoM growth",
     "value": 3.4,
     "format": "percent",
-    "growthType": "positive"
+    "growthType": "positive",
+    "subLabel": "vs Nov 2026"
   }
 ]

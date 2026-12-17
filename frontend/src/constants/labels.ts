@@ -148,8 +148,10 @@ export const labels = {
       quarter: 'QoQ growth',
       year: 'YoY growth',
     } as Record<string, string>,
-    vsLastYear: 'vs last year',
-    vsAop: 'vs AOP',
+    vsActualsYear: (year: number | string) => `vs ${year} actuals`,
+    vsPlanTarget: (year: number | string) => `vs ${year} plan target`,
+    vsCompareDelta: (series: string, delta: string, pct: string) => `vs ${series}: ${delta} (${pct})`,
+    vsCompareNoData: (series: string) => `vs ${series}: –`,
     noData: '–',
 
     /** Tooltip definitions explaining formula and period */
