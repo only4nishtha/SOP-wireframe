@@ -20,7 +20,12 @@ import { LeadershipAdjustment, LeadershipWaterfallResponse, WaterfallStep } from
 import { labels } from '../../constants/labels';
 import { formatCompactNumber } from '../../utils/formatters';
 import { WaterfallChart } from '../charts/WaterfallChart';
-import { BuildupChart, BuildupSeriesPopover, useBuildupVisibility } from '../charts/BuildupChart';
+import {
+  BuildupChart,
+  BuildupDetailControl,
+  BuildupSeriesPopover,
+  useBuildupVisibility,
+} from '../charts/BuildupChart';
 import { Modal } from '../layout/Modal';
 import { useChartData } from '../../hooks/useChartData';
 import { useKpis } from '../../hooks/useKpis';
@@ -621,7 +626,10 @@ export const AdjustmentsCard: React.FC<AdjustmentsCardProps> = ({
               <h3 className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
                 {l.buildupTitle}
               </h3>
-              <BuildupSeriesPopover data={chartData.buildup.data} visibility={buildupVisibility} />
+              <div className="flex items-center gap-1.5">
+                <BuildupDetailControl />
+                <BuildupSeriesPopover data={chartData.buildup.data} visibility={buildupVisibility} />
+              </div>
             </div>
             <div ref={buildupRef} className="flex-1 min-h-[240px] w-full">
               <BuildupChart

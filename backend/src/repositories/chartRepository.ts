@@ -20,11 +20,11 @@ import {
 import { LEVELS } from '../constants/hierarchy';
 import {
   FORECAST_LINE_SERIES_CONFIG,
-  BUILDUP_BAR_CONFIG,
+  DEMAND_LAYER_LABELS,
   ForecastLineSeriesId,
-  BuildupBarId,
   resolveDynamicLabels,
 } from '../constants/buildupConfig';
+import { DEMAND_LAYER_TREE } from '../shared/demandLayers';
 
 const LEVEL_COLORS: Record<number, string> = Object.fromEntries(
   LEVELS.map(l => [l.id, l.color])
@@ -870,17 +870,12 @@ export class ChartRepository {
     const dynamicLabels = resolveDynamicLabels(activePeriods, normGrain);
     const overlay = this.resolveOverlayContext(activePeriods, normGrain, baseAggParams, params.planningCycle, params.snapshotId);
 
-    const barExtractors: Record<BuildupBarId, (pLabel: string) => number> = {
-      selected: p => groups.reduce((s, g) => s + (g.periodSelectedForecast[p] || 0), 0),
-      totalAssumptions: p => groups.reduce((s, g) => s + (g.periodTotalAssumptions[p] || 0), 0),
-      mixedBrand: p => groups.reduce((s, g) => s + (g.periodMixedBrand[p] || 0), 0),
-      specialPack: p => groups.reduce((s, g) => s + (g.periodSpecialPack[p] || 0), 0),
-    };
-
-    const bars: BuildupBarItem[] = BUILDUP_BAR_CONFIG.map(def => ({
-      id: def.id,
-      label: def.label,
-      values: x.map(p => Math.round(barExtractors[def.id](p))),
+    const bars: BuildupBarItem[] = DEMAND_LAYER_TREE.map(node => ({
+      id: node.id,
+      label: DEMAND_LAYER_LABELS[node.id] ?? node.id,
+      values: x.map(p =>
+        Math.round(groups.reduce((s, g) => s + (g.periodDemandLayers[p]?.[node.id] ?? 0), 0))
+      ),
     }));
 
     return {

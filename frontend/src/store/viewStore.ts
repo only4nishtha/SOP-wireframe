@@ -10,6 +10,7 @@ import { APG_OPTIONS } from '../constants/hierarchy';
 import { PreSnapshotTimeFilter, parseSnapshotParam } from '../utils/snapshotUtils';
 
 export type CustomerViewOption = 'apg';
+export type BuildupDetailLevel = 1 | 2 | 3;
 
 export interface CompareState {
   on: boolean;
@@ -38,6 +39,7 @@ interface ViewState {
   activityPreviewFuLines: ActivityFuLine[];
   highlightChanges: boolean;
   tableVisible: boolean;
+  buildupDetailLevel: BuildupDetailLevel;
   snapshotId: string | null;
   preSnapshotTimeFilter: PreSnapshotTimeFilter | null;
 
@@ -63,6 +65,7 @@ interface ViewState {
   resetActivity: () => void;
   setTableVisible: (visible: boolean) => void;
   toggleTableVisible: () => void;
+  setBuildupDetailLevel: (level: BuildupDetailLevel) => void;
   setSnapshotId: (snapshotId: string | null) => void;
   setPreSnapshotTimeFilter: (filter: PreSnapshotTimeFilter | null) => void;
   resetAll: () => void;
@@ -97,6 +100,7 @@ export const useViewStore = create<ViewState>()(
       activityPreviewFuLines: [],
       highlightChanges: false,
       tableVisible: false,
+      buildupDetailLevel: 1,
       snapshotId: null,
       preSnapshotTimeFilter: null,
 
@@ -178,6 +182,7 @@ export const useViewStore = create<ViewState>()(
       resetActivity: () => set({ activityMode: 'none', activityDraft: null, activityPreviewFuLines: [] }),
       setTableVisible: (visible) => set({ tableVisible: visible }),
       toggleTableVisible: () => set((state) => ({ tableVisible: !state.tableVisible })),
+      setBuildupDetailLevel: (buildupDetailLevel) => set({ buildupDetailLevel }),
       setSnapshotId: (snapshotId) => set({ snapshotId: parseSnapshotParam(snapshotId) }),
       setPreSnapshotTimeFilter: (preSnapshotTimeFilter) => set({ preSnapshotTimeFilter }),
       resetAll: () => {
@@ -201,6 +206,7 @@ export const useViewStore = create<ViewState>()(
           activityPreviewFuLines: [],
           highlightChanges: false,
           tableVisible: false,
+          buildupDetailLevel: 1,
           snapshotId: null,
           preSnapshotTimeFilter: null,
         });
@@ -221,6 +227,7 @@ export const useViewStore = create<ViewState>()(
         apg: state.apg,
         drillHistory: state.drillHistory,
         compare: state.compare,
+        buildupDetailLevel: state.buildupDetailLevel,
       }),
     }
   )

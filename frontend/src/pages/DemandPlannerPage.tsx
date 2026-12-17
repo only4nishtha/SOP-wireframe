@@ -17,7 +17,12 @@ import {
   useForecastLineVisibility,
 } from '../components/charts/ForecastLineChart';
 import { StackedBarChart } from '../components/charts/StackedBarChart';
-import { BuildupChart, BuildupSeriesPopover, useBuildupVisibility } from '../components/charts/BuildupChart';
+import {
+  BuildupChart,
+  BuildupDetailControl,
+  BuildupSeriesPopover,
+  useBuildupVisibility,
+} from '../components/charts/BuildupChart';
 import { DrillToolbar } from '../components/charts/DrillToolbar';
 import { WaterfallChart } from '../components/charts/WaterfallChart';
 import { TreemapChart } from '../components/charts/TreemapChart';
@@ -476,7 +481,7 @@ export const DemandPlannerPage: React.FC = () => {
   );
 
   const renderBarHeaderAction = (includeSeriesPopover: boolean) => (
-    <div className="flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center justify-end gap-1.5">
       <div
         role="group"
         aria-label={cl.barChartViewAria}
@@ -511,6 +516,7 @@ export const DemandPlannerPage: React.FC = () => {
           {cl.byLevelToggle(levelLabel)}
         </button>
       </div>
+      {effectiveBarChartMode === 'buildup' && <BuildupDetailControl />}
       {effectiveBarChartMode === 'buildup' && includeSeriesPopover && (
         <BuildupSeriesPopover data={chartData.buildup.data} visibility={buildupVisibility} />
       )}
@@ -566,6 +572,7 @@ export const DemandPlannerPage: React.FC = () => {
       effectiveBarChartMode === 'buildup'
         ? buildBuildupExportData({
             data: chartData.buildup.data,
+            bars: buildupVisibility.orderedBars,
             isVisible: buildupVisibility.isVisible,
           })
         : buildStackedBarExportData({
@@ -837,7 +844,10 @@ export const DemandPlannerPage: React.FC = () => {
               buildup: {
                 title: cl.forecastBuildup,
                 headerAction: (
-                  <BuildupSeriesPopover data={chartData.buildup.data} visibility={buildupVisibility} />
+                  <div className="flex items-center gap-1.5">
+                    <BuildupDetailControl />
+                    <BuildupSeriesPopover data={chartData.buildup.data} visibility={buildupVisibility} />
+                  </div>
                 ),
                 exportConfig: stackedExportConfig,
                 content: (

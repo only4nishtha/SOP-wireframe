@@ -199,12 +199,14 @@ const DEFAULT_BUILDUP_LINES = new Set(['af', 'actualsPY1', 'priorCycle']);
 
 export function buildBuildupExportData(opts: {
   data?: BuildupResponse;
+  bars?: Array<{ id: string; label: string; values: number[] }>;
   isVisible: (key: string, defaultVisible: boolean) => boolean;
 }): ChartSheetModel {
-  const { data, isVisible } = opts;
+  const { data, bars, isVisible } = opts;
   if (!data) return { headers: ['Period'], rows: [] };
 
-  const visibleBars = (data.bars || []).filter((b) => isVisible(`bar:${b.id}`, true));
+  const sourceBars = bars ?? data.bars ?? [];
+  const visibleBars = sourceBars.filter((b) => isVisible(`bar:${b.id}`, true));
   const visibleLines = (data.lines || []).filter((l) =>
     isVisible(`line:${l.id}`, DEFAULT_BUILDUP_LINES.has(l.id))
   );

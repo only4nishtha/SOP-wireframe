@@ -9,13 +9,15 @@ import {
   YAxis,
   Tooltip,
   CartesianGrid,
+  ReferenceLine,
 } from 'recharts';
+import { DEMAND_LAYER_TREE, DemandLayerId } from '@shared/demandLayers';
 import { BuildupResponse, ForecastLineSeriesItem } from '../../types';
 import { formatCompactNumber } from '../../utils/formatters';
 import { formatMeasureAxisUnit } from '../header/MeasureSelect';
 import { labels } from '../../constants/labels';
 import { ChartEmptyState } from './ChartEmptyState';
-import { useViewStore } from '../../store/viewStore';
+import { BuildupDetailLevel, useViewStore } from '../../store/viewStore';
 import { VerticalZoomSlider } from './VerticalZoomSlider';
 import { getStraddlingTooltip } from '../../utils/weekSplit';
 import {
@@ -30,27 +32,41 @@ import {
   FormattedTimeLabel,
 } from '../../utils/xAxisLabels';
 import { CompactLegendRow, CompactLegendItem, CompactLegendTier } from './CompactLegendRow';
-import { getCategoryBaseColour } from '../../constants/colours';
 
-const BAR_COLORS: Record<string, string> = {
-  selected: getCategoryBaseColour('Foods'),
-  totalAssumptions: 'var(--color-bu-assumptions)',
-  mixedBrand: 'var(--color-bu-mixed-brand)',
-  specialPack: 'var(--color-bu-special-pack)',
+const LAYER_COLORS: Record<DemandLayerId | 'other', string> = {
+  ml_baseline: 'var(--color-layer-ml-1)',
+  innovation_repack: 'var(--color-layer-inno-1)',
+  new_products: 'var(--color-layer-inno-1)',
+  special_pack: 'var(--color-layer-inno-2)',
+  mixed_brand: 'var(--color-layer-inno-3)',
+  repack: 'var(--color-layer-inno-4)',
+  gifting: 'var(--color-layer-inno-2)',
+  shipper: 'var(--color-layer-inno-4)',
+  regular_repack: 'var(--color-layer-inno-5)',
+  other_out_of_scope: 'var(--color-layer-inno-5)',
+  post_processing: 'var(--color-layer-post-1)',
+  planner_overrides: 'var(--color-layer-override-1)',
+  sop_adjustment: 'var(--color-layer-sop-1)',
+  sop_new_product_innovation: 'var(--color-layer-sop-1)',
+  sop_customer_events: 'var(--color-layer-sop-2)',
+  sop_price_changes: 'var(--color-layer-sop-3)',
+  sop_customer_inventory: 'var(--color-layer-sop-4)',
+  sop_competition: 'var(--color-layer-sop-5)',
+  sop_advertising_media: 'var(--color-layer-sop-6)',
+  sop_weather: 'var(--color-layer-sop-2)',
+  sop_distribution: 'var(--color-layer-sop-4)',
+  sop_promo: 'var(--color-layer-sop-1)',
+  sop_delist: 'var(--color-layer-sop-6)',
+  other: 'var(--color-layer-other)',
 };
 
-const BAR_ORDER: Array<{ id: string; defaultLabel: string }> = [
-  { id: 'selected', defaultLabel: 'Selected forecast' },
-  { id: 'totalAssumptions', defaultLabel: 'Total assumptions' },
-  { id: 'mixedBrand', defaultLabel: 'Mixed brand exploded' },
-  { id: 'specialPack', defaultLabel: 'Special pack placeholder' },
-];
+const MAX_VISIBLE_DRIVERS = 8;
 
 const DEFAULT_BUILDUP_LINES = new Set(['actualsPY1', 'totalAheadNY', 'af']);
 
 const AXIS_COLOR = 'var(--color-text-secondary)';
 const GRID_COLOR = 'var(--color-chart-grid)';
-const VISIBILITY_STORAGE_KEY = 'buildup-chart-visibility:v4';
+const VISIBILITY_STORAGE_KEY = 'buildup-chart-visibility:v5';
 
 function loadVisibility(): Record<string, boolean> {
   try {
@@ -78,22 +94,95 @@ export interface BuildupBarEntry {
   color: string;
 }
 
-export function buildOrderedBars(data?: BuildupResponse): BuildupBarEntry[] {
+export function buildOrderedBars(
+  data?: BuildupResponse,
+  detailLevel: BuildupDetailLevel = 1
+): BuildupBarEntry[] {
   const barMap = new Map((data?.bars ?? []).map((b) => [b.id, b]));
-  return BAR_ORDER.map(({ id, defaultLabel }) => ({
-    id,
-    label: labels.charts.buildupBar[id] ?? barMap.get(id)?.label ?? defaultLabel,
-    values: barMap.get(id)?.values ?? [],
-    color: BAR_COLORS[id] ?? 'var(--color-cg-5)',
+  const leafNodes = DEMAND_LAYER_TREE.filter(
+    (node) =>
+      node.level === detailLevel ||
+      (node.level < detailLevel && (!node.children || node.children.length === 0))
+  );
+
+  const entries: BuildupBarEntry[] = leafNodes.map((node) => ({
+    id: node.id,
+    label: labels.demandLayers.layers[node.id] ?? barMap.get(node.id)?.label ?? node.id,
+    values: barMap.get(node.id)?.values ?? [],
+    color: LAYER_COLORS[node.id] ?? LAYER_COLORS.other,
   }));
+
+  if (entries.length <= MAX_VISIBLE_DRIVERS) {
+    return entries;
+  }
+
+  const ranked = entries
+    .map((entry, idx) => ({
+      id: entry.id,
+      idx,
+      absSum: entry.values.reduce((sum, v) => sum + Math.abs(v || 0), 0),
+    }))
+    .sort((a, b) => b.absSum - a.absSum || a.idx - b.idx);
+
+  const topIds = new Set(ranked.slice(0, MAX_VISIBLE_DRIVERS).map((r) => r.id));
+  const kept = entries.filter((e) => topIds.has(e.id));
+  const rest = entries.filter((e) => !topIds.has(e.id));
+
+  const periodCount = data?.x.length ?? Math.max(0, ...entries.map((e) => e.values.length));
+  const otherValues = Array.from({ length: periodCount }, (_, idx) =>
+    rest.reduce((sum, e) => sum + (e.values[idx] ?? 0), 0)
+  );
+
+  if (otherValues.some((v) => v !== 0)) {
+    kept.push({
+      id: 'other',
+      label: 'Other',
+      values: otherValues,
+      color: LAYER_COLORS.other,
+    });
+  }
+
+  return kept;
 }
 
+export const BuildupDetailControl: React.FC = () => {
+  const { buildupDetailLevel, setBuildupDetailLevel } = useViewStore();
+  return (
+    <div
+      role="group"
+      aria-label="Forecast build-up detail level"
+      className="inline-flex items-center rounded-card border border-border bg-primary-50/40 p-0.5 text-[11px] shrink-0"
+    >
+      <span className="px-1.5 text-text-secondary font-medium select-none">Detail:</span>
+      {([1, 2, 3] as const).map((lvl) => (
+        <button
+          key={lvl}
+          type="button"
+          onClick={() => setBuildupDetailLevel(lvl)}
+          aria-pressed={buildupDetailLevel === lvl}
+          className={`px-1.5 py-0.5 rounded-[4px] font-medium transition-colors cursor-pointer ${
+            buildupDetailLevel === lvl
+              ? 'bg-surface text-primary-700 shadow-sm border border-border/60'
+              : 'text-text-secondary hover:text-text-primary'
+          }`}
+        >
+          L{lvl}
+        </button>
+      ))}
+    </div>
+  );
+};
+
 export function useBuildupVisibility(data?: BuildupResponse) {
+  const buildupDetailLevel = useViewStore((s) => s.buildupDetailLevel);
   const [visibilityMap, setVisibilityMap] = useState<Record<string, boolean>>(() => loadVisibility());
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [popoverOpen, setPopoverOpen] = useState(false);
 
-  const orderedBars = useMemo(() => buildOrderedBars(data), [data]);
+  const orderedBars = useMemo(
+    () => buildOrderedBars(data, buildupDetailLevel),
+    [data, buildupDetailLevel]
+  );
   const lineSeries = data?.lines ?? [];
 
   const isVisible = (key: string, defaultVisible: boolean): boolean =>
@@ -468,19 +557,34 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
     return row;
   });
 
-  const periodMaxes = chartData.map((row) => {
-    const barStackSum = visibleBars.reduce((sum, b) => sum + (Number(row[`bar_${b.id}`]) || 0), 0);
-    const lineMax = visibleLines.reduce((m, s) => {
+  const periodBounds = chartData.map((row) => {
+    let posSum = 0;
+    let negSum = 0;
+    for (const b of visibleBars) {
+      const v = Number(row[`bar_${b.id}`]) || 0;
+      if (v >= 0) posSum += v;
+      else negSum += v;
+    }
+    let lineMax = 0;
+    let lineMin = 0;
+    for (const s of visibleLines) {
       const v = row[`line_${s.id}`];
-      return typeof v === 'number' && v > m ? v : m;
-    }, 0);
-    return Math.max(barStackSum, lineMax);
+      if (typeof v === 'number') {
+        if (v > lineMax) lineMax = v;
+        if (v < lineMin) lineMin = v;
+      }
+    }
+    return {
+      max: Math.max(posSum, lineMax),
+      min: Math.min(negSum, lineMin),
+    };
   });
 
-  const maxTotal = Math.max(...periodMaxes, 1);
+  const maxTotal = Math.max(...periodBounds.map((p) => p.max), 1);
+  const minTotal = Math.min(...periodBounds.map((p) => p.min), 0);
   const isZoomed = zoomRange[0] > 0 || zoomRange[1] < 100;
-  const yMin = Math.round((maxTotal * zoomRange[0]) / 100);
-  const yMax = Math.max(yMin + 1, Math.round((maxTotal * zoomRange[1]) / 100));
+  const yMin = Math.round(minTotal + ((maxTotal - minTotal) * zoomRange[0]) / 100);
+  const yMax = Math.max(yMin + 1, Math.round(minTotal + ((maxTotal - minTotal) * zoomRange[1]) / 100));
 
   const overlayMode = Boolean(data.overlayMode);
   const anchorYear = data.anchorYear;
@@ -505,17 +609,12 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
   const compactLineItems = compactLineItemsAll.slice(0, 5);
   const compactOverflow = Math.max(0, compactLineItemsAll.length - 5);
   const compactCombinedItems = [...compactBarItems, ...compactLineItems];
-  const compactLegendTiers: CompactLegendTier[] | undefined =
+  const compactLegendTiers: CompactLegendTier[] =
     overlayMode && anchorYear
       ? (() => {
-          const baseTiers = labels.charts.buildupLegendTiers(anchorYear).map(({ bars, lines }) => ({
+          const lineTiers = labels.charts.buildupLegendTiers(anchorYear).map(({ lines }) => ({
             items: [
-              ...visibleBars.map((b) => ({
-                id: `bar:${b.id}`,
-                label: bars[b.id] ?? b.label,
-                color: b.color,
-                kind: 'square' as const,
-              })),
+              ...compactBarItems,
               ...visibleLines.slice(0, 5).map((s) => ({
                 id: `line:${s.id}`,
                 label: lines[s.id] ?? getTrendSeriesLabel(s, overlayMode, anchorYear),
@@ -524,10 +623,18 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
               })),
             ],
           }));
-          const lastTier = baseTiers[baseTiers.length - 1];
-          return [...baseTiers, { items: lastTier.items, fontSizePx: 10, gapPx: 8 }];
+          const lastTier = lineTiers[lineTiers.length - 1];
+          return [
+            ...lineTiers,
+            { items: lastTier.items, fontSizePx: 10, gapPx: 8 },
+            { items: [...compactBarItems.slice(0, 4), ...lastTier.items.filter((i) => i.id.startsWith('line:')).slice(0, 2)], fontSizePx: 10, gapPx: 8 },
+          ];
         })()
-      : undefined;
+      : [
+          { items: compactCombinedItems },
+          { items: compactCombinedItems, fontSizePx: 10, gapPx: 8 },
+          { items: [...compactBarItems.slice(0, 4), ...compactLineItems.slice(0, 2)], fontSizePx: 10, gapPx: 8 },
+        ];
 
   return (
     <div className="w-full h-full flex flex-col relative min-h-0">
@@ -565,9 +672,11 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart
                 data={chartData}
+                stackOffset="sign"
                 margin={{ top: isFullscreen ? 8 : 4, right: 15, left: 0, bottom: 2 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke={GRID_COLOR} vertical={false} />
+                {minTotal < 0 && <ReferenceLine y={0} stroke={AXIS_COLOR} strokeOpacity={0.45} />}
                 <XAxis
                   dataKey="time"
                   interval={0}
@@ -582,14 +691,19 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
                   axisLine={{ stroke: GRID_COLOR }}
                   tickFormatter={(val) => formatCompactNumber(val, { isNeutral: true, measure, currency })}
                   name={measureLabel}
-                  domain={isZoomed ? [yMin, yMax] : [0, 'auto']}
+                  domain={isZoomed ? [yMin, yMax] : [minTotal < 0 ? 'auto' : 0, 'auto']}
                   allowDataOverflow={true}
                 />
                 <Tooltip
+                  allowEscapeViewBox={{ x: false, y: false }}
+                  wrapperStyle={{ zIndex: 50, maxWidth: 'calc(100vw - 24px)', pointerEvents: 'none' }}
                   content={({ active, payload, label }) => {
                     if (active && payload && payload.length) {
                       const item = payload[0].payload;
                       const straddlingTooltip = getStraddlingTooltip(String(label || ''));
+                      const nonZeroBars = visibleBars.filter(
+                        (b) => (Number(item[`bar_${b.id}`]) || 0) !== 0
+                      );
                       const stackTotal = visibleBars.reduce(
                         (sum, b) => sum + (Number(item[`bar_${b.id}`]) || 0),
                         0
@@ -600,7 +714,7 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
                         : label;
 
                       return (
-                        <div className="bg-surface border border-border p-2.5 text-xs shadow-md rounded-card space-y-1.5 z-50">
+                        <div className="bg-surface border border-border p-2 text-[11px] shadow-md rounded-card space-y-1 z-50 max-w-[280px] max-h-[min(360px,calc(100vh-32px))] overflow-y-auto">
                           <div className="font-semibold text-text-primary border-b border-border pb-1 flex items-center justify-between gap-2">
                             <span>{displayLabel}</span>
                             {straddlingTooltip && (
@@ -616,8 +730,8 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
                           )}
 
                           {visibleBars.length > 0 && (
-                            <div className="space-y-1">
-                              {[...visibleBars].reverse().map((b) => {
+                            <div className="space-y-0.5">
+                              {[...nonZeroBars].reverse().map((b) => {
                                 const val = Number(item[`bar_${b.id}`]) || 0;
                                 return (
                                   <div key={b.id} className="flex justify-between gap-4 items-center">

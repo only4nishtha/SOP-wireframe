@@ -116,6 +116,23 @@
     --color-bu-special-pack: #A98BCB;
     /* Special pack */
 
+    /* Demand layer families (one muted colour family per L1) */
+    --color-layer-ml-1: #6E7B99;
+    --color-layer-inno-1: #4B8B95;
+    --color-layer-inno-2: #5F9DA6;
+    --color-layer-inno-3: #75AEB7;
+    --color-layer-inno-4: #8DC0C8;
+    --color-layer-inno-5: #A7D1D7;
+    --color-layer-post-1: #C49A52;
+    --color-layer-override-1: #967BB0;
+    --color-layer-sop-1: #538D6E;
+    --color-layer-sop-2: #649C7E;
+    --color-layer-sop-3: #76AB8E;
+    --color-layer-sop-4: #8ABAA0;
+    --color-layer-sop-5: #9FC8B2;
+    --color-layer-sop-6: #B5D6C4;
+    --color-layer-other: #9EA6B8;
+
     /* Waterfall */
     --color-wf-baseline: #5E6BD1;
     --color-wf-increase: #4FA67F;

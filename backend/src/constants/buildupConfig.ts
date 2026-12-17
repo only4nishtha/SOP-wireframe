@@ -1,3 +1,5 @@
+import { DemandLayerId } from '../shared/demandLayers';
+
 export type ForecastLineSeriesId =
   | 'af'
   | 'actualsPY1'
@@ -65,6 +67,32 @@ export const BUILDUP_BAR_CONFIG: readonly BuildupBarDef[] = [
   { id: 'mixedBrand', label: 'Mixed brand' },
   { id: 'specialPack', label: 'Special pack' },
 ];
+
+export const DEMAND_LAYER_LABELS: Record<DemandLayerId, string> = {
+  ml_baseline: 'ML baseline',
+  innovation_repack: 'Innovation & repack',
+  new_products: 'New products',
+  special_pack: 'Special pack',
+  mixed_brand: 'Mixed brand',
+  repack: 'Repack',
+  gifting: 'Gifting',
+  shipper: 'Shipper',
+  regular_repack: 'Regular repack',
+  other_out_of_scope: 'Other out-of-scope',
+  post_processing: 'Post-processing',
+  planner_overrides: 'Planner overrides',
+  sop_adjustment: 'S&OP adjustment',
+  sop_new_product_innovation: 'New product innovation',
+  sop_customer_events: 'Customer events',
+  sop_price_changes: 'Price changes',
+  sop_customer_inventory: 'Customer inventory',
+  sop_competition: 'Competition',
+  sop_advertising_media: 'Advertising & media',
+  sop_weather: 'Weather',
+  sop_distribution: 'Distribution',
+  sop_promo: 'Promo',
+  sop_delist: 'Delist',
+};
 
 export const TABLE_LINE_ROWS_CONFIG: readonly TableLineDef[] = [
   { id: 'selected', label: 'Selected forecast', kind: 'forecast' },
