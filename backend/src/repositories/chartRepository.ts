@@ -968,8 +968,12 @@ export class ChartRepository {
     if (abcdFilter !== 'all') {
       items = items.filter((it) => getFuAbcdSegment(it.fuId) === abcdFilter);
     }
+    if (params.itemIds && params.itemIds.length > 0) {
+      const idSet = new Set(params.itemIds);
+      items = items.filter((it) => idSet.has(it.id));
+    }
 
-    const { activePeriods, allPeriods } = getPeriodsForGrain(
+    const { activePeriods, allPeriods, currentPeriodIndex } = getPeriodsForGrain(
       normGrain,
       params.from,
       params.to,
@@ -977,10 +981,15 @@ export class ChartRepository {
     );
     const allPeriodMap = new Map(allPeriods.map((p) => [p.label, p]));
 
-    const futureGroups = aggregate({
+    const monthPeriodsInfo = getPeriodsForGrain('month', params.from, params.to, snapshot?.id);
+    const actualizedMonthSet = new Set(
+      monthPeriodsInfo.allPeriods.filter((m) => m.isActual).map((m) => m.label)
+    );
+
+    const groups = aggregate({
       scope: params.scope,
       apg: params.apg,
-      level: params.productLevel || 5,
+      level: 5,
       timeGrain: normGrain,
       measure: normMeas,
       currency: normCurr,
@@ -999,13 +1008,17 @@ export class ChartRepository {
       excludeCommitted: params.excludeCommitted,
     });
 
+    const actualByPeriod: Record<string, number> = {};
     const futureForecastByPeriod: Record<string, number> = {};
     for (const p of activePeriods) {
-      let sum = 0;
-      for (const g of futureGroups) {
-        sum += g.periodSelectedForecast[p.label] ?? g.periodForecast[p.label] ?? 0;
+      let actSum = 0;
+      let fcstSum = 0;
+      for (const g of groups) {
+        actSum += g.periodActuals[p.label] || 0;
+        fcstSum += g.periodSelectedForecast[p.label] ?? g.periodForecast[p.label] ?? 0;
       }
-      futureForecastByPeriod[p.label] = sum;
+      actualByPeriod[p.label] = Math.round(actSum);
+      futureForecastByPeriod[p.label] = fcstSum;
     }
 
     const MO_LIST = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1052,7 +1065,7 @@ export class ChartRepository {
       let sumAbsErr = 0;
       let hasAny = false;
       for (const mLabel of monthLabels) {
-        if (monthLabelToYm(mLabel) > cutoffYm) continue;
+        if (!actualizedMonthSet.has(mLabel)) continue;
         for (const it of items) {
           const rawAct = it.pastActuals?.[mLabel];
           if (rawAct === undefined || rawAct === null) continue;
@@ -1127,25 +1140,36 @@ export class ChartRepository {
     };
 
     let hasWeeklyActuals = false;
-    const points: ForecastHealthPoint[] = activePeriods.map((p) => {
-      const cur = computePeriodAgg(p.label);
-      if (cur.hasAny) hasWeeklyActuals = true;
-      const prior = p.priorYearLabel && allPeriodMap.has(p.priorYearLabel)
+    const points: ForecastHealthPoint[] = activePeriods.map((p, pIdx) => {
+      const isActualPeriod = pIdx < currentPeriodIndex && p.isActual;
+      const cur = isActualPeriod ? computePeriodAgg(p.label) : null;
+      if (cur?.hasAny) hasWeeklyActuals = true;
+      const prior = p.priorYearLabel && allPeriodMap.has(p.priorYearLabel) && allPeriodMap.get(p.priorYearLabel)!.isActual
         ? computePeriodAgg(p.priorYearLabel)
         : null;
-      const forecast = cur.hasAny
-        ? cur.forecast
-        : Math.round(futureForecastByPeriod[p.label] ?? 0);
-      const gap = cur.hasAny && cur.actual !== null && cur.forecast !== null
-        ? cur.forecast - cur.actual
-        : null;
+      if (!isActualPeriod || !cur?.hasAny) {
+        return {
+          period: p.label,
+          isActual: false,
+          accuracy: null,
+          prevYearAccuracy: prior?.accuracy ?? null,
+          bias: null,
+          actual: null,
+          forecast: Math.round(futureForecastByPeriod[p.label] ?? 0),
+          gap: null,
+        };
+      }
+      const actual = actualByPeriod[p.label] ?? cur.actual ?? 0;
+      const scale = cur.actual && cur.actual > 0 ? actual / cur.actual : 1;
+      const forecast = cur.forecast !== null ? Math.round(cur.forecast * scale) : null;
+      const gap = forecast !== null ? forecast - actual : null;
       return {
         period: p.label,
-        isActual: cur.hasAny,
+        isActual: true,
         accuracy: cur.accuracy,
         prevYearAccuracy: prior?.accuracy ?? null,
         bias: cur.bias,
-        actual: cur.actual,
+        actual,
         forecast,
         gap,
       };
@@ -1169,8 +1193,9 @@ export class ChartRepository {
     const ytdMonths = MO_LIST
       .map((m) => `${m} ${ytdPrefix}`)
       .filter((mLabel) => {
+        if (!actualizedMonthSet.has(mLabel)) return false;
         const ym = monthLabelToYm(mLabel);
-        return ym <= cutoffYm && ym >= minActiveYm && ym <= maxActiveYm;
+        return ym >= minActiveYm && ym <= maxActiveYm;
       });
     const ytdAgg = computeMonthsAgg(ytdMonths);
 

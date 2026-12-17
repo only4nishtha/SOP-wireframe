@@ -4,6 +4,7 @@ import { Info } from 'lucide-react';
 import { ForecastHealthResponse } from '../../types';
 import { labels } from '../../constants/labels';
 import { useViewStore } from '../../store/viewStore';
+import { formatCompactNumber } from '../../utils/formatters';
 import { ChartEmptyState } from './ChartEmptyState';
 
 export type ForecastHealthView = 'accuracyBias' | 'actualsVsForecast';
@@ -21,13 +22,6 @@ function hexToRgba(hex: string, alpha: number): string {
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-function formatCompactValue(v: number): string {
-  const abs = Math.abs(v);
-  if (abs >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
-  if (abs >= 1_000) return `${(v / 1_000).toFixed(0)}K`;
-  return String(Math.round(v));
 }
 
 function formatSignedPct(v: number | null): string {
@@ -165,6 +159,7 @@ export const ForecastHealthChart: React.FC<ForecastHealthChartProps> = ({
         const w = Math.round(entry.contentRect.width);
         if (w > 0) setContainerWidth(w);
       }
+      instanceRef.current?.resize();
     });
     ro.observe(el);
     setContainerWidth(el.clientWidth || 640);
@@ -173,8 +168,11 @@ export const ForecastHealthChart: React.FC<ForecastHealthChartProps> = ({
 
   const minSlotPx = data?.grain === 'week' ? 58 : 54;
   const minPlotWidth = useMemo(
-    () => Math.max(containerWidth, points.length * minSlotPx + 96),
-    [containerWidth, points.length, minSlotPx]
+    () =>
+      isFullscreen && data?.grain !== 'week'
+        ? containerWidth
+        : Math.max(containerWidth, points.length * minSlotPx + 96),
+    [containerWidth, points.length, minSlotPx, isFullscreen, data?.grain]
   );
   const needsScroll = minPlotWidth > containerWidth + 2;
 
@@ -188,6 +186,10 @@ export const ForecastHealthChart: React.FC<ForecastHealthChartProps> = ({
     const el = chartDivRef.current;
     if (!el || points.length === 0) return;
 
+    if (instanceRef.current && instanceRef.current.getDom() !== el) {
+      instanceRef.current.dispose();
+      instanceRef.current = null;
+    }
     if (!instanceRef.current) {
       instanceRef.current = echarts.init(el, undefined, { renderer: 'svg' });
     }
@@ -218,6 +220,9 @@ export const ForecastHealthChart: React.FC<ForecastHealthChartProps> = ({
       confine: true,
     };
 
+    const rotateXLabels = isFullscreen && !needsScroll && points.length > 14 && containerWidth / points.length < 44;
+    const xAxisBottom = rotateXLabels ? 42 : 28;
+
     let option: echarts.EChartsOption;
 
     if (view === 'accuracyBias') {
@@ -226,16 +231,35 @@ export const ForecastHealthChart: React.FC<ForecastHealthChartProps> = ({
         .filter((v): v is number => v !== null && !Number.isNaN(v));
       const maxAbsBias = Math.max(
         10,
-        Math.ceil((biasValues.length ? Math.max(...biasValues.map(Math.abs)) : 10) / 5) * 5
+        Math.ceil((biasValues.length ? Math.max(...biasValues.map(Math.abs)) : 10) / 10) * 10
       );
 
+      const accValues = points
+        .flatMap((p) => [p.accuracy, p.prevYearAccuracy])
+        .filter((v): v is number => v !== null && !Number.isNaN(v));
+      let accMin = 0;
+      let accMax = 100;
+      if (accValues.length > 0) {
+        const rawMin = Math.min(...accValues);
+        const rawMax = Math.max(...accValues);
+        const rawSpan = Math.max(12, rawMax - rawMin + 8);
+        const step = Math.ceil(rawSpan / 4 / 5) * 5;
+        accMax = Math.min(100, Math.ceil((rawMax + 4) / 5) * 5);
+        accMin = accMax - step * 4;
+        if (accMin < 0) {
+          accMin = 0;
+          accMax = Math.min(100, step * 4);
+        }
+      }
+      const accInterval = (accMax - accMin) / 4;
+
       option = {
-        animationDuration: 250,
+        animation: false,
         grid: {
           top: isFullscreen ? 40 : 34,
           left: 44,
           right: 46,
-          bottom: 28,
+          bottom: xAxisBottom,
         },
         legend: {
           top: 4,
@@ -266,6 +290,7 @@ export const ForecastHealthChart: React.FC<ForecastHealthChartProps> = ({
           axisTick: { show: false },
           axisLabel: {
             interval: 0,
+            rotate: rotateXLabels ? 35 : 0,
             color: textSecondary,
             fontSize: 10,
           },
@@ -273,9 +298,9 @@ export const ForecastHealthChart: React.FC<ForecastHealthChartProps> = ({
         yAxis: [
           {
             type: 'value',
-            min: 0,
-            max: 100,
-            splitNumber: 4,
+            min: accMin,
+            max: accMax,
+            interval: accInterval,
             axisLine: { show: false },
             axisTick: { show: false },
             splitLine: { lineStyle: { color: border, type: 'dashed' } },
@@ -289,7 +314,7 @@ export const ForecastHealthChart: React.FC<ForecastHealthChartProps> = ({
             type: 'value',
             min: -maxAbsBias,
             max: maxAbsBias,
-            splitNumber: 4,
+            interval: maxAbsBias / 2,
             axisLine: { show: false },
             axisTick: { show: false },
             splitLine: { show: false },
@@ -351,15 +376,14 @@ export const ForecastHealthChart: React.FC<ForecastHealthChartProps> = ({
     } else {
       const overFill = hexToRgba(positive, 0.22);
       const underFill = hexToRgba(negative, 0.22);
-      const unitLabel = measure === 'revenue' ? (currency || 'USD') : measure;
 
       option = {
-        animationDuration: 250,
+        animation: false,
         grid: {
           top: isFullscreen ? 40 : 34,
           left: 52,
           right: 20,
-          bottom: 28,
+          bottom: xAxisBottom,
         },
         legend: {
           top: 4,
@@ -376,11 +400,11 @@ export const ForecastHealthChart: React.FC<ForecastHealthChartProps> = ({
             const idx = list[0]?.dataIndex ?? 0;
             const pt = points[idx];
             if (!pt) return '';
-            const actStr = pt.actual !== null ? `${pt.actual.toLocaleString()} ${unitLabel}` : cl.healthDash;
-            const fcstStr = pt.forecast !== null ? `${pt.forecast.toLocaleString()} ${unitLabel}` : cl.healthDash;
+            const actStr = pt.actual !== null ? formatCompactNumber(pt.actual, { isNeutral: true, measure, currency }) : cl.healthDash;
+            const fcstStr = pt.forecast !== null ? formatCompactNumber(pt.forecast, { isNeutral: true, measure, currency }) : cl.healthDash;
             const gapStr =
               pt.gap !== null
-                ? `${pt.gap > 0 ? '+' : ''}${pt.gap.toLocaleString()} ${unitLabel} (${
+                ? `${formatCompactNumber(pt.gap, { withSign: true, measure, currency })} (${
                     pt.gap >= 0 ? cl.healthSeries.overForecast : cl.healthSeries.underForecast
                   })`
                 : cl.healthDash;
@@ -399,6 +423,7 @@ export const ForecastHealthChart: React.FC<ForecastHealthChartProps> = ({
           axisTick: { show: false },
           axisLabel: {
             interval: 0,
+            rotate: rotateXLabels ? 35 : 0,
             color: textSecondary,
             fontSize: 10,
           },
@@ -412,7 +437,7 @@ export const ForecastHealthChart: React.FC<ForecastHealthChartProps> = ({
           axisLabel: {
             color: textSecondary,
             fontSize: 10,
-            formatter: (v: number) => formatCompactValue(v),
+            formatter: (v: number) => formatCompactNumber(v, { isNeutral: true, measure, currency }),
           },
         },
         series: [
