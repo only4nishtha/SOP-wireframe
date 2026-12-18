@@ -1,13 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Megaphone, Sliders } from 'lucide-react';
 import { labels } from '../../constants/labels';
-import { LEVELS, LEVEL_MAP } from '../../constants/hierarchy';
-import { ActivityKind, DemandDriverId, HierarchyNode, ProductLevelNum, TimeGrain } from '../../types';
+import { LEVEL_MAP } from '../../constants/hierarchy';
+import { ActivityKind, DemandDriverId, HierarchyNode } from '../../types';
 import { useActivities } from '../../hooks/useActivities';
-import { CustomerViewOption, useViewStore } from '../../store/viewStore';
+import { useViewStore } from '../../store/viewStore';
 import { useFilterStore } from '../../store/filterStore';
-import { clipRangeToForecast, getDefaultRangeForGrain, getGrainPeriods } from '../../utils/dateRange';
-import { formatSalesViewLabel } from '../header/SalesViewSelect';
+import { clipRangeToForecast, getGrainPeriods } from '../../utils/dateRange';
 
 interface ActivityDetailsModalProps {
   isOpen: boolean;
@@ -30,17 +29,9 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
   const { drivers } = useActivities();
   const {
     productLevel,
-    customerView,
     timeGrain,
-    measure,
-    salesBasis,
-    packView,
     scope,
     apg,
-    setProductLevel,
-    setCustomerView,
-    setTimeGrain,
-    setScope,
     setActivityDraft,
     confirmActivityScope,
   } = useViewStore();
@@ -50,9 +41,6 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
   const [name, setName] = useState('');
   const [driverId, setDriverId] = useState<DemandDriverId | ''>('');
   const [notes, setNotes] = useState('');
-  const [selectedProductLevel, setSelectedProductLevel] = useState<ProductLevelNum>(productLevel);
-  const [selectedCustomerLevel, setSelectedCustomerLevel] = useState<CustomerViewOption>(customerView);
-  const [selectedTimeGrain, setSelectedTimeGrain] = useState<TimeGrain>(timeGrain);
   const [error, setError] = useState<string | null>(null);
   const [driverError, setDriverError] = useState<string | null>(null);
 
@@ -62,50 +50,38 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
       setName('');
       setDriverId('');
       setNotes('');
-      setSelectedProductLevel(productLevel);
-      setSelectedCustomerLevel(customerView);
-      setSelectedTimeGrain(timeGrain);
       setError(null);
       setDriverError(null);
     }
-  }, [isOpen, initialKind, productLevel, customerView, timeGrain]);
-
-  const rawRange = useMemo(() => {
-    if (selectedTimeGrain === timeGrain) {
-      return { from: appliedFilters.startDate, to: appliedFilters.endDate };
-    }
-    const def = getDefaultRangeForGrain(selectedTimeGrain);
-    return { from: def.from, to: def.to };
-  }, [selectedTimeGrain, timeGrain, appliedFilters.startDate, appliedFilters.endDate]);
+  }, [isOpen, initialKind]);
 
   const forecastClip = useMemo(
-    () => clipRangeToForecast(rawRange.from, rawRange.to, selectedTimeGrain),
-    [rawRange.from, rawRange.to, selectedTimeGrain]
+    () => clipRangeToForecast(appliedFilters.startDate, appliedFilters.endDate, timeGrain),
+    [appliedFilters.startDate, appliedFilters.endDate, timeGrain]
   );
 
   const scopeSummary = useMemo(() => {
-    const levelLabel = LEVEL_MAP[selectedProductLevel]?.label || 'Brand';
+    const levelLabel = LEVEL_MAP[productLevel]?.label || 'Brand';
     const nodeNameMap = new Map(hierarchyNodes.map((n) => [n.id, n.name]));
-    const effectiveScope = selectedProductLevel === productLevel ? scope : [];
     const productNames =
-      effectiveScope.length === 0
+      scope.length === 0
         ? `All (${levelLabel})`
-        : `${levelLabel}: ${effectiveScope.map((id) => nodeNameMap.get(id) || id).join(', ')}`;
+        : `${levelLabel}: ${scope.map((id) => nodeNameMap.get(id) || id).join(', ')}`;
     const customerText = apg.length === 0 ? 'All APGs' : apg.join(', ');
     const grainName =
-      selectedTimeGrain === 'half'
+      timeGrain === 'half'
         ? 'Half-year'
-        : selectedTimeGrain.charAt(0).toUpperCase() + selectedTimeGrain.slice(1);
+        : timeGrain.charAt(0).toUpperCase() + timeGrain.slice(1);
     const timeText = forecastClip.hasForecast
       ? `${forecastClip.clippedFrom} – ${forecastClip.clippedTo} · ${grainName}`
-      : `${rawRange.from} – ${rawRange.to} · ${grainName}`;
+      : `${appliedFilters.startDate} – ${appliedFilters.endDate} · ${grainName}`;
     return { productNames, customerText, timeText };
-  }, [selectedProductLevel, productLevel, hierarchyNodes, scope, apg, selectedTimeGrain, forecastClip, rawRange]);
+  }, [productLevel, hierarchyNodes, scope, apg, timeGrain, forecastClip, appliedFilters.startDate, appliedFilters.endDate]);
 
   if (!isOpen || isHidden) return null;
 
   const isCoarseGrain =
-    selectedTimeGrain === 'quarter' || selectedTimeGrain === 'half' || selectedTimeGrain === 'year';
+    timeGrain === 'quarter' || timeGrain === 'half' || timeGrain === 'year';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,24 +98,13 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
     }
     if (hasError || !driverId) return;
 
-    const effectiveScope = selectedProductLevel === productLevel ? scope : [];
     const nodeIds =
-      effectiveScope.length > 0
-        ? effectiveScope
-        : hierarchyNodes.filter((n) => n.level === selectedProductLevel).map((n) => n.id);
+      scope.length > 0
+        ? scope
+        : hierarchyNodes.filter((n) => n.level === productLevel).map((n) => n.id);
 
-    if (selectedProductLevel !== productLevel) {
-      setProductLevel(selectedProductLevel);
-      setScope([]);
-    }
-    if (selectedCustomerLevel !== customerView) {
-      setCustomerView(selectedCustomerLevel);
-    }
-    if (selectedTimeGrain !== timeGrain || forecastClip.wasClipped) {
-      if (selectedTimeGrain !== timeGrain) {
-        setTimeGrain(selectedTimeGrain);
-      }
-      const periods = getGrainPeriods(selectedTimeGrain);
+    if (forecastClip.wasClipped) {
+      const periods = getGrainPeriods(timeGrain);
       const sIdx = Math.max(0, periods.indexOf(forecastClip.clippedFrom));
       const eIdx = Math.max(sIdx, periods.indexOf(forecastClip.clippedTo));
       replaceAppliedFilters(
@@ -149,7 +114,7 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
           endDate: forecastClip.clippedTo,
           timeRange: [sIdx, eIdx],
         },
-        selectedTimeGrain
+        timeGrain
       );
     }
 
@@ -165,16 +130,16 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
     });
     confirmActivityScope(
       {
-        productLevel: selectedProductLevel,
+        productLevel,
         nodeIds,
         apgs: apg,
-        timeGrain: selectedTimeGrain,
+        timeGrain,
         monthRange: {
           from: forecastClip.clippedFrom,
           to: forecastClip.clippedTo,
         },
       },
-      selectedProductLevel
+      productLevel
     );
     onClose();
   };
@@ -183,8 +148,8 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="bg-surface border border-border rounded-card shadow-lg w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-border">
+      <div className="bg-surface border border-border rounded-card shadow-lg w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-border shrink-0">
           <div className="flex items-center gap-2">
             <HeaderIcon className="w-4 h-4 text-primary-700" />
             <h2 className="text-base font-semibold text-text-primary">{l.titleByKind[kind]}</h2>
@@ -199,7 +164,7 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 space-y-3 overflow-y-auto">
           <div>
             <label className="block text-xs font-semibold text-text-primary mb-1.5">
               {l.typeLabel}
@@ -310,63 +275,6 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
               </p>
             ) : null}
 
-            <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-border/60">
-              <div>
-                <label className="block text-[10px] font-medium text-text-secondary mb-0.5">
-                  Entry level
-                </label>
-                <select
-                  value={selectedProductLevel}
-                  onChange={(e) => setSelectedProductLevel(Number(e.target.value) as ProductLevelNum)}
-                  className="w-full px-2 py-1 text-xs border border-border rounded bg-surface text-text-primary focus:outline-none focus:ring-1 focus:ring-primary-500"
-                >
-                  {LEVELS.map((lv) => (
-                    <option key={lv.id} value={lv.id}>
-                      {lv.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[10px] font-medium text-text-secondary mb-0.5">
-                  Customer level
-                </label>
-                <select
-                  value={selectedCustomerLevel}
-                  onChange={(e) => setSelectedCustomerLevel(e.target.value as CustomerViewOption)}
-                  className="w-full px-2 py-1 text-xs border border-border rounded bg-surface text-text-primary focus:outline-none focus:ring-1 focus:ring-primary-500"
-                >
-                  <option value="apg">APG</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[10px] font-medium text-text-secondary mb-0.5">
-                  Time grain
-                </label>
-                <select
-                  value={selectedTimeGrain}
-                  onChange={(e) => setSelectedTimeGrain(e.target.value as TimeGrain)}
-                  className="w-full px-2 py-1 text-xs border border-border rounded bg-surface text-text-primary focus:outline-none focus:ring-1 focus:ring-primary-500"
-                >
-                  <option value="year">Year</option>
-                  <option value="half">Half-year</option>
-                  <option value="quarter">Quarter</option>
-                  <option value="month">Month</option>
-                  <option value="week">Week</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 pt-1 text-[11px] text-text-secondary">
-              <span>
-                <span className="font-medium text-text-primary">Measure:</span>{' '}
-                {(labels.header.selects.measureOptions as Record<string, string>)[measure] || measure}
-                {' · '}
-                <span className="font-medium text-text-primary">Sales view:</span>{' '}
-                {formatSalesViewLabel(salesBasis, packView)}
-              </span>
-              <span className="text-[10px] italic">Change in the header before creating</span>
-            </div>
           </div>
 
           <div>
