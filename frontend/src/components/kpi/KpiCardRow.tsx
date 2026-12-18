@@ -65,7 +65,7 @@ const KpiGrid: React.FC<{ kpis: KpiItem[] }> = ({ kpis }) => {
     };
 
   return (
-    <div ref={ref} className="no-scrollbar scroll-smooth" style={gridStyle}>
+    <div ref={ref} className="no-scrollbar scroll-smooth min-w-0" style={gridStyle}>
       {kpis.map((kpi) => (
         <KpiCard key={kpi.key} kpi={kpi} />
       ))}
@@ -178,7 +178,7 @@ export const SelectionKpiRow: React.FC<SelectionKpiRowProps> = ({
         <PresetsMenu hierarchyNodes={nodes} />
         <div className="flex-1 min-w-0 flex md:grid md:grid-cols-4 gap-2 overflow-x-auto md:overflow-visible no-scrollbar pb-1 md:pb-0">
           {/* 1. Product card */}
-          <div className="h-14 md:h-16 min-w-[150px] md:min-w-0 flex-1 shrink-0 md:shrink bg-surface border border-border rounded-card px-3 py-1.5 md:py-2 flex flex-col justify-between shadow-card hover:shadow-md transition-shadow overflow-hidden">
+          <div className="h-14 md:h-16 min-w-[10.75rem] md:min-w-0 flex-1 shrink-0 md:shrink bg-surface border border-border rounded-card px-3 py-1.5 md:py-2 flex flex-col justify-between shadow-card hover:shadow-md transition-shadow overflow-hidden">
             <div className="flex items-center justify-between">
               <span className="text-[10px] uppercase tracking-wider font-semibold text-text-secondary truncate">
                 Product
@@ -204,7 +204,7 @@ export const SelectionKpiRow: React.FC<SelectionKpiRowProps> = ({
           </div>
 
           {/* 2. Customer card */}
-          <div className="h-14 md:h-16 min-w-[150px] md:min-w-0 flex-1 shrink-0 md:shrink bg-surface border border-border rounded-card px-3 py-1.5 md:py-2 flex flex-col justify-between shadow-card hover:shadow-md transition-shadow overflow-hidden">
+          <div className="h-14 md:h-16 min-w-[10.75rem] md:min-w-0 flex-1 shrink-0 md:shrink bg-surface border border-border rounded-card px-3 py-1.5 md:py-2 flex flex-col justify-between shadow-card hover:shadow-md transition-shadow overflow-hidden">
             <div className="flex items-center justify-between">
               <span className="text-[10px] uppercase tracking-wider font-semibold text-text-secondary truncate">
                 Customer
@@ -226,7 +226,7 @@ export const SelectionKpiRow: React.FC<SelectionKpiRowProps> = ({
           </div>
 
           {/* 3. Time card */}
-          <div className="h-14 md:h-16 min-w-[150px] md:min-w-0 flex-1 shrink-0 md:shrink bg-surface border border-border rounded-card px-3 py-1.5 md:py-2 flex flex-col justify-between shadow-card hover:shadow-md transition-shadow overflow-hidden">
+          <div className="h-14 md:h-16 min-w-[10.75rem] md:min-w-0 flex-1 shrink-0 md:shrink bg-surface border border-border rounded-card px-3 py-1.5 md:py-2 flex flex-col justify-between shadow-card hover:shadow-md transition-shadow overflow-hidden">
             <div className="flex items-center justify-between">
               <span className="text-[10px] uppercase tracking-wider font-semibold text-text-secondary truncate">
                 Time
@@ -248,7 +248,7 @@ export const SelectionKpiRow: React.FC<SelectionKpiRowProps> = ({
           </div>
 
           {/* 4. Cycle card (snapshot picker) */}
-          <div className="h-14 md:h-16 min-w-[170px] md:min-w-0 flex-1 shrink-0 md:shrink bg-surface border border-border rounded-card px-3 py-1.5 md:py-2 flex flex-col justify-between shadow-card hover:shadow-md transition-shadow overflow-hidden">
+          <div className="h-14 md:h-16 min-w-[12.15rem] md:min-w-0 flex-1 shrink-0 md:shrink bg-surface border border-border rounded-card px-3 py-1.5 md:py-2 flex flex-col justify-between shadow-card hover:shadow-md transition-shadow overflow-hidden">
             <div className="flex items-center justify-between gap-1">
               <span className="text-[10px] uppercase tracking-wider font-semibold text-text-secondary truncate">
                 {labels.snapshot.cycleCardLabel}

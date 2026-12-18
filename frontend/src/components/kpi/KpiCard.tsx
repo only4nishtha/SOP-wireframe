@@ -46,7 +46,7 @@ export const KPI_CARD_H = 76;
 const TOKEN = {
   // Cards get their width from the grid; only height is fixed here.
   cardStyle: {
-    minHeight: `${KPI_CARD_H}px`,
+    minHeight: 'var(--kpi-card-height)',
     boxSizing: 'border-box' as const,
     minWidth: 0,        // allow grid cell to shrink below content width
   },

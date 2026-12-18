@@ -56,8 +56,8 @@ export const BottomDockInline: React.FC<BottomDockInlineProps> = ({
     // flex-col fills the parent container's height
     <div className="flex flex-col h-full bg-surface">
       {/* Control bar */}
-      <div className="flex items-center justify-between px-4 py-2 bg-primary-50 border-b border-border shrink-0">
-        <div className="flex-1 mr-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 bg-primary-50 border-b border-border shrink-0">
+        <div className="flex-1 min-w-0 mr-2">
           <ModeHint mode="view" isDesegregated={isDesegregated} scale={tableScale} measure={measure} currency={currency} />
         </div>
         <div className="shrink-0 flex items-center gap-3">

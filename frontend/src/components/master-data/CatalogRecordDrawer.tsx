@@ -626,7 +626,7 @@ export const CatalogRecordDrawer: React.FC<CatalogRecordDrawerProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={title}
-      widthClass="w-full md:w-[440px] lg:w-[480px]"
+      widthClass="w-full md:w-[31.5rem] lg:w-[34.25rem]"
     >
       <datalist id="master-data-sku-suggestions">
         {skuSuggestions.map((s) => (

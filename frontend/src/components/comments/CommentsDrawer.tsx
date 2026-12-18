@@ -196,7 +196,7 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({ isOpen, onClose 
   return (
     <>
       <Drawer isOpen={isOpen} onClose={onClose} title="Comments">
-        <div className="flex flex-col h-full -mx-5 -my-4">
+        <div className="flex flex-col h-full min-h-0 min-w-0 -mx-5 -my-4">
           {/* Filters & Search */}
           <div className="px-4 pt-3 pb-2.5 border-b border-border bg-bg-subtle space-y-2.5">
             {commentsLinkFilter && activeFilterMeta && (

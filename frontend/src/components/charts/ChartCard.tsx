@@ -30,8 +30,8 @@ export const ChartCard: React.FC<ChartCardProps> = ({
   onToggleFullscreen,
   isFullscreen = false,
   children,
-  height = 'h-[310px]',
-  fullscreenHeight = 'w-full h-[540px]',
+  height = 'h-[var(--chart-card-height)]',
+  fullscreenHeight = 'w-full h-[var(--chart-fullscreen-height)]',
   headerAction,
   contextBanner,
   exportConfig,
@@ -79,7 +79,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
 
   return (
     <div
-      className={`bg-surface border border-border rounded-card shadow-card flex flex-col overflow-hidden transition-all duration-200 ${
+      className={`min-w-0 bg-surface border border-border rounded-card shadow-card flex flex-col overflow-hidden transition-all duration-200 ${
         isFullscreen ? fullscreenHeight : height
       }`}
     >
@@ -108,7 +108,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
       ) : (
         <div
           className={`flex items-center justify-between gap-2 px-3.5 border-b border-border bg-surface select-none shrink-0 ${
-            isFullscreen ? 'flex-wrap min-h-[54px] py-1.5' : 'h-[54px]'
+            isFullscreen ? 'flex-wrap min-h-[3.857rem] py-1.5' : 'h-[3.857rem]'
           }`}
         >
           <div className={`flex flex-col justify-center ${isFullscreen ? 'max-w-full' : 'min-w-0'}`}>
@@ -119,7 +119,7 @@ export const ChartCard: React.FC<ChartCardProps> = ({
             )}
             <p
               aria-hidden={!subtitle}
-              className="text-[11px] text-text-secondary truncate leading-tight min-h-[14px]"
+              className="text-[11px] text-text-secondary truncate leading-tight min-h-[1rem]"
             >
               {subtitle || '\u00A0'}
             </p>

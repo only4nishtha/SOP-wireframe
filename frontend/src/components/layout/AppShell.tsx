@@ -160,10 +160,10 @@ export const AppShell: React.FC<AppShellProps> = ({
   }, [isMeasureRoute, storeMeasure, storeCurrency, searchParams, setSearchParams]);
 
   return (
-    <div className="min-h-screen bg-bg-page flex flex-col font-sans text-text-primary">
+    <div className="min-h-screen-dvh bg-bg-page flex flex-col font-sans text-text-primary">
       <LeftIconRail />
 
-      <div className="md:ml-[72px] flex flex-col flex-1 min-w-0">
+      <div className="md:ml-[var(--rail-width)] flex flex-col flex-1 min-w-0">
         <StickyHeader
           roleTitle={roleTitle}
           userName={userName}
@@ -188,12 +188,12 @@ export const AppShell: React.FC<AppShellProps> = ({
           onOpenComments={() => setCommentsDrawerOpen(true, null)}
         />
 
-        <div className="flex flex-1 min-h-[calc(100vh-56px)] pb-14 md:pb-0 overflow-hidden">
-          <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        <div className="flex flex-1 min-h-app-body pb-14 md:pb-0 overflow-hidden min-w-0">
+          <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
             <ScrollRegion hasBottomDock={isTableActive && !fullscreenChartId}>
               {children}
             </ScrollRegion>
-          </main>
+          </div>
         </div>
       </div>
 

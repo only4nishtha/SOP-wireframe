@@ -259,7 +259,7 @@ export const AdjustmentsCard: React.FC<AdjustmentsCardProps> = ({
   };
 
   return (
-    <section className="bg-surface border border-border rounded-card shadow-card p-4 sm:p-5 flex flex-col gap-4 flex-1 min-h-0">
+    <section className="min-w-0 bg-surface border border-border rounded-card shadow-card p-4 sm:p-5 flex flex-col gap-4 flex-1 min-h-0">
       <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div>
           <h2 className="text-sm font-semibold text-text-primary">{l.title}</h2>

@@ -122,7 +122,7 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
               <div
                 role="menu"
                 aria-label={actions.createActivity}
-                className="absolute right-0 top-full mt-2 w-80 bg-surface border border-border rounded-card shadow-xl p-2 z-50 space-y-1.5 animate-in fade-in zoom-in-95 duration-150"
+                className="absolute right-0 top-full mt-2 w-[min(20rem,calc(100vw-1.5rem))] bg-surface border border-border rounded-card shadow-xl p-2 z-50 space-y-1.5 animate-in fade-in zoom-in-95 duration-150"
               >
                 <button
                   type="button"

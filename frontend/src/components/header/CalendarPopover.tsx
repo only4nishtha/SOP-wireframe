@@ -182,7 +182,7 @@ export const CalendarPopover: React.FC = () => {
       </Tooltip>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-[380px] sm:w-[460px] bg-white rounded-xl shadow-2xl border border-gray-200 z-50 text-gray-800 animate-in fade-in zoom-in-95 duration-150 overflow-hidden">
+        <div className="absolute right-0 mt-2 w-[min(27.143rem,calc(100vw-1.5rem))] sm:w-[32.857rem] bg-white rounded-xl shadow-2xl border border-gray-200 z-50 text-gray-800 animate-in fade-in zoom-in-95 duration-150 overflow-hidden">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 bg-gray-50 border-b border-gray-200">
             <div className="flex items-center gap-2">

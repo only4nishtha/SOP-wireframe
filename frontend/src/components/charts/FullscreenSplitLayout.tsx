@@ -99,17 +99,17 @@ export const FullscreenSplitLayout: React.FC<FullscreenSplitLayoutProps> = ({
   return (
     // Full-viewport fixed overlay, sitting above the sticky header (z-40)
     <div
-      className="fixed inset-0 z-40 bg-bg flex flex-col"
+      className="fixed inset-0 h-screen-dvh z-40 bg-bg-page flex flex-col"
       style={{ display: 'flex', flexDirection: 'column' }}
     >
       {/* ── Chart header ─────────────────────────────────────────────── */}
-      <div ref={headerRef} className="flex items-center justify-between px-4 py-2.5 border-b border-border bg-surface shrink-0 select-none">
-        <div className="flex items-center gap-3 min-w-0">
+      <div ref={headerRef} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-border bg-surface shrink-0 select-none">
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
           <h2 className="text-sm font-semibold text-text-primary tracking-tight truncate">
             {title}
           </h2>
           {headerAction && (
-            <div className="flex items-center">{headerAction}</div>
+            <div className="flex items-center min-w-0 flex-wrap">{headerAction}</div>
           )}
         </div>
         <button
@@ -126,7 +126,7 @@ export const FullscreenSplitLayout: React.FC<FullscreenSplitLayoutProps> = ({
       {/* ── Chart area ───────────────────────────────────────────────── */}
       <div
         ref={chartRef}
-        className="bg-surface relative flex-1 min-h-[220px]"
+        className="bg-surface relative flex-1 min-h-[15.75rem]"
       >
         {/* Inner wrapper fills the area */}
         <div className="absolute inset-0 p-3">

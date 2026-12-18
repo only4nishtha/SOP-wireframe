@@ -20,7 +20,7 @@ export const Drawer: React.FC<DrawerProps> = ({
   onClose,
   title,
   children,
-  widthClass = 'w-full md:w-[380px] lg:w-[28%]',
+  widthClass = 'w-full md:w-[min(27.143rem,85vw)] lg:w-[min(28.571rem,30vw)]',
 }) => {
   const drawerRef = React.useRef<HTMLDivElement>(null);
 
@@ -48,11 +48,11 @@ export const Drawer: React.FC<DrawerProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`fixed top-0 right-0 h-full ${widthClass} bg-surface z-50 shadow-drawer flex flex-col border-l border-border-strong animate-in slide-in-from-right duration-200`}
+        className={`fixed top-0 right-0 h-screen-dvh ${widthClass} bg-surface z-50 shadow-drawer flex flex-col border-l border-border-strong animate-in slide-in-from-right duration-200`}
       >
         {/* Drawer header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-surface">
-          <h2 className="text-base font-semibold text-text-primary tracking-tight">{title}</h2>
+        <div className="flex items-center justify-between gap-2 px-5 py-4 border-b border-border bg-surface shrink-0 min-w-0">
+          <h2 className="text-base font-semibold text-text-primary tracking-tight truncate min-w-0">{title}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -64,7 +64,7 @@ export const Drawer: React.FC<DrawerProps> = ({
         </div>
 
         {/* Drawer body */}
-        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
+        <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden px-5 py-5 space-y-6">
           {children}
         </div>
       </aside>

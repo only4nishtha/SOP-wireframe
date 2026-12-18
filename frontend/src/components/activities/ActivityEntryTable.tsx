@@ -832,7 +832,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
             ? { height: `${manualHeight}px` }
             : { maxHeight: `${maxAutoHeight}px` }
       }
-      className="fixed bottom-14 md:bottom-0 left-0 lg:left-[72px] right-0 z-30 bg-surface border-t-[3px] border-t-primary-700 rounded-t-[12px] shadow-dock overflow-hidden flex flex-col"
+      className="fixed bottom-14 md:bottom-0 left-0 md:left-[var(--rail-width)] right-0 z-30 bg-surface border-t-[3px] border-t-primary-700 rounded-t-[12px] shadow-dock overflow-hidden flex flex-col"
     >
       {!isCollapsed && (
         <DockResizeHandle
@@ -849,7 +849,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         <div className="flex items-center gap-1.5 flex-wrap min-w-0">
           <HeaderIcon className="w-4 h-4 text-primary-700 shrink-0" />
           <span
-            className="inline-flex items-center gap-1 min-w-0 max-w-[220px]"
+            className="inline-flex items-center gap-1 min-w-0 max-w-[15.75rem]"
             title={activityDraft.name}
           >
             <span className="text-xs font-semibold text-primary-900 truncate">
@@ -873,7 +873,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap shrink-0">
+        <div className="flex items-center gap-2 flex-wrap min-w-0">
           {/* Edit (resulting numbers) vs Delta (change) */}
           <div
             role="group"
@@ -1014,7 +1014,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
           )}
 
           {/* Entry matrix table */}
-          <div className="min-h-0 overflow-auto p-4">
+          <div className="flex-1 min-h-0 overflow-auto p-4">
             <table className="w-full text-left border-collapse text-xs">
               <thead className="sticky top-0 z-20 bg-primary-700 text-white text-[11px] font-semibold">
                 <tr>

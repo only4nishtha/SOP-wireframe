@@ -227,7 +227,7 @@ export const MasterDataUploadMenu: React.FC<MasterDataUploadMenuProps> = ({
         isOpen={previewOpen}
         onClose={() => setPreviewOpen(false)}
         title={labels.masterData.bulkUpload.drawerTitle(tabLabel)}
-        widthClass="w-full md:w-[640px] lg:w-[720px]"
+        widthClass="w-full md:w-[min(45.75rem,90vw)] lg:w-[min(51.5rem,90vw)]"
       >
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 bg-bg-page px-3 py-2.5 rounded-card border border-border">

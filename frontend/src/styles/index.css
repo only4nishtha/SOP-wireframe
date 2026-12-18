@@ -169,6 +169,14 @@
     /* ── Focus ring ─────────────────────────────────────────── */
     --focus-ring-color: var(--color-primary-500);
     --focus-ring: 0 0 0 2px var(--focus-ring-color);
+
+    /* ── Layout tokens (at 14px root = 1rem) ────────────────── */
+    --rail-width: 5.143rem;
+    --header-height: 4rem;
+    --page-max-width: 114.286rem;
+    --kpi-card-height: 5.429rem;
+    --chart-card-height: 22.143rem;
+    --chart-fullscreen-height: 38.571rem;
   }
 
   /* ── Dark mode placeholder (tokens only; add values later) ── */
@@ -177,6 +185,9 @@
   /* ── Base element styles ─────────────────────────────────── */
   html {
     font-size: 14px;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-primary-300) var(--color-primary-50);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -186,6 +197,7 @@
     color: var(--color-text-primary);
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     line-height: 1.6;
+    overflow-x: hidden;
   }
 
   /* Tabular numbers everywhere numbers appear */
@@ -267,4 +279,28 @@
 /* Thin white halo on chart lines so they read cleanly over bars */
 .recharts-line {
   filter: drop-shadow(0 0 3px #fff);
+}
+
+/* ── Viewport-height utilities (dvh with vh fallback) ───────── */
+.min-h-screen-dvh {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.h-screen-dvh {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.min-h-app-body {
+  min-height: calc(100vh - var(--header-height));
+  min-height: calc(100dvh - var(--header-height));
+}
+
+@media (min-width: 1280px) {
+  .xl-h-leadership {
+    height: calc(100vh - 6.286rem);
+    height: calc(100dvh - 6.286rem);
+    min-height: 42.857rem;
+  }
 }

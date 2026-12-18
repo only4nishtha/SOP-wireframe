@@ -89,12 +89,12 @@ export const MasterDataRowActions: React.FC<MasterDataRowActionsProps> = ({
             onClick={() => onAdvance(record.id)}
             title={labels.masterData.actions.advance(nextStatus)}
             aria-label={labels.masterData.actions.advance(nextStatus)}
-            className="w-[72px] h-8 px-2 rounded border border-primary-300 bg-primary-50 text-primary-700 text-[11px] font-semibold hover:bg-primary-100 transition-colors cursor-pointer inline-flex items-center justify-center shrink-0 whitespace-nowrap disabled:opacity-50"
+            className="w-[5.15rem] h-8 px-2 rounded border border-primary-300 bg-primary-50 text-primary-700 text-[11px] font-semibold hover:bg-primary-100 transition-colors cursor-pointer inline-flex items-center justify-center shrink-0 whitespace-nowrap disabled:opacity-50"
           >
             {nextStepLabel}
           </button>
         ) : (
-          <span className="w-[72px] h-8 shrink-0" aria-hidden="true" />
+          <span className="w-[5.15rem] h-8 shrink-0" aria-hidden="true" />
         )}
 
         <button

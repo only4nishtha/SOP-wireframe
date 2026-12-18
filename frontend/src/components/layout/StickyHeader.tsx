@@ -207,14 +207,14 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
   return (
     <header className="sticky top-0 z-30 w-full shadow-sm">
       {/* 1. Header bar */}
-      <div className="w-full bg-primary-700 px-3 min-[1500px]:px-6 py-2.5 min-h-[56px]">
-        <div className="max-w-[1600px] mx-auto flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 min-[1500px]:gap-4">
+      <div className="w-full bg-primary-700 px-3 min-[1500px]:px-6 py-2.5 min-h-[var(--header-height)]">
+        <div className="max-w-[var(--page-max-width)] mx-auto flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 min-[1500px]:gap-4 min-w-0">
           {/* 1. Left: Unilever logo + Role badge */}
           <div className="flex items-center gap-2 min-[1500px]:gap-4 shrink-0">
             <img
               src="/unilever-logo.png"
               alt="Unilever"
-              className="block md:hidden h-[38px] w-auto object-contain shrink-0"
+              className="block md:hidden h-9 w-auto object-contain shrink-0"
             />
             <RoleBadge roleTitle={roleTitle} userName={userName} />
           </div>
@@ -373,7 +373,7 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
       {/* 2. Selection row (Summary dashboard only) */}
       {selectionRow && (
         <div className="w-full bg-bg-page border-b border-border shadow-xs px-4 md:px-6 py-2 select-none">
-          <div className="max-w-[1600px] mx-auto">
+          <div className="max-w-[var(--page-max-width)] mx-auto min-w-0">
             {selectionRow}
           </div>
         </div>

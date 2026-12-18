@@ -117,7 +117,7 @@ export const FullscreenChartFrame: React.FC<FullscreenChartFrameProps> = ({
   }, [chartHeight, chartKey]);
 
   return (
-    <div className="w-full flex flex-col animate-in fade-in zoom-in-95 duration-150">
+    <div className="w-full min-w-0 flex flex-col animate-in fade-in zoom-in-95 duration-150">
       <div ref={chartWrapperRef} style={{ height: `${chartHeight}px` }} className="w-full shrink-0">
         <ChartCard
           title={title}

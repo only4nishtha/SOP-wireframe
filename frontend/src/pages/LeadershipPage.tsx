@@ -136,7 +136,7 @@ export const LeadershipPage: React.FC = () => {
       onResetFilter={resetAll}
       plannerOptions={plannerOptions}
     >
-      <div className="flex flex-col gap-4 xl:h-[calc(100vh-88px)] xl:min-h-[600px]">
+      <div className="flex flex-col gap-4 xl-h-leadership min-w-0">
         <div className="shrink-0">
           <KpiNumbersRow
             kpis={kpis}
