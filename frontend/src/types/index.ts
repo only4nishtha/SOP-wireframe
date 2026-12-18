@@ -175,6 +175,24 @@ export interface BuildupResponse {
   anchorYear?: number;
 }
 
+export interface BuildupCompositionLayer {
+  id: string;
+  label: string;
+  prevValues: number[];
+  currValues: number[];
+}
+
+export interface BuildupCompositionResponse {
+  x: string[];
+  currentSnapshotId: string;
+  compareSnapshotId: string | null;
+  availableCompareSnapshots: Array<{ id: string; label: string }>;
+  layers: BuildupCompositionLayer[];
+  prevTotals: number[];
+  currTotals: number[];
+  pctChanges: Array<number | null>;
+}
+
 export interface ForecastHealthPoint {
   period: string;
   isActual: boolean;

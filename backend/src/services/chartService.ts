@@ -3,6 +3,7 @@ import {
   ForecastLineResponse,
   ForecastLinesResponse,
   BuildupResponse,
+  BuildupCompositionResponse,
   StackedBarResponse,
   WaterfallResponse,
   ForecastBridgeResponse,
@@ -22,6 +23,10 @@ export class ChartService {
 
   async getBuildup(params: DataQueryParams = {}): Promise<BuildupResponse> {
     return chartRepository.getBuildup(params);
+  }
+
+  async getBuildupComposition(params: DataQueryParams = {}): Promise<BuildupCompositionResponse> {
+    return chartRepository.getBuildupComposition(params);
   }
 
   async getStackedBar(params: DataQueryParams = {}): Promise<StackedBarResponse> {

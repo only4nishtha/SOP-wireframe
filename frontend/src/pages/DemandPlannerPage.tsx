@@ -24,6 +24,10 @@ import {
   BuildupSeriesPopover,
   useBuildupVisibility,
 } from '../components/charts/BuildupChart';
+import {
+  BuildupCompositionChart,
+  CompositionComparePicker,
+} from '../components/charts/BuildupCompositionChart';
 import { DrillToolbar } from '../components/charts/DrillToolbar';
 import {
   ForecastBridgeChart,
@@ -58,6 +62,7 @@ import { ActivityDetailsModal } from '../components/activities/ActivityDetailsMo
 import { ExportReportModal } from '../components/exports/ExportReportModal';
 import { ChartExportConfig } from '../components/charts/ChartDownloadMenu';
 import {
+  buildBuildupCompositionExportData,
   buildBuildupExportData,
   buildForecastBridgeExportData,
   buildForecastHealthExportData,
@@ -265,8 +270,13 @@ export const DemandPlannerPage: React.FC = () => {
 
   const hierarchyNodes = hierarchyQuery.data || [];
 
+  const [compositionCompareTo, setCompositionCompareTo] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    setCompositionCompareTo(null);
+  }, [snapshotId]);
+
   const { data: kpis, isLoading: isKpisLoading, isError: isKpisError, error: kpisError, refetch: refetchKpis } = useKpis();
-  const chartData = useChartData(hierarchyNodes);
+  const chartData = useChartData(hierarchyNodes, compositionCompareTo);
   const { data: tableData, isLoading: isTableLoading } = useTableData();
   const { deleteScenario } = useScenarios();
   const { presets, isLoading: isPresetsLoading } = usePresets();
@@ -452,11 +462,11 @@ export const DemandPlannerPage: React.FC = () => {
         </button>
       </div>
     ) : undefined;
-  const [barChartMode, setBarChartMode] = React.useState<'buildup' | 'byLevel'>(() =>
+  const [barChartMode, setBarChartMode] = React.useState<'buildup' | 'composition' | 'byLevel'>(() =>
     isCompareActive ? 'byLevel' : 'buildup',
   );
   const prevCompareActiveRef = React.useRef<boolean>(isCompareActive);
-  const prevBarChartModeRef = React.useRef<'buildup' | 'byLevel' | null>(
+  const prevBarChartModeRef = React.useRef<'buildup' | 'composition' | 'byLevel' | null>(
     isCompareActive ? 'buildup' : null,
   );
 
@@ -474,7 +484,7 @@ export const DemandPlannerPage: React.FC = () => {
 
   const effectiveBarChartMode = isCompareActive ? 'byLevel' : barChartMode;
   const stackedBarTitle =
-    effectiveBarChartMode === 'buildup' ? cl.forecastBuildup : cl.forecastBy(levelLabel);
+    effectiveBarChartMode === 'byLevel' ? cl.forecastBy(levelLabel) : cl.forecastBuildup;
   const { totalText: totalRangeText } = formatAppliedRange(
     appliedFilters.startDate,
     appliedFilters.endDate,
@@ -495,7 +505,7 @@ export const DemandPlannerPage: React.FC = () => {
       onUp={handleDrillUp}
       onToggleDown={() => setBarDrillOn((v) => !v)}
       drillHistoryEmpty={drillHistory.length === 0}
-      disabled={effectiveBarChartMode === 'buildup'}
+      disabled={effectiveBarChartMode !== 'byLevel'}
       disabledTooltip={`Drill is available in the By ${levelLabel} view`}
     />
   );
@@ -526,6 +536,23 @@ export const DemandPlannerPage: React.FC = () => {
         </button>
         <button
           type="button"
+          disabled={isCompareActive}
+          title={isCompareActive ? cl.compositionDisabledInCompare : undefined}
+          onClick={() => {
+            if (!isCompareActive) setBarChartMode('composition');
+          }}
+          className={`px-2 py-0.5 rounded-[4px] font-medium transition-colors ${
+            isCompareActive
+              ? 'opacity-40 cursor-not-allowed text-text-secondary'
+              : effectiveBarChartMode === 'composition'
+                ? 'bg-surface text-primary-700 shadow-sm border border-border/60 cursor-pointer'
+                : 'text-text-secondary hover:text-text-primary cursor-pointer'
+          }`}
+        >
+          {cl.compositionToggle}
+        </button>
+        <button
+          type="button"
           onClick={() => setBarChartMode('byLevel')}
           className={`px-2 py-0.5 rounded-[4px] font-medium transition-colors cursor-pointer ${
             effectiveBarChartMode === 'byLevel'
@@ -540,6 +567,13 @@ export const DemandPlannerPage: React.FC = () => {
       {effectiveBarChartMode === 'buildup' && <BuildupAdjustmentsToggle />}
       {effectiveBarChartMode === 'buildup' && includeSeriesPopover && (
         <BuildupSeriesPopover data={chartData.buildup.data} visibility={buildupVisibility} />
+      )}
+      {effectiveBarChartMode === 'composition' && (
+        <CompositionComparePicker
+          data={chartData.buildupComposition.data}
+          value={compositionCompareTo}
+          onChange={setCompositionCompareTo}
+        />
       )}
       {drillToolbar}
     </div>
@@ -586,7 +620,12 @@ export const DemandPlannerPage: React.FC = () => {
 
   const stackedExportConfig: ChartExportConfig = {
     chartId: 'chart-stacked',
-    area: effectiveBarChartMode === 'buildup' ? 'ForecastBuildup' : 'ForecastByLevel',
+    area:
+      effectiveBarChartMode === 'buildup'
+        ? 'ForecastBuildup'
+        : effectiveBarChartMode === 'composition'
+          ? 'ForecastComposition'
+          : 'ForecastByLevel',
     title: stackedBarTitle,
     compareACycle: chartData.stackedBar.data?.cycleA,
     getSheetModel: () =>
@@ -596,11 +635,13 @@ export const DemandPlannerPage: React.FC = () => {
             bars: buildupVisibility.orderedBars,
             isVisible: buildupVisibility.isVisible,
           })
-        : buildStackedBarExportData({
-            items: chartData.stackedBar.data?.items,
-            compare,
-            cycleA: chartData.stackedBar.data?.cycleA,
-          }),
+        : effectiveBarChartMode === 'composition'
+          ? buildBuildupCompositionExportData(chartData.buildupComposition.data)
+          : buildStackedBarExportData({
+              items: chartData.stackedBar.data?.items,
+              compare,
+              cycleA: chartData.stackedBar.data?.cycleA,
+            }),
   };
 
   const activeBridgeData = chartData.forecastBridge.data?.[bridgePeriod];
@@ -795,14 +836,16 @@ export const DemandPlannerPage: React.FC = () => {
       >
         {fullscreenChartId ? (
           (() => {
-            type SummaryFullscreenKey = 'trend' | 'buildup' | 'byLevel' | 'bridge' | 'productMix' | 'forecastHealth';
+            type SummaryFullscreenKey = 'trend' | 'buildup' | 'composition' | 'byLevel' | 'bridge' | 'productMix' | 'forecastHealth';
             const activeFullscreenKey: SummaryFullscreenKey =
               fullscreenChartId === 'chart-line'
                 ? 'trend'
                 : fullscreenChartId === 'chart-stacked'
                   ? effectiveBarChartMode === 'buildup'
                     ? 'buildup'
-                    : 'byLevel'
+                    : effectiveBarChartMode === 'composition'
+                      ? 'composition'
+                      : 'byLevel'
                   : fullscreenChartId === 'chart-waterfall'
                     ? 'bridge'
                     : fullscreenChartId === 'chart-forecast-health'
@@ -817,6 +860,12 @@ export const DemandPlannerPage: React.FC = () => {
                 disabled: isCompareActive,
                 disabledReason: cl.buildupDisabledInCompare,
               },
+              {
+                key: 'composition',
+                label: cl.compositionToggle,
+                disabled: isCompareActive,
+                disabledReason: cl.compositionDisabledInCompare,
+              },
               { key: 'byLevel', label: cl.byLevelToggle(levelLabel) },
               { key: 'bridge', label: cl.forecastBridge },
               { key: 'productMix', label: cl.productMix },
@@ -829,6 +878,10 @@ export const DemandPlannerPage: React.FC = () => {
               } else if (nextKey === 'buildup') {
                 if (isCompareActive) return;
                 setBarChartMode('buildup');
+                setFullscreenChartId('chart-stacked');
+              } else if (nextKey === 'composition') {
+                if (isCompareActive) return;
+                setBarChartMode('composition');
                 setFullscreenChartId('chart-stacked');
               } else if (nextKey === 'byLevel') {
                 setBarChartMode('byLevel');
@@ -903,6 +956,26 @@ export const DemandPlannerPage: React.FC = () => {
                     isFullscreen
                     visibility={buildupVisibility}
                     onRetry={chartData.buildup.refetch}
+                  />
+                ),
+              },
+              composition: {
+                title: cl.forecastBuildup,
+                headerAction: (
+                  <CompositionComparePicker
+                    data={chartData.buildupComposition.data}
+                    value={compositionCompareTo}
+                    onChange={setCompositionCompareTo}
+                  />
+                ),
+                exportConfig: stackedExportConfig,
+                content: (
+                  <BuildupCompositionChart
+                    data={chartData.buildupComposition.data}
+                    isLoading={chartData.buildupComposition.isLoading}
+                    isError={chartData.buildupComposition.isError}
+                    isFullscreen
+                    onRetry={chartData.buildupComposition.refetch}
                   />
                 ),
               },
@@ -1049,6 +1122,13 @@ export const DemandPlannerPage: React.FC = () => {
                   isError={chartData.buildup.isError}
                   visibility={buildupVisibility}
                   onRetry={chartData.buildup.refetch}
+                />
+              ) : effectiveBarChartMode === 'composition' ? (
+                <BuildupCompositionChart
+                  data={chartData.buildupComposition.data}
+                  isLoading={chartData.buildupComposition.isLoading}
+                  isError={chartData.buildupComposition.isError}
+                  onRetry={chartData.buildupComposition.refetch}
                 />
               ) : (
                 <StackedBarChart

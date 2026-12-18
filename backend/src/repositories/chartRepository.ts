@@ -1,5 +1,5 @@
 import { aggregate, descendantFuIds, getPeriodsForGrain, normalizeGrain } from '../utils/aggregate';
-import { getSnapshotById } from '../shared/snapshots';
+import { SNAPSHOTS, getSnapshotById } from '../shared/snapshots';
 import { ACTUALS_CUTOFF, DATA_RANGE } from '../config';
 import masterData from '../data/masterData.json';
 import {
@@ -8,6 +8,8 @@ import {
   ForecastLineSeriesItem,
   BuildupBarItem,
   BuildupResponse,
+  BuildupCompositionLayer,
+  BuildupCompositionResponse,
   ForecastHealthPoint,
   ForecastHealthResponse,
   StackedBarResponse,
@@ -937,6 +939,128 @@ export class ChartRepository {
       currentPeriodIndex,
       overlayMode: overlay.overlayMode,
       anchorYear: overlay.anchorYear,
+    };
+  }
+
+  async getBuildupComposition(params: DataQueryParams = {}): Promise<BuildupCompositionResponse> {
+    const currentSnap = getSnapshotById(params.snapshotId) ?? SNAPSHOTS[SNAPSHOTS.length - 1];
+    const currentIdx = SNAPSHOTS.findIndex((s) => s.id === currentSnap.id);
+    const earlierSnapshots = currentIdx > 0 ? SNAPSHOTS.slice(0, currentIdx) : [];
+    const availableCompareSnapshots = earlierSnapshots.map((s) => ({ id: s.id, label: s.label }));
+
+    if (earlierSnapshots.length === 0) {
+      return {
+        x: [],
+        currentSnapshotId: currentSnap.id,
+        compareSnapshotId: null,
+        availableCompareSnapshots: [],
+        layers: [],
+        prevTotals: [],
+        currTotals: [],
+        pctChanges: [],
+      };
+    }
+
+    const requestedPrev = params.compareTo ? getSnapshotById(params.compareTo) : undefined;
+    const requestedIdx = requestedPrev ? earlierSnapshots.findIndex((s) => s.id === requestedPrev.id) : -1;
+    const compareSnap =
+      requestedIdx >= 0 ? earlierSnapshots[requestedIdx] : earlierSnapshots[earlierSnapshots.length - 1];
+
+    const { activePeriods } = getPeriodsForGrain(
+      params.timeGrain as string,
+      params.from,
+      params.to,
+      currentSnap.id
+    );
+    const sharedPeriods = activePeriods.filter((p) => {
+      const pStartYm = p.start.slice(0, 7);
+      const pEndYm = p.end.slice(0, 7);
+      return (
+        pEndYm >= currentSnap.horizonStart &&
+        pStartYm <= currentSnap.horizonEnd &&
+        pEndYm >= compareSnap.horizonStart &&
+        pStartYm <= compareSnap.horizonEnd
+      );
+    });
+
+    if (sharedPeriods.length === 0) {
+      return {
+        x: [],
+        currentSnapshotId: currentSnap.id,
+        compareSnapshotId: compareSnap.id,
+        availableCompareSnapshots,
+        layers: [],
+        prevTotals: [],
+        currTotals: [],
+        pctChanges: [],
+      };
+    }
+
+    const baseAggParams = {
+      scope: params.scope,
+      apg: params.apg,
+      level: params.productLevel || 5,
+      timeGrain: params.timeGrain as string,
+      measure: params.measure || params.uom,
+      currency: params.currency,
+      from: params.from,
+      to: params.to,
+      activity: params.activity,
+      promo: params.promo,
+      abcd: params.abcd,
+      layerScope: params.layerScope,
+      userId: params.userId,
+      scenarioId: params.scenarioId,
+      itemIds: params.itemIds,
+      excludeCommitted: params.excludeCommitted,
+    };
+
+    const currGroups = aggregate({
+      ...baseAggParams,
+      edits: params.edits,
+      planningCycle: params.planningCycle,
+      snapshotId: currentSnap.id,
+    });
+    const prevGroups = aggregate({
+      ...baseAggParams,
+      planningCycle: compareSnap.id,
+      snapshotId: compareSnap.id,
+    });
+
+    const x = sharedPeriods.map((p) => p.label);
+    const layers: BuildupCompositionLayer[] = L1_DEMAND_LAYER_IDS.map((layerId) => ({
+      id: layerId,
+      label: DEMAND_LAYER_LABELS[layerId] ?? layerId,
+      prevValues: x.map((p) =>
+        Math.round(prevGroups.reduce((s, g) => s + (g.periodDemandLayers[p]?.[layerId] ?? 0), 0))
+      ),
+      currValues: x.map((p) =>
+        Math.round(currGroups.reduce((s, g) => s + (g.periodDemandLayers[p]?.[layerId] ?? 0), 0))
+      ),
+    }));
+
+    const prevTotals = x.map((p) =>
+      Math.round(prevGroups.reduce((s, g) => s + (g.periodTotalAhead[p] ?? 0), 0))
+    );
+    const currTotals = x.map((p) =>
+      Math.round(currGroups.reduce((s, g) => s + (g.periodTotalAhead[p] ?? 0), 0))
+    );
+    const pctChanges = x.map((_, i) => {
+      const prev = prevTotals[i];
+      const curr = currTotals[i];
+      if (!prev) return null;
+      return Number((((curr - prev) / Math.abs(prev)) * 100).toFixed(1));
+    });
+
+    return {
+      x,
+      currentSnapshotId: currentSnap.id,
+      compareSnapshotId: compareSnap.id,
+      availableCompareSnapshots,
+      layers,
+      prevTotals,
+      currTotals,
+      pctChanges,
     };
   }
 

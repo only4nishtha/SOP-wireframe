@@ -77,6 +77,15 @@ export class ChartController {
     }
   }
 
+  async getBuildupComposition(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const data = await chartService.getBuildupComposition(extractParams(req));
+      res.json(data);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Error fetching buildup composition data' });
+    }
+  }
+
   async getStackedBar(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const data = await chartService.getStackedBar(extractParams(req));

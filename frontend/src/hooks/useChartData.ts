@@ -85,7 +85,10 @@ function buildScopeEvaluator(hierarchyNodes: HierarchyNode[], scopes: ActivitySc
   return { isMemberInScope, isSegmentInScope };
 }
 
-export function useChartData(hierarchyNodes: HierarchyNode[] = []) {
+export function useChartData(
+  hierarchyNodes: HierarchyNode[] = [],
+  compositionCompareTo?: string | null
+) {
   const {
     productLevel,
     scope,
@@ -277,6 +280,16 @@ export function useChartData(hierarchyNodes: HierarchyNode[] = []) {
   const buildupQuery = useQuery({
     queryKey: ['buildup', ...keyPrefix],
     queryFn: () => chartService.getBuildup(params),
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const buildupCompositionQuery = useQuery({
+    queryKey: ['buildup-composition', ...keyPrefix, compositionCompareTo ?? 'prev'],
+    queryFn: () =>
+      chartService.getBuildupComposition({
+        ...params,
+        compareTo: compositionCompareTo || undefined,
+      }),
     staleTime: 1000 * 60 * 5,
   });
 
@@ -666,6 +679,7 @@ export function useChartData(hierarchyNodes: HierarchyNode[] = []) {
     forecastBridge: { ...forecastBridgeQuery, data: forecastBridgeData },
     treemap: { ...treemapQuery, data: treemapData },
     buildup: buildupQuery,
+    buildupComposition: buildupCompositionQuery,
     forecastHealth: forecastHealthQuery,
     isLoading:
       forecastLineQuery.isLoading ||

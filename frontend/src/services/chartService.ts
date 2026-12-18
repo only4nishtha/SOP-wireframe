@@ -7,6 +7,7 @@ import {
   ForecastBridgeResponse,
   TreemapResponse,
   BuildupResponse,
+  BuildupCompositionResponse,
   ForecastHealthResponse,
   SalesBasis,
   PackView,
@@ -88,6 +89,10 @@ export const chartService = {
 
   async getBuildup(params: DataParams = {}): Promise<BuildupResponse> {
     return request<BuildupResponse>(`/charts/buildup${toQs(params)}`);
+  },
+
+  async getBuildupComposition(params: DataParams = {}): Promise<BuildupCompositionResponse> {
+    return request<BuildupCompositionResponse>(`/charts/buildup-composition${toQs(params)}`);
   },
 
   async getForecastHealth(params: DataParams = {}): Promise<ForecastHealthResponse> {

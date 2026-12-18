@@ -1,5 +1,6 @@
 import {
   BuildupResponse,
+  BuildupCompositionResponse,
   ForecastBridgePeriodData,
   ForecastBridgeView,
   ForecastHealthResponse,
@@ -226,6 +227,39 @@ export function buildBuildupExportData(opts: {
     ...visibleLines.map((l) => l.values[idx] ?? null),
   ]);
 
+  return { headers, rows };
+}
+
+export function buildBuildupCompositionExportData(
+  data?: BuildupCompositionResponse
+): ChartSheetModel {
+  if (!data || data.x.length === 0) return { headers: ['Period'], rows: [] };
+  const prevLabel = data.compareSnapshotId || 'Previous';
+  const currLabel = data.currentSnapshotId || 'Current';
+  const headers = [
+    'Period',
+    ...data.layers.flatMap((l) => [
+      `${l.label} (${prevLabel})`,
+      `${l.label} (${currLabel})`,
+      `${l.label} (Diff)`,
+    ]),
+    `Total header forecast (${prevLabel})`,
+    `Total header forecast (${currLabel})`,
+    '% Change',
+  ];
+  const rows = data.x.map((period, idx) => [
+    period,
+    ...data.layers.flatMap((l) => {
+      const prev = l.prevValues[idx] ?? 0;
+      const curr = l.currValues[idx] ?? 0;
+      return [prev, curr, curr - prev];
+    }),
+    data.prevTotals[idx] ?? 0,
+    data.currTotals[idx] ?? 0,
+    data.pctChanges[idx] !== null && data.pctChanges[idx] !== undefined
+      ? `${data.pctChanges[idx]}%`
+      : '',
+  ]);
   return { headers, rows };
 }
 
