@@ -1247,6 +1247,18 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
     for (const k of Object.keys(g.periodAf)) {
       g.periodAf[k] = Math.round(g.periodAf[k] || 0);
     }
+    const ytgPeriodLabels = activePeriods
+      .filter(p => !p.isActual)
+      .map(p => p.label)
+      .filter(l => g.periodAf[l] !== undefined);
+    if (ytgPeriodLabels.length > 0) {
+      const ytgAfSum = ytgPeriodLabels.reduce((s, l) => s + g.periodAf[l], 0);
+      if (ytgAfSum !== g.ytgForecast) {
+        const diff = g.ytgForecast - ytgAfSum;
+        const largestLabel = ytgPeriodLabels.slice().sort((a, b) => g.periodAf[b] - g.periodAf[a])[0];
+        g.periodAf[largestLabel] += diff;
+      }
+    }
     for (const k of Object.keys(g.periodOpportunity)) {
       g.periodOpportunity[k] = Math.round(g.periodOpportunity[k]);
       g.monthlyOpportunity[k] = g.periodOpportunity[k];
