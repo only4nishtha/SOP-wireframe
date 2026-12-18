@@ -207,3 +207,8 @@ export function triggerDataUrlDownload(dataUrl: string, fileName: string): void 
   a.click();
   a.remove();
 }
+
+/** jsPDF's built-in Helvetica font only supports WinAnsi; replace ₹ so it does not render as a broken glyph. */
+export function sanitizePdfText(text: string): string {
+  return text.replace(/₹\s*INR/g, 'INR').replace(/₹(?=\d)/g, 'INR ').replace(/₹/g, 'INR');
+}

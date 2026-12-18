@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { AppShell } from '../components/layout/AppShell';
 import { KpiNumbersRow } from '../components/kpi/KpiCardRow';
 import { AdjustmentsCard } from '../components/leadership/AdjustmentsCard';
@@ -10,7 +9,7 @@ import { useFilterStore } from '../store/filterStore';
 import { useUiStore } from '../store/uiStore';
 import { useKpis } from '../hooks/useKpis';
 import { useLeadershipAdjustments } from '../hooks/useLeadership';
-import { metaService } from '../services/metaService';
+import { useHierarchy, useMetaOptions } from '../hooks/useMeta';
 import { allowedLevels } from '../utils/allowedLevels';
 import { setDataRange } from '../utils/dateRange';
 
@@ -40,10 +39,7 @@ export const LeadershipPage: React.FC = () => {
     localStorage.setItem('unilever_last_page', '/leadership');
   }, []);
 
-  const metaQuery = useQuery({
-    queryKey: ['meta-options'],
-    queryFn: () => metaService.getOptions(),
-  });
+  const metaQuery = useMetaOptions();
 
   useEffect(() => {
     if (metaQuery.data?.dataRange) {
@@ -51,10 +47,7 @@ export const LeadershipPage: React.FC = () => {
     }
   }, [metaQuery.data?.dataRange]);
 
-  const hierarchyQuery = useQuery({
-    queryKey: ['hierarchy'],
-    queryFn: () => metaService.getHierarchy(),
-  });
+  const hierarchyQuery = useHierarchy();
   const hierarchyNodes = hierarchyQuery.data || [];
 
   const allowed = allowedLevels(scope, hierarchyNodes);

@@ -1,6 +1,5 @@
 import React from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Eye } from 'lucide-react';
 import { AppShell } from '../components/layout/AppShell';
 import { CycleFrozenBanner } from '../components/layout/CycleFrozenBanner';
@@ -69,8 +68,8 @@ import {
   buildTreemapExportData,
 } from '../exports/chartExport';
 import { useFullscreen } from '../hooks/useFullscreen';
-import { metaService } from '../services/metaService';
-import { leadershipService } from '../services/leadershipService';
+import { useHierarchy, useMetaOptions } from '../hooks/useMeta';
+import { useLeadershipAdjustment } from '../hooks/useLeadership';
 import { labels } from '../constants/labels';
 import { allowedLevels } from '../utils/allowedLevels';
 import { setDataRange, formatAppliedRange, getSnapshotHorizonRangeForGrain } from '../utils/dateRange';
@@ -216,16 +215,9 @@ export const DemandPlannerPage: React.FC = () => {
   }, [fullscreenChartId, tableVisible, setTableVisible, activityMode, mode, setMode]);
 
   // Data fetching
-  const metaQuery = useQuery({
-    queryKey: ['meta-options'],
-    queryFn: () => metaService.getOptions(),
-  });
+  const metaQuery = useMetaOptions();
 
-  const reviewQuery = useQuery({
-    queryKey: ['leadership', 'adjustment', reviewId],
-    queryFn: () => leadershipService.getAdjustmentById(reviewId!),
-    enabled: !!reviewId,
-  });
+  const reviewQuery = useLeadershipAdjustment(reviewId);
 
   React.useEffect(() => {
     if (!isReviewMode) {
@@ -261,10 +253,7 @@ export const DemandPlannerPage: React.FC = () => {
     }
   }, [metaQuery.data?.dataRange]);
 
-  const hierarchyQuery = useQuery({
-    queryKey: ['hierarchy'],
-    queryFn: () => metaService.getHierarchy(),
-  });
+  const hierarchyQuery = useHierarchy();
 
   const hierarchyNodes = hierarchyQuery.data || [];
 

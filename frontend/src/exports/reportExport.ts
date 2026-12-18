@@ -6,6 +6,7 @@ import {
   buildExportFileName,
   contextToRows,
   formatContextLine,
+  sanitizePdfText,
 } from './exportContext';
 import { captureChartPng, CapturedChartImage } from './chartExport';
 
@@ -130,7 +131,7 @@ async function generatePdfReport(
     doc.text(k, margin + 3, y + 1);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(90, 96, 120);
-    doc.text(v, margin + 62, y + 1);
+    doc.text(sanitizePdfText(v), margin + 62, y + 1);
     y += 10;
   }
   drawFooter(1);
@@ -148,7 +149,7 @@ async function generatePdfReport(
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     doc.setTextColor(90, 96, 120);
-    doc.text(formatContextLine(input.context), margin, 25);
+    doc.text(sanitizePdfText(formatContextLine(input.context)), margin, 25);
 
     const cols = 4;
     const gap = 6;
@@ -172,13 +173,13 @@ async function generatePdfReport(
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(13);
       doc.setTextColor(15, 14, 154);
-      doc.text(valueText, x + 4, cy + 18);
+      doc.text(sanitizePdfText(valueText), x + 4, cy + 18);
 
       if (subText) {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8);
         doc.setTextColor(90, 96, 120);
-        doc.text(subText, x + 4, cy + 25);
+        doc.text(sanitizePdfText(subText), x + 4, cy + 25);
       }
     });
     drawFooter(currentPage);

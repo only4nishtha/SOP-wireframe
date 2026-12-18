@@ -18,6 +18,7 @@ import { useUiStore } from '../../store/uiStore';
 import { CycleActionName, CycleActionStatus } from '../../types';
 import { labels } from '../../constants/labels';
 import { DATA_REVIEW_TOTAL_STEPS } from '../../constants/dataReviewSections';
+import { formatAuditAction, formatAuditUser } from '../../utils/auditLog';
 import { Modal } from '../layout/Modal';
 
 type ConfirmAction = 'freeze' | 'unfreeze' | 'lock' | null;
@@ -310,15 +311,15 @@ export const CycleControlsPanel: React.FC = () => {
                       className="p-2 rounded border border-border bg-bg-page/60 text-xs space-y-0.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-text-primary capitalize">
-                          {entry.action}
+                        <span className="font-semibold text-text-primary">
+                          {formatAuditAction(entry.action)}
                         </span>
                         <span className="text-[11px] text-text-secondary tabular-nums">
                           {formatTs(entry.ts)}
                         </span>
                       </div>
                       <div className="text-[11px] text-text-secondary">
-                        {l.auditWho}: {entry.userId}
+                        {l.auditWho}: {formatAuditUser(entry.userId)}
                       </div>
                       {entry.note && (
                         <div className="text-[11px] text-text-primary italic">

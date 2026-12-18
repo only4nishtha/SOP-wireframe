@@ -18,13 +18,17 @@ import {
   useDataReviewHistory,
   useDataReviewReadiness,
 } from '../hooks/useDataReview';
+import { useSnapshots } from '../hooks/useCycle';
 import { useAuthStore } from '../store/authStore';
+import { labels } from '../constants/labels';
 
 export const DataReviewPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, layoutManifest } = useAuthStore();
   const roleTitle = layoutManifest?.roleTitle || user?.roleTitle || 'Demand Planner';
+  const { data: snapshots = [] } = useSnapshots();
+  const liveCycleLabel = snapshots.find((s) => !s.frozen)?.label || labels.snapshot.currentName;
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
   // Lifted DataReviewCard view state so pipeline checkpoints & calendar feeds can navigate directly
@@ -336,7 +340,7 @@ export const DataReviewPage: React.FC = () => {
           <div className="flex items-center gap-2 self-start sm:self-auto">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-primary-50 text-primary-800 border border-primary-200">
               <span className="w-2 h-2 rounded-full bg-primary-600 animate-pulse" />
-              Cycle: {readiness?.signoff?.cycle || '2026-11'}
+              Cycle: {liveCycleLabel}
             </span>
           </div>
         </div>

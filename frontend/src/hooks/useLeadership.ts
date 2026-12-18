@@ -46,3 +46,11 @@ export function useLeadershipAdjustments() {
   };
 }
 
+export function useLeadershipAdjustment(id: string | null | undefined) {
+  return useQuery({
+    queryKey: ['leadership', 'adjustment', id],
+    queryFn: () => leadershipService.getAdjustmentById(id!),
+    enabled: Boolean(id),
+  });
+}
+

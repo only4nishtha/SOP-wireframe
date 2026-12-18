@@ -16,7 +16,9 @@ import {
   buildExportFileName,
   contextToRows,
   formatContextLine,
+  sanitizePdfText,
 } from './exportContext';
+import { formatAuditAction, formatAuditUser } from '../utils/auditLog';
 
 export type CyclePackFormat = 'xlsx' | 'pdf' | 'pptx';
 
@@ -64,7 +66,7 @@ function getLockDetails(cycle?: CycleState): { lockedBy: string; lockedAt: strin
     .reverse()
     .find((e) => e.action.toLowerCase() === 'lock');
   return {
-    lockedBy: lockEntry?.userId || 'Leadership',
+    lockedBy: lockEntry?.userId ? formatAuditUser(lockEntry.userId) : 'Leadership',
     lockedAt: formatDateDisplay(lockEntry?.ts),
   };
 }
@@ -356,8 +358,8 @@ async function generatePackExcel(input: CycleReviewPackInput): Promise<string> {
   const auditHeaders = ['Timestamp', 'User', 'Action', 'Note'];
   const auditRows = (input.cycle?.auditLog || []).map((e) => [
     formatDateDisplay(e.ts),
-    e.userId,
-    e.action,
+    formatAuditUser(e.userId),
+    formatAuditAction(e.action),
     e.note || '',
   ]);
   XLSX.utils.book_append_sheet(wb, makeSheet(XLSX, auditHeaders, auditRows), 'Audit Log');
@@ -419,7 +421,7 @@ async function generatePackPdf(
     doc.text(k, margin + 3, y + 1);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(90, 96, 120);
-    doc.text(v, margin + 62, y + 1);
+    doc.text(sanitizePdfText(v), margin + 62, y + 1);
     y += 10;
   }
 
@@ -432,7 +434,7 @@ async function generatePackPdf(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(90, 96, 120);
-  doc.text(formatContextLine(input.ctx), margin, 24);
+  doc.text(sanitizePdfText(formatContextLine(input.ctx)), margin, 24);
 
   const cols = 4;
   const gap = 6;
@@ -454,12 +456,12 @@ async function generatePackPdf(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(13);
     doc.setTextColor(15, 14, 154);
-    doc.text(valueText, x + 4, cy + 17);
+    doc.text(sanitizePdfText(valueText), x + 4, cy + 17);
     if (subText) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
       doc.setTextColor(90, 96, 120);
-      doc.text(subText, x + 4, cy + 24);
+      doc.text(sanitizePdfText(subText), x + 4, cy + 24);
     }
   });
 
@@ -591,7 +593,12 @@ async function generatePackPdf(
     `Cycle Audit Log (${auditEntries.length})`,
     [42, 42, 42, contentW - 126],
     ['Timestamp', 'User', 'Action', 'Note'],
-    auditEntries.map((e) => [formatDateDisplay(e.ts), e.userId, e.action, e.note || '—'])
+    auditEntries.map((e) => [
+      formatDateDisplay(e.ts),
+      formatAuditUser(e.userId),
+      formatAuditAction(e.action),
+      e.note || '—',
+    ])
   );
 
   const totalPages = doc.getNumberOfPages();
@@ -800,7 +807,12 @@ async function generatePackPptx(
   addTableSlide(
     `Cycle Audit Log (${auditEntries.length})`,
     ['Timestamp', 'User', 'Action', 'Note'],
-    auditEntries.map((e) => [formatDateDisplay(e.ts), e.userId, e.action, e.note || '—']),
+    auditEntries.map((e) => [
+      formatDateDisplay(e.ts),
+      formatAuditUser(e.userId),
+      formatAuditAction(e.action),
+      e.note || '—',
+    ]),
     [2.3, 2.1, 1.8, 5.9]
   );
 

@@ -96,8 +96,8 @@ export const LoginPage: React.FC = () => {
               Select role for demo access
             </label>
             <div className="space-y-2">
-              {roleOption('demand_planner', UserCheck, 'Demand Planner', 'Full planning, edits & scenarios')}
-              {roleOption('leadership', Shield, 'Executive', 'High-level executive read-only view')}
+              {roleOption('demand_planner', UserCheck, 'Demand Planner', 'Plan forecasts, run scenarios, and submit adjustments')}
+              {roleOption('leadership', Shield, 'Executive Leadership', 'Review adjustments, track KPIs, and govern cycle sign-off')}
             </div>
           </div>
 

@@ -11,8 +11,10 @@ import {
   buildExportFileName,
   contextToRows,
   formatContextLine,
+  sanitizePdfText,
   triggerBlobDownload,
 } from './exportContext';
+import { formatAuditAction, formatAuditUser } from '../utils/auditLog';
 
 function formatIsoDisplay(iso?: string | null): string {
   if (!iso) return '—';
@@ -467,9 +469,9 @@ export async function exportReadinessReportPdf(
       let x = margin + 2;
       doc.text(formatIsoDisplay(entry.ts), x, y + 4.5);
       x += auditCols[0];
-      doc.text(entry.userId, x, y + 4.5);
+      doc.text(sanitizePdfText(formatAuditUser(entry.userId)), x, y + 4.5);
       x += auditCols[1];
-      doc.text(entry.action, x, y + 4.5);
+      doc.text(sanitizePdfText(formatAuditAction(entry.action)), x, y + 4.5);
       x += auditCols[2];
       doc.text(noteLines, x, y + 4.5);
       y += rowH;
