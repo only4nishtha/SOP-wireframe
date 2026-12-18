@@ -36,40 +36,6 @@ const getLayerColor = (id: string): string =>
 const getLayerLabel = (id: string, fallback: string): string =>
   (labels.demandLayers.layers as Record<string, string>)[id] ?? fallback;
 
-interface CompositionComparePickerProps {
-  data?: BuildupCompositionResponse;
-  value: string | null;
-  onChange: (snapshotId: string) => void;
-}
-
-export const CompositionComparePicker: React.FC<CompositionComparePickerProps> = ({
-  data,
-  value,
-  onChange,
-}) => {
-  const options = data?.availableCompareSnapshots ?? [];
-  if (options.length === 0) return null;
-  const selected = value ?? data?.compareSnapshotId ?? options[options.length - 1].id;
-
-  return (
-    <label className="inline-flex items-center gap-1.5 text-[11px] text-text-secondary shrink-0">
-      <span className="font-medium select-none">Compare with:</span>
-      <select
-        aria-label="Compare with snapshot"
-        value={selected}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-[26px] px-1.5 rounded-card border border-border bg-surface text-text-primary text-[11px] font-medium cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary-400"
-      >
-        {[...options].reverse().map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-};
-
 const CustomCompositionXAxisTick = (props: any) => {
   const { x, y, payload, formattedMap } = props as {
     x: number;

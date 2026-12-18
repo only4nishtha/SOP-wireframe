@@ -1,5 +1,11 @@
 import { aggregate, getPeriodsForGrain, normalizeGrain } from '../utils/aggregate';
-import { getPreviousMrfSnapshot, getSnapshotById } from '../shared/snapshots';
+import {
+  getCompareOverlapWindow,
+  getPreviousMrfSnapshot,
+  getSnapshotById,
+  isPeriodInCompareWindow,
+  resolveCompareSnapshot,
+} from '../shared/snapshots';
 import { KpiItem, Uom } from '../types';
 
 export class KpiRepository {
@@ -30,16 +36,88 @@ export class KpiRepository {
       const cycleA = params.snapshotId || params.planningCycle || 'Current cycle';
       const cycleB = params.compareTo;
       const isActuals = cycleB.toLowerCase().includes('actual');
-      const snapA = getSnapshotById(cycleA)?.id;
-      const snapB = getSnapshotById(cycleB)?.id;
-      const [kpisA, kpisB] = await Promise.all([
-        this.getKpis({ ...params, compareTo: undefined, planningCycle: cycleA, snapshotId: snapA, pastPeriodsOnly: isActuals }),
-        this.getKpis({ ...params, compareTo: undefined, planningCycle: cycleB, snapshotId: snapB, pastPeriodsOnly: isActuals }),
-      ]);
+      const snapObjA = resolveCompareSnapshot(cycleA);
+      const snapObjB = !isActuals ? resolveCompareSnapshot(cycleB) : undefined;
+      const snapA = snapObjA?.id;
+      const snapB = snapObjB?.id;
+      const compareWindow = !isActuals ? getCompareOverlapWindow(snapObjA, snapObjB) : undefined;
+
+      const kpisA = await this.getKpis({
+        ...params,
+        compareTo: undefined,
+        planningCycle: cycleA,
+        snapshotId: snapA,
+        pastPeriodsOnly: isActuals,
+      });
+
+      const COMPARE_TOTAL_KEYS = new Set(['total_forecast', 'actuals_ytd', 'forecast_ytg']);
+
+      if (!isActuals && compareWindow) {
+        const { activePeriods } = getPeriodsForGrain(params.timeGrain, params.from, params.to, snapA);
+        const hasOverlap = activePeriods.some((p) => isPeriodInCompareWindow(p.start, p.end, compareWindow));
+        const meas = params.measure || params.uom || 'units';
+        const baseAgg = {
+          scope: params.scope,
+          apg: params.apg,
+          level: params.productLevel || 3,
+          timeGrain: params.timeGrain,
+          measure: meas,
+          currency: params.currency,
+          from: params.from,
+          to: params.to,
+          activity: params.activity,
+          promo: params.promo,
+          abcd: params.abcd,
+          layerScope: params.layerScope,
+          pureForecast: true,
+          compareWindow,
+          userId: params.userId,
+          scenarioId: params.scenarioId,
+          itemIds: params.itemIds,
+          excludeCommitted: params.excludeCommitted,
+        };
+        const [groupsAOverlap, groupsBOverlap] = hasOverlap
+          ? [
+              aggregate({ ...baseAgg, planningCycle: cycleA, snapshotId: snapA }),
+              aggregate({ ...baseAgg, planningCycle: cycleB, snapshotId: snapB }),
+            ]
+          : [[], []];
+        const sumA = Math.round(groupsAOverlap.reduce((s, g) => s + g.totalForecast, 0));
+        const sumB = Math.round(groupsBOverlap.reduce((s, g) => s + g.totalForecast, 0));
+
+        return kpisA.map((itemA) => {
+          if (!COMPARE_TOTAL_KEYS.has(itemA.key)) return itemA;
+          if (itemA.key === 'actuals_ytd' || !hasOverlap) {
+            return {
+              ...itemA,
+              compareValue: null,
+              delta: null,
+              pctChange: null,
+              compareTo: cycleB,
+            };
+          }
+          const delta = Math.round(sumB - sumA);
+          const pctChange = sumA !== 0 ? +(((sumB - sumA) / Math.abs(sumA)) * 100).toFixed(1) : 0;
+          return {
+            ...itemA,
+            compareValue: sumB,
+            delta,
+            pctChange,
+            compareTo: cycleB,
+          };
+        });
+      }
+
+      const kpisB = await this.getKpis({
+        ...params,
+        compareTo: undefined,
+        planningCycle: cycleB,
+        snapshotId: snapB,
+        pastPeriodsOnly: isActuals,
+      });
 
       const bMap = new Map(kpisB.map(b => [b.key, b]));
 
-      const COMPARE_TOTAL_KEYS = new Set(['total_forecast', 'actuals_ytd', 'forecast_ytg']);
       return kpisA.map(itemA => {
         if (!COMPARE_TOTAL_KEYS.has(itemA.key)) {
           return itemA;

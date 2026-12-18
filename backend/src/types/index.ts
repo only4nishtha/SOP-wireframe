@@ -125,7 +125,7 @@ export interface ForecastLinePoint {
   forecast: number;
   worstCase: number;
   bestCase: number;
-  seriesA?: number;
+  seriesA?: number | null;
   seriesB?: number | null;
   delta?: number | null;
   aName?: string;

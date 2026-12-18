@@ -9,9 +9,11 @@ import { activityRepository } from '../repositories/activityRepository';
 import { scenarioRepository } from '../repositories/scenarioRepository';
 import {
   ForecastSnapshot,
+  CompareOverlapWindow,
   getSnapshotById,
   isMonthActualInSnapshot,
   isMonthInHorizon,
+  isPeriodInCompareWindow,
 } from '../shared/snapshots';
 import {
   convertFromBaseUnits,
@@ -360,6 +362,7 @@ export interface AggregateParams {
   promo?: string;
   abcd?: string;
   layerScope?: string;
+  compareWindow?: CompareOverlapWindow;
 }
 
 export interface AggregatedGroup {
@@ -808,7 +811,10 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
       const pWeights = periodWeights[p.label] || [];
       const pStartYm = p.start.slice(0, 7);
       const pEndYm = p.end.slice(0, 7);
-      const pOverlapsHorizon = !snapshot || (pEndYm >= snapshot.horizonStart && pStartYm <= snapshot.horizonEnd);
+      const pInCompareWindow = isPeriodInCompareWindow(p.start, p.end, params.compareWindow);
+      const pOverlapsHorizon =
+        pInCompareWindow &&
+        (!snapshot || (pEndYm >= snapshot.horizonStart && pStartYm <= snapshot.horizonEnd));
       let pUnits = 0;
       let pOpp = 0;
       let pRisk = 0;
@@ -821,6 +827,12 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
       let pTargetUnits = 0;
 
       for (const { week: w, weight } of pWeights) {
+        if (params.compareWindow) {
+          const wYmCheck = normGrain === 'month' ? pStartYm : (w.thu ? w.thu.slice(0, 7) : w.start.slice(0, 7));
+          if (wYmCheck < params.compareWindow.startYm || wYmCheck > params.compareWindow.endYm) {
+            continue;
+          }
+        }
         const aopKey = `${it.fuId}__${it.apg}__${w.mLabel}`;
         let aopHash = 2166136261;
         for (let i = 0; i < aopKey.length; i++) {

@@ -46,9 +46,8 @@ export const KPI_CARD_H = 76;
 const TOKEN = {
   // Cards get their width from the grid; only height is fixed here.
   cardStyle: {
-    height: `${KPI_CARD_H}px`,
+    minHeight: `${KPI_CARD_H}px`,
     boxSizing: 'border-box' as const,
-    overflow: 'hidden',
     minWidth: 0,        // allow grid cell to shrink below content width
   },
   cardBase:
@@ -333,14 +332,14 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
 
         {isCompareCard ? (
           <div
-            className={`font-semibold text-center truncate tabular-nums w-full ${
+            className={`font-semibold text-center leading-tight line-clamp-2 break-words tabular-nums w-full ${
               !hasCompareDelta
                 ? 'text-text-secondary font-normal'
                 : kpi.delta! >= 0
                   ? 'text-positive'
                   : 'text-negative'
             }`}
-            style={{ fontSize: TOKEN.subSize, lineHeight: 1.15 }}
+            style={{ fontSize: TOKEN.subSize }}
             title={formattedDeltaText}
           >
             {formattedDeltaText}

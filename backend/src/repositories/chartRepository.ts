@@ -1,5 +1,11 @@
 import { aggregate, descendantFuIds, getPeriodsForGrain, normalizeGrain } from '../utils/aggregate';
-import { SNAPSHOTS, getSnapshotById } from '../shared/snapshots';
+import {
+  SNAPSHOTS,
+  getCompareOverlapWindow,
+  getSnapshotById,
+  isPeriodInCompareWindow,
+  resolveCompareSnapshot,
+} from '../shared/snapshots';
 import { ACTUALS_CUTOFF, DATA_RANGE } from '../config';
 import masterData from '../data/masterData.json';
 import {
@@ -74,14 +80,18 @@ export class ChartRepository {
 
     if (compareTo) {
       const isBActuals = compareTo.toLowerCase().includes('actual');
-      const snapA = getSnapshotById(cycleA)?.id;
-      const snapB = getSnapshotById(compareTo)?.id;
+      const snapObjA = resolveCompareSnapshot(cycleA);
+      const snapObjB = !isBActuals ? resolveCompareSnapshot(compareTo) : undefined;
+      const snapA = snapObjA?.id;
+      const snapB = snapObjB?.id;
+      const compareWindow = !isBActuals ? getCompareOverlapWindow(snapObjA, snapObjB) : undefined;
       const groupsA = aggregate({
         ...params,
         level: 5,
         planningCycle: cycleA,
         snapshotId: snapA,
         pureForecast: true,
+        compareWindow,
       });
       const groupsB = aggregate({
         ...params,
@@ -89,9 +99,24 @@ export class ChartRepository {
         planningCycle: compareTo,
         snapshotId: snapB,
         pureForecast: true,
+        compareWindow,
       });
 
       const points = activePeriods.map((p, pIdx) => {
+        if (compareWindow && !isPeriodInCompareWindow(p.start, p.end, compareWindow)) {
+          return {
+            time: p.label,
+            forecast: 0,
+            worstCase: 0,
+            bestCase: 0,
+            seriesA: null,
+            seriesB: null,
+            delta: null,
+            aName: cycleA,
+            bName: compareTo,
+          };
+        }
+
         let valA = 0;
         let oppA = 0;
         let riskA = 0;
@@ -194,8 +219,24 @@ export class ChartRepository {
 
     if (compareTo) {
       const isActuals = compareTo.toLowerCase().includes('actual');
-      const snapA = getSnapshotById(cycleA)?.id;
-      const snapB = getSnapshotById(compareTo)?.id;
+      const snapObjA = resolveCompareSnapshot(cycleA);
+      const snapObjB = !isActuals ? resolveCompareSnapshot(compareTo) : undefined;
+      const snapA = snapObjA?.id;
+      const snapB = snapObjB?.id;
+      const compareWindow = !isActuals ? getCompareOverlapWindow(snapObjA, snapObjB) : undefined;
+      if (compareWindow) {
+        const { activePeriods } = getPeriodsForGrain(params.timeGrain as string, params.from, params.to, snapA);
+        const hasOverlap = activePeriods.some((p) => isPeriodInCompareWindow(p.start, p.end, compareWindow));
+        if (!hasOverlap) {
+          return {
+            level: levelStr,
+            items: [],
+            availableCustomerGroups,
+            compareTo,
+            cycleA,
+          };
+        }
+      }
       const groupsA = aggregate({
         ...params,
         level,
@@ -203,6 +244,7 @@ export class ChartRepository {
         snapshotId: snapA,
         pureForecast: true,
         pastPeriodsOnly: isActuals,
+        compareWindow,
       });
       const groupsB = aggregate({
         ...params,
@@ -211,6 +253,7 @@ export class ChartRepository {
         snapshotId: snapB,
         pureForecast: true,
         pastPeriodsOnly: isActuals,
+        compareWindow,
       });
 
       const bMap = new Map(groupsB.map(g => [g.id, g]));
@@ -286,8 +329,11 @@ export class ChartRepository {
 
     if (compareTo) {
       const isActuals = compareTo.toLowerCase().includes('actual');
-      const snapA = getSnapshotById(cycleA)?.id;
-      const snapB = getSnapshotById(compareTo)?.id;
+      const snapObjA = resolveCompareSnapshot(cycleA);
+      const snapObjB = !isActuals ? resolveCompareSnapshot(compareTo) : undefined;
+      const snapA = snapObjA?.id;
+      const snapB = snapObjB?.id;
+      const compareWindow = !isActuals ? getCompareOverlapWindow(snapObjA, snapObjB) : undefined;
       const groupsA = aggregate({
         ...params,
         level: 5,
@@ -295,6 +341,7 @@ export class ChartRepository {
         snapshotId: snapA,
         pureForecast: true,
         pastPeriodsOnly: isActuals,
+        compareWindow,
       });
       const groupsB = aggregate({
         ...params,
@@ -303,6 +350,7 @@ export class ChartRepository {
         snapshotId: snapB,
         pureForecast: true,
         pastPeriodsOnly: isActuals,
+        compareWindow,
       });
 
       const totalA = groupsA.reduce((s, g) => s + g.totalForecast, 0);
@@ -470,8 +518,18 @@ export class ChartRepository {
 
     if (compareTo) {
       const isActuals = compareTo.toLowerCase().includes('actual');
-      const snapA = getSnapshotById(cycleA)?.id;
-      const snapB = getSnapshotById(compareTo)?.id;
+      const snapObjA = resolveCompareSnapshot(cycleA);
+      const snapObjB = !isActuals ? resolveCompareSnapshot(compareTo) : undefined;
+      const snapA = snapObjA?.id;
+      const snapB = snapObjB?.id;
+      const compareWindow = !isActuals ? getCompareOverlapWindow(snapObjA, snapObjB) : undefined;
+      if (compareWindow) {
+        const { activePeriods } = getPeriodsForGrain(params.timeGrain as string, params.from, params.to, snapA);
+        const hasOverlap = activePeriods.some((p) => isPeriodInCompareWindow(p.start, p.end, compareWindow));
+        if (!hasOverlap) {
+          return { level: levelStr, data: [], compareTo, cycleA };
+        }
+      }
       if (level === 1) {
         const groupsA = aggregate({
           ...params,
@@ -480,6 +538,7 @@ export class ChartRepository {
           snapshotId: snapA,
           pureForecast: true,
           pastPeriodsOnly: isActuals,
+          compareWindow,
         });
         const groupsB = aggregate({
           ...params,
@@ -488,6 +547,7 @@ export class ChartRepository {
           snapshotId: snapB,
           pureForecast: true,
           pastPeriodsOnly: isActuals,
+          compareWindow,
         });
 
         const aMap = new Map(groupsA.map(g => [g.id, g]));
@@ -523,6 +583,7 @@ export class ChartRepository {
         snapshotId: snapA,
         pureForecast: true,
         pastPeriodsOnly: isActuals,
+        compareWindow,
       });
       const parentGroupsB = aggregate({
         ...params,
@@ -531,6 +592,7 @@ export class ChartRepository {
         snapshotId: snapB,
         pureForecast: true,
         pastPeriodsOnly: isActuals,
+        compareWindow,
       });
       const groupsA = aggregate({
         ...params,
@@ -539,6 +601,7 @@ export class ChartRepository {
         snapshotId: snapA,
         pureForecast: true,
         pastPeriodsOnly: isActuals,
+        compareWindow,
       });
       const groupsB = aggregate({
         ...params,
@@ -547,6 +610,7 @@ export class ChartRepository {
         snapshotId: snapB,
         pureForecast: true,
         pastPeriodsOnly: isActuals,
+        compareWindow,
       });
 
       const parentMapB = new Map<string, typeof parentGroupsB[0]>();
@@ -948,7 +1012,13 @@ export class ChartRepository {
     const earlierSnapshots = currentIdx > 0 ? SNAPSHOTS.slice(0, currentIdx) : [];
     const availableCompareSnapshots = earlierSnapshots.map((s) => ({ id: s.id, label: s.label }));
 
-    if (earlierSnapshots.length === 0) {
+    const requestedPrev = resolveCompareSnapshot(params.compareTo);
+    const compareSnap =
+      requestedPrev && requestedPrev.id !== currentSnap.id
+        ? requestedPrev
+        : earlierSnapshots[earlierSnapshots.length - 1];
+
+    if (!compareSnap) {
       return {
         x: [],
         currentSnapshotId: currentSnap.id,
@@ -961,27 +1031,16 @@ export class ChartRepository {
       };
     }
 
-    const requestedPrev = params.compareTo ? getSnapshotById(params.compareTo) : undefined;
-    const requestedIdx = requestedPrev ? earlierSnapshots.findIndex((s) => s.id === requestedPrev.id) : -1;
-    const compareSnap =
-      requestedIdx >= 0 ? earlierSnapshots[requestedIdx] : earlierSnapshots[earlierSnapshots.length - 1];
-
+    const compareWindow = getCompareOverlapWindow(currentSnap, compareSnap);
     const { activePeriods } = getPeriodsForGrain(
       params.timeGrain as string,
       params.from,
       params.to,
       currentSnap.id
     );
-    const sharedPeriods = activePeriods.filter((p) => {
-      const pStartYm = p.start.slice(0, 7);
-      const pEndYm = p.end.slice(0, 7);
-      return (
-        pEndYm >= currentSnap.horizonStart &&
-        pStartYm <= currentSnap.horizonEnd &&
-        pEndYm >= compareSnap.horizonStart &&
-        pStartYm <= compareSnap.horizonEnd
-      );
-    });
+    const sharedPeriods = activePeriods.filter((p) =>
+      isPeriodInCompareWindow(p.start, p.end, compareWindow)
+    );
 
     if (sharedPeriods.length === 0) {
       return {

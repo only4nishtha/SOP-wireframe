@@ -284,16 +284,20 @@ export const PlanningTable: React.FC<PlanningTableProps> = ({
             } else {
               const defKey = def.id === 'selected' ? 'actualFcst' : def.id;
               if (isComparing) {
-                const valA = row.definitions[defKey][m] ?? 0;
-                const valB = row.definitionsB?.[defKey]?.[m] ?? 0;
-                const fA = formatScaledNumber(valA, effectiveScale, { isNeutral: true });
-                const fB = formatScaledNumber(valB, effectiveScale, { isNeutral: true });
-                const wA = measureTextWidth(fA, '700 9px Inter, system-ui, sans-serif') + 12;
-                const wB = measureTextWidth(fB, '700 9px Inter, system-ui, sans-serif') + 12;
-                if (wA > maxTextW) maxTextW = wA;
-                if (wB > maxTextW) maxTextW = wB;
-                continue;
-              }
+                const valA = row.definitions[defKey][m] ?? null;
+                const valB = row.definitionsB?.[defKey]?.[m] ?? null;
+                if (valA === null || valB === null) {
+                  text = '–';
+                } else {
+                  const fA = formatScaledNumber(valA, effectiveScale, { isNeutral: true });
+                  const fB = formatScaledNumber(valB, effectiveScale, { isNeutral: true });
+                  const wA = measureTextWidth(fA, '700 9px Inter, system-ui, sans-serif') + 12;
+                  const wB = measureTextWidth(fB, '700 9px Inter, system-ui, sans-serif') + 12;
+                  if (wA > maxTextW) maxTextW = wA;
+                  if (wB > maxTextW) maxTextW = wB;
+                  continue;
+                }
+              } else {
               const baseVal = row.definitions[defKey][m] ?? 0;
               const deltaField = def.id === 'selected' ? 'forecast' : def.id;
               const deltaBase = cellDelta?.[deltaField];
@@ -310,13 +314,14 @@ export const PlanningTable: React.FC<PlanningTableProps> = ({
                 });
                 if (mode === 'edit') extra = 8;
               }
+              }
             }
           } else if (def.forecastOnly) {
             const rawVal = (row.lines as Record<string, Record<string, number | null> | undefined> | undefined)?.[def.id]?.[m];
-            if (isPast) {
+            if (isPast || rawVal === null || rawVal === undefined) {
               text = rawVal == null ? '–' : formatScaledNumber(rawVal, effectiveScale, { isNeutral: true });
             } else {
-              const baseVal = rawVal ?? 0;
+              const baseVal = rawVal;
               const liveVal = def.id === 'totalAhead' ? baseVal + fcstDeltaMeasure : baseVal;
               text = formatScaledNumber(liveVal, effectiveScale, { isNeutral: true });
             }
@@ -740,8 +745,19 @@ export const PlanningTable: React.FC<PlanningTableProps> = ({
 
       const defKey = def.id === 'selected' ? 'actualFcst' : def.id;
       if (isComparing) {
-        const valA = row.definitions[defKey][m] ?? 0;
-        const valB = row.definitionsB?.[defKey]?.[m] ?? 0;
+        const valA = row.definitions[defKey][m] ?? null;
+        const valB = row.definitionsB?.[defKey]?.[m] ?? null;
+        if (valA === null || valB === null) {
+          return (
+            <td
+              key={m}
+              style={wStyle}
+              className={`${cellPy} px-2 text-center text-text-secondary/60 tabular-nums whitespace-nowrap ${boundaryCls} ${topBorderCls}`}
+            >
+              –
+            </td>
+          );
+        }
         return renderSplitCell(valA, valB, `${m} ${def.defaultLabel}`, wStyle, topBorderCls, boundaryCls);
       }
 
@@ -817,7 +833,18 @@ export const PlanningTable: React.FC<PlanningTableProps> = ({
           </td>
         );
       }
-      const baseVal = rawVal ?? 0;
+      if (rawVal === null || rawVal === undefined) {
+        return (
+          <td
+            key={m}
+            style={wStyle}
+            className={`${cellPy} px-2 text-center text-text-secondary/60 tabular-nums whitespace-nowrap ${boundaryCls} ${topBorderCls}`}
+          >
+            –
+          </td>
+        );
+      }
+      const baseVal = rawVal;
       const liveVal = def.id === 'totalAhead' ? baseVal + fcstDeltaMeasure : baseVal;
       return (
         <td

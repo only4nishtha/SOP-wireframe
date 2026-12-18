@@ -86,8 +86,7 @@ function buildScopeEvaluator(hierarchyNodes: HierarchyNode[], scopes: ActivitySc
 }
 
 export function useChartData(
-  hierarchyNodes: HierarchyNode[] = [],
-  compositionCompareTo?: string | null
+  hierarchyNodes: HierarchyNode[] = []
 ) {
   const {
     productLevel,
@@ -283,14 +282,15 @@ export function useChartData(
     staleTime: 1000 * 60 * 5,
   });
 
+  const isCompareSnapshot = Boolean(
+    compareTo && (Boolean(getSnapshotById(compareTo)) || compareTo === 'Current cycle')
+  );
+
   const buildupCompositionQuery = useQuery({
-    queryKey: ['buildup-composition', ...keyPrefix, compositionCompareTo ?? 'prev'],
-    queryFn: () =>
-      chartService.getBuildupComposition({
-        ...params,
-        compareTo: compositionCompareTo || undefined,
-      }),
+    queryKey: ['buildup-composition', ...keyPrefix],
+    queryFn: () => chartService.getBuildupComposition(params),
     staleTime: 1000 * 60 * 5,
+    enabled: isCompareSnapshot,
   });
 
   const forecastHealthQuery = useQuery({

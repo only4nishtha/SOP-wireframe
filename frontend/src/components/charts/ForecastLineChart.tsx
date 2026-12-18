@@ -732,9 +732,10 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
         .flatMap((s) => s.values.filter((v): v is number => typeof v === 'number')),
     ]
     : data.flatMap((d) =>
-      [d.forecast, d.worstCase, d.bestCase, d.seriesA, d.seriesB].filter(
-        (v): v is number => typeof v === 'number'
-      )
+      (isComparing
+        ? [d.seriesA, d.seriesB]
+        : [d.forecast, d.worstCase, d.bestCase, d.seriesA, d.seriesB]
+      ).filter((v): v is number => typeof v === 'number')
     );
   const minVal = allVals.length ? Math.min(...allVals) : 0;
   const maxVal = allVals.length ? Math.max(...allVals) : 100;
@@ -876,7 +877,7 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
                       const straddlingTooltip = getStraddlingTooltip(label);
 
                       if (isComparing) {
-                        const valA = item.seriesA ?? item.forecast;
+                        const valA = item.seriesA !== undefined ? item.seriesA : item.forecast;
                         const valB = item.seriesB;
                         const delta = item.delta;
                         const pct = valA && delta !== null ? ((delta / Math.abs(valA)) * 100).toFixed(1) : null;
@@ -899,7 +900,7 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
                                 {nameA}:
                               </span>
                               <span className="font-bold tabular-nums">
-                                {formatCompactNumber(valA, { isNeutral: true, measure, currency })}
+                                {valA !== null && valA !== undefined ? formatCompactNumber(valA, { isNeutral: true, measure, currency }) : '–'}
                               </span>
                             </div>
                             <div className="flex justify-between gap-4">
@@ -1110,6 +1111,7 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
                       dataKey="seriesA"
                       stroke="var(--color-compare-a)"
                       strokeWidth={2.5}
+                      connectNulls={false}
                       dot={{ r: 3, fill: 'var(--color-compare-a)', strokeWidth: 1 }}
                       activeDot={{ r: 5, fill: 'var(--color-compare-a)' }}
                     />

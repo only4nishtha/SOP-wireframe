@@ -108,3 +108,57 @@ export function isMonthInHorizon(ym: string, snapshot: ForecastSnapshot): boolea
 export function isMonthActualInSnapshot(ym: string, snapshot: ForecastSnapshot): boolean {
   return ym <= snapshot.actualsCutoff;
 }
+
+function nextMonthYm(ym: string): string {
+  const [y, m] = ym.split('-').map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+}
+
+export function resolveCompareSnapshot(cycle?: string | null): ForecastSnapshot | undefined {
+  if (!cycle) return undefined;
+  const byId = getSnapshotById(cycle);
+  if (byId) return byId;
+  if (cycle.trim().toLowerCase() === 'current cycle') {
+    return SNAPSHOTS[SNAPSHOTS.length - 1];
+  }
+  return undefined;
+}
+
+export interface CompareOverlapWindow {
+  startYm: string;
+  endYm: string;
+}
+
+export function getCompareOverlapWindow(
+  snapA?: ForecastSnapshot,
+  snapB?: ForecastSnapshot
+): CompareOverlapWindow | undefined {
+  if (!snapA && !snapB) return undefined;
+  const starts: string[] = [];
+  const ends: string[] = [];
+  if (snapA) {
+    const firstNonActual = nextMonthYm(snapA.actualsCutoff);
+    starts.push(snapA.horizonStart > firstNonActual ? snapA.horizonStart : firstNonActual);
+    ends.push(snapA.horizonEnd);
+  }
+  if (snapB) {
+    const firstNonActual = nextMonthYm(snapB.actualsCutoff);
+    starts.push(snapB.horizonStart > firstNonActual ? snapB.horizonStart : firstNonActual);
+    ends.push(snapB.horizonEnd);
+  }
+  const startYm = starts.sort()[starts.length - 1];
+  const endYm = ends.sort()[0];
+  return { startYm, endYm };
+}
+
+export function isPeriodInCompareWindow(
+  periodStart: string,
+  periodEnd: string,
+  window?: CompareOverlapWindow
+): boolean {
+  if (!window) return true;
+  if (window.startYm > window.endYm) return false;
+  const pStartYm = periodStart.slice(0, 7);
+  const pEndYm = periodEnd.slice(0, 7);
+  return pEndYm >= window.startYm && pStartYm <= window.endYm;
+}

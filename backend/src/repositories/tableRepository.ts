@@ -1,5 +1,10 @@
 import { aggregate, getPeriodsForGrain, normalizeGrain } from '../utils/aggregate';
-import { getSnapshotById } from '../shared/snapshots';
+import {
+  getCompareOverlapWindow,
+  getSnapshotById,
+  isPeriodInCompareWindow,
+  resolveCompareSnapshot,
+} from '../shared/snapshots';
 import { DEMAND_LAYER_IDS } from '../shared/demandLayers';
 import { TableResponse, PlanningTableRow, DraftEditOverlay } from '../types';
 import { TABLE_LINE_ROWS_CONFIG, TableLineKey, resolveDynamicLabels } from '../constants/buildupConfig';
@@ -35,12 +40,25 @@ export class TableRepository {
     if (params.compareTo) {
       const cycleA = params.snapshotId || params.planningCycle || 'Current cycle';
       const cycleB = params.compareTo;
-      const snapA = getSnapshotById(cycleA)?.id;
-      const snapB = getSnapshotById(cycleB)?.id;
+      const isActuals = cycleB.toLowerCase().includes('actual');
+      const snapObjA = resolveCompareSnapshot(cycleA);
+      const snapObjB = !isActuals ? resolveCompareSnapshot(cycleB) : undefined;
+      const snapA = snapObjA?.id;
+      const snapB = snapObjB?.id;
+      const compareWindow = !isActuals ? getCompareOverlapWindow(snapObjA, snapObjB) : undefined;
       const [tableA, tableB] = await Promise.all([
         this.getTable({ ...params, compareTo: undefined, planningCycle: cycleA, snapshotId: snapA }),
         this.getTable({ ...params, compareTo: undefined, planningCycle: cycleB, snapshotId: snapB }),
       ]);
+
+      const { activePeriods } = getPeriodsForGrain(params.timeGrain, params.from, params.to, snapA);
+      const nonComparableLabels = compareWindow
+        ? new Set(
+            activePeriods
+              .filter((p) => !isPeriodInCompareWindow(p.start, p.end, compareWindow))
+              .map((p) => p.label)
+          )
+        : new Set<string>();
 
       const bMap = new Map(tableB.rows.map(r => [r.id, r]));
 
@@ -50,6 +68,23 @@ export class TableRepository {
           r.definitionsB = matchingB.definitions;
           r.pastActualsB = matchingB.pastActuals;
           r.demandLayersB = matchingB.demandLayers;
+        }
+        for (const lbl of nonComparableLabels) {
+          delete r.definitions.actualFcst[lbl];
+          delete r.definitions.opportunity[lbl];
+          delete r.definitions.risk[lbl];
+          if (r.definitionsB) {
+            delete r.definitionsB.actualFcst[lbl];
+            delete r.definitionsB.opportunity[lbl];
+            delete r.definitionsB.risk[lbl];
+          }
+          if (r.lines) {
+            for (const lineRec of Object.values(r.lines)) {
+              if (lineRec && lbl in lineRec) {
+                (lineRec as Record<string, number | null>)[lbl] = null;
+              }
+            }
+          }
         }
       });
 

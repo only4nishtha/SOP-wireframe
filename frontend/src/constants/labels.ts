@@ -150,8 +150,8 @@ export const labels = {
     } as Record<string, string>,
     vsActualsYear: (year: number | string) => `vs ${year} actuals`,
     vsPlanTarget: (year: number | string) => `vs ${year} plan target`,
-    vsCompareDelta: (series: string, delta: string, pct: string) => `vs ${series}: ${delta} (${pct})`,
-    vsCompareNoData: (series: string) => `vs ${series}: –`,
+    vsCompareDelta: (series: string, delta: string, pct: string) => `${delta} (${pct}) vs ${series}`,
+    vsCompareNoData: (series: string) => `– vs ${series}`,
     noData: '–',
 
     /** Tooltip definitions explaining formula and period */
@@ -182,6 +182,7 @@ export const labels = {
     byLevelToggle: (level: string) => `By ${level} and APG`,
     buildupDisabledInCompare: "Build-up isn't available in Compare mode",
     compositionDisabledInCompare: "Composition isn't available in Compare mode",
+    compositionNeedsCycle: 'Composition needs a cycle to compare',
     forecastBridge: 'Forecast bridge',
     bridgePeriodLabel: 'Period:',
     bridgePeriodAria: 'Forecast bridge period',

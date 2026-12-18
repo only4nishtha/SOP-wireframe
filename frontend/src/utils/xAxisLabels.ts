@@ -210,13 +210,14 @@ export function computeDashboardXAxisLayout(
   minCategoryWidth = 64
 ): XAxisLayout {
   const count = Math.max(1, labels.length);
+  const reservedWidth = 80;
   const needsScroll = containerWidth > 0
-    ? labels.length * minCategoryWidth > containerWidth
+    ? labels.length * minCategoryWidth + reservedWidth > containerWidth
     : labels.length > 20;
-  const minPlotWidth = needsScroll ? labels.length * minCategoryWidth : 0;
-  const effectiveWidth = Math.max(containerWidth || count * minCategoryWidth, minPlotWidth);
-  const slotWidth = Math.max(1, effectiveWidth - 65) / count;
-  const maxLineWidth = Math.max(16, slotWidth - 8);
+  const minPlotWidth = needsScroll ? labels.length * minCategoryWidth + reservedWidth : 0;
+  const effectiveWidth = Math.max(containerWidth || count * minCategoryWidth + reservedWidth, minPlotWidth);
+  const slotWidth = Math.max(1, effectiveWidth - reservedWidth) / count;
+  const maxLineWidth = Math.max(16, slotWidth - 14);
 
   const wrappedMap = new Map<string, string[]>();
   for (const lbl of labels) {
@@ -224,8 +225,8 @@ export function computeDashboardXAxisLayout(
   }
 
   const bottomMargin = 4;
-  const maxLabelArea = containerHeight > 0 ? Math.floor(containerHeight * 0.25) : 38;
-  const xAxisHeight = Math.max(20, Math.min(34, maxLabelArea - bottomMargin));
+  const maxLabelArea = containerHeight > 0 ? Math.floor(containerHeight * 0.25) : 42;
+  const xAxisHeight = Math.max(24, Math.min(38, maxLabelArea - bottomMargin));
 
   return {
     needsScroll,

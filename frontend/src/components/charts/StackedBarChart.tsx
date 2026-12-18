@@ -152,8 +152,8 @@ export const StackedBarChart: React.FC<StackedBarChartProps> = ({
   const xAxisLayout = useMemo(
     () =>
       isFullscreen
-        ? computeFullscreenBarXAxisLayout(categories, plotSize.width, isComparing ? 110 : 80)
-        : computeDashboardXAxisLayout(categories, plotSize.width, plotSize.height, isComparing ? 80 : 64),
+        ? computeFullscreenBarXAxisLayout(categories, plotSize.width, isComparing ? 115 : 92)
+        : computeDashboardXAxisLayout(categories, plotSize.width, plotSize.height, isComparing ? 100 : 88),
     [categories, plotSize.width, plotSize.height, isComparing, isFullscreen]
   );
 
