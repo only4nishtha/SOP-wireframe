@@ -678,6 +678,58 @@ export class ActivityService {
     });
   }
 
+  async convertAssumptionToActivity(
+    id: string,
+    user: User,
+    dto: CreateActivityDto & { conversionOriginNote?: string }
+  ): Promise<{ adjustment: Activity; assumption: Activity }> {
+    const existing = await activityRepository.findById(id);
+    if (!existing || existing.ownerUserId !== user.id) {
+      const err: any = new Error('Assumption not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    if (existing.kind !== 'adjustment') {
+      const err: any = new Error('Only assumptions (R/O) can be converted to adjustments');
+      err.statusCode = 400;
+      throw err;
+    }
+    if (existing.convertedToActivityId) {
+      const err: any = new Error(`Already converted to "${existing.convertedToActivityName || existing.convertedToActivityId}"`);
+      err.statusCode = 409;
+      throw err;
+    }
+
+    const created = await this.createActivity(user, {
+      ...dto,
+      kind: 'activity',
+      enabled: dto.enabled !== undefined ? dto.enabled : true,
+    });
+
+    const now = new Date().toISOString();
+    const convertedBy = user.name || user.id;
+
+    const updatedAdjustment = await activityRepository.update(created.id, user.id, {
+      convertedFromAssumptionId: existing.id,
+      convertedFromAssumptionName: existing.name,
+      conversionOriginNote: dto.conversionOriginNote,
+    });
+
+    const updatedAssumption = await activityRepository.update(existing.id, user.id, {
+      enabled: false,
+      status: 'converted',
+      convertedToActivityId: created.id,
+      convertedToActivityName: created.name,
+      convertedAt: now,
+      convertedBy,
+    });
+
+    return {
+      adjustment: updatedAdjustment || created,
+      assumption: updatedAssumption || existing,
+    };
+  }
+
   async updateEnabled(id: string, userId: string, enabled: boolean): Promise<Activity> {
     const updated = await activityRepository.update(id, userId, { enabled: Boolean(enabled) });
     if (!updated) {

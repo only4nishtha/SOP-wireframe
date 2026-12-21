@@ -86,7 +86,7 @@ export class ActivityRepository {
 
   getEnabledActivitiesSync(userId?: string): StoredActivity[] {
     return this.activities.filter(
-      (a) => a.enabled && (!userId || a.ownerUserId === userId)
+      (a) => a.enabled && !a.convertedToActivityId && (!userId || a.ownerUserId === userId)
     );
   }
 }

@@ -9,6 +9,7 @@ router.get('/', authenticateJwt, activityController.list.bind(activityController
 router.post('/', authenticateJwt, activityController.create.bind(activityController));
 router.get('/:id/versions', authenticateJwt, activityController.versions.bind(activityController));
 router.post('/:id/duplicate', authenticateJwt, activityController.duplicate.bind(activityController));
+router.post('/:id/convert', authenticateJwt, activityController.convert.bind(activityController));
 router.put('/:id', authenticateJwt, activityController.update.bind(activityController));
 router.patch('/:id', authenticateJwt, activityController.patch.bind(activityController));
 router.delete('/:id', authenticateJwt, activityController.delete.bind(activityController));

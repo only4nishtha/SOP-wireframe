@@ -95,6 +95,25 @@ export class ActivityController {
     }
   }
 
+  async convert(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      if (!req.user) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+      const { id } = req.params;
+      const result = await activityService.convertAssumptionToActivity(id, req.user, req.body || {});
+      res.status(201).json(result);
+    } catch (err: any) {
+      res.status(err.statusCode || 400).json({
+        error: err.message || 'Error converting assumption',
+        errors: err.errors,
+        warnings: err.warnings,
+        requiresAcknowledgement: err.requiresAcknowledgement,
+      });
+    }
+  }
+
   async patch(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       if (!req.user) {

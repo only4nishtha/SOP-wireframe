@@ -184,6 +184,55 @@ export const activityService = {
     });
   },
 
+  async convertAssumption(
+    id: string,
+    dto: CreateActivityDto & { conversionOriginNote?: string }
+  ): Promise<{ adjustment: Activity; assumption: Activity }> {
+    if (isDemoMode()) {
+      const list = readDemoActivities();
+      const idx = list.findIndex((a) => a.id === id);
+      if (idx === -1) throw new ApiError('Assumption not found', 404);
+      const source = list[idx];
+      if (source.convertedToActivityId) {
+        throw new ApiError(`Already converted to "${source.convertedToActivityName || source.convertedToActivityId}"`, 409);
+      }
+      const user = getDemoUser();
+      const now = new Date().toISOString();
+      const newId = `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const created = createVersionedActivity<Activity & SharedActivityRecord>(
+        newId,
+        { ...dto, kind: 'activity', enabled: dto.enabled !== undefined ? dto.enabled : true },
+        user.id,
+        user.name,
+        now
+      );
+      const updatedAdj: Activity = {
+        ...created,
+        convertedFromAssumptionId: source.id,
+        convertedFromAssumptionName: source.name,
+        conversionOriginNote: dto.conversionOriginNote,
+      };
+      const updatedSource: Activity = {
+        ...source,
+        enabled: false,
+        status: 'converted',
+        convertedToActivityId: updatedAdj.id,
+        convertedToActivityName: updatedAdj.name,
+        convertedAt: now,
+        convertedBy: user.name,
+        updatedAt: now,
+      };
+      const next = [...list];
+      next[idx] = updatedSource;
+      writeDemoActivities([updatedAdj, ...next]);
+      return { adjustment: updatedAdj, assumption: updatedSource };
+    }
+    return request<{ adjustment: Activity; assumption: Activity }>(`/activities/${id}/convert`, {
+      method: 'POST',
+      body: JSON.stringify(dto),
+    });
+  },
+
   async toggleEnabled(id: string, enabled: boolean): Promise<Activity> {
     if (isDemoMode()) {
       const list = readDemoActivities();
