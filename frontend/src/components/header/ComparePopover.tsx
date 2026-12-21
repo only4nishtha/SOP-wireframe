@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { GitCompare, X, Check, ArrowLeftRight, Search, ChevronDown } from 'lucide-react';
 import { useViewStore } from '../../store/viewStore';
 import { useScenarioStore } from '../../store/scenarioStore';
@@ -37,6 +38,298 @@ function inferCompareType(token: string): CompareTypeId {
   return 'cycle';
 }
 
+interface CompareDropdownOption {
+  value: string;
+  label: string;
+  badge?: string;
+  disabled?: boolean;
+}
+
+interface CompareDropdownProps {
+  label: string;
+  ariaLabel: string;
+  value: string;
+  options: CompareDropdownOption[];
+  placeholder?: string;
+  searchPlaceholder?: string;
+  noMatchesLabel: string;
+  onChange: (value: string) => void;
+  searchableThreshold?: number;
+}
+
+const MENU_MAX_HEIGHT = 220;
+
+const CompareDropdown: React.FC<CompareDropdownProps> = ({
+  label,
+  ariaLabel,
+  value,
+  options,
+  placeholder,
+  searchPlaceholder,
+  noMatchesLabel,
+  onChange,
+  searchableThreshold = 6,
+}) => {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
+
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const listboxRef = useRef<HTMLDivElement>(null);
+
+  const isSearchable = options.length > searchableThreshold;
+  const selectedOption = options.find((o) => o.value === value);
+
+  const filteredOptions = useMemo(() => {
+    if (!isSearchable) return options;
+    const q = search.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter(
+      (o) =>
+        o.label.toLowerCase().includes(q) ||
+        (o.badge && o.badge.toLowerCase().includes(q))
+    );
+  }, [options, search, isSearchable]);
+
+  const updatePosition = useCallback(() => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const gap = 4;
+    const estHeight = Math.min(MENU_MAX_HEIGHT + (isSearchable ? 44 : 8), 264);
+    const spaceBelow = window.innerHeight - rect.bottom - gap;
+    const spaceAbove = rect.top - gap;
+    const openUpward = spaceBelow < estHeight && spaceAbove > spaceBelow;
+
+    setMenuStyle({
+      position: 'fixed',
+      left: rect.left,
+      width: rect.width,
+      zIndex: 100,
+      ...(openUpward
+        ? { bottom: window.innerHeight - rect.top + gap }
+        : { top: rect.bottom + gap }),
+    });
+  }, [isSearchable]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    updatePosition();
+  }, [open, updatePosition, filteredOptions.length]);
+
+  useEffect(() => {
+    if (!open) return;
+    setSearch('');
+    const idx = options.findIndex((o) => o.value === value && !o.disabled);
+    setActiveIndex(idx >= 0 ? idx : options.findIndex((o) => !o.disabled));
+    const timer = window.setTimeout(() => {
+      if (isSearchable) {
+        searchInputRef.current?.focus();
+      } else {
+        listboxRef.current?.focus();
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [open, isSearchable, options, value]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        triggerRef.current?.contains(target) ||
+        menuRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setOpen(false);
+    };
+    const onDocKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    const onScrollOrResize = () => updatePosition();
+
+    document.addEventListener('mousedown', onDocMouseDown);
+    document.addEventListener('keydown', onDocKeyDown, true);
+    window.addEventListener('resize', onScrollOrResize);
+    window.addEventListener('scroll', onScrollOrResize, true);
+    return () => {
+      document.removeEventListener('mousedown', onDocMouseDown);
+      document.removeEventListener('keydown', onDocKeyDown, true);
+      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScrollOrResize, true);
+    };
+  }, [open, updatePosition]);
+
+  const moveActive = (delta: 1 | -1) => {
+    if (filteredOptions.length === 0) return;
+    let next = activeIndex;
+    for (let i = 0; i < filteredOptions.length; i++) {
+      next = (next + delta + filteredOptions.length) % filteredOptions.length;
+      if (!filteredOptions[next].disabled) {
+        setActiveIndex(next);
+        return;
+      }
+    }
+  };
+
+  const handlePick = (opt: CompareDropdownOption) => {
+    if (opt.disabled) return;
+    onChange(opt.value);
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  const handleMenuKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      moveActive(1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      moveActive(-1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const opt = filteredOptions[activeIndex];
+      if (opt && !opt.disabled) handlePick(opt);
+    }
+  };
+
+  const handleTriggerKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setOpen(true);
+    }
+  };
+
+  return (
+    <div>
+      <label className="block text-[11px] font-medium text-text-secondary mb-1">
+        {label}
+      </label>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        onClick={() => setOpen((v) => !v)}
+        onKeyDown={handleTriggerKeyDown}
+        className="w-full px-2.5 py-1.5 text-xs bg-bg-page border border-border rounded text-left text-text-primary hover:border-primary-300 focus:outline-none focus:border-primary-500 flex items-center justify-between gap-2 cursor-pointer"
+      >
+        <span className="min-w-0 flex-1 flex items-center gap-1.5 truncate">
+          {selectedOption ? (
+            <>
+              <span className="truncate font-medium">{selectedOption.label}</span>
+              {selectedOption.badge && (
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-primary-100 text-primary-700 shrink-0">
+                  {selectedOption.badge}
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="text-text-secondary">{placeholder}</span>
+          )}
+        </span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-text-secondary shrink-0 transition-transform ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {open &&
+        createPortal(
+          <div
+            ref={menuRef}
+            data-compare-dropdown-menu="true"
+            style={menuStyle}
+            onKeyDown={handleMenuKeyDown}
+            className="border border-border rounded-md bg-surface shadow-xl overflow-hidden"
+          >
+            {isSearchable && (
+              <div className="p-1.5 border-b border-border bg-bg-page">
+                <div className="relative flex items-center">
+                  <Search className="w-3.5 h-3.5 text-text-secondary absolute left-2 pointer-events-none" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setActiveIndex(0);
+                    }}
+                    placeholder={searchPlaceholder}
+                    aria-label={searchPlaceholder ? `${ariaLabel} ${searchPlaceholder}` : ariaLabel}
+                    className="w-full pl-7 pr-2 py-1 text-xs bg-surface border border-border rounded text-text-primary placeholder:text-text-secondary focus:outline-none focus:border-primary-500"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div
+              ref={listboxRef}
+              role="listbox"
+              tabIndex={-1}
+              aria-label={ariaLabel}
+              className="max-h-52 overflow-y-auto p-1 space-y-0.5 focus:outline-none"
+            >
+              {filteredOptions.length > 0 ? (
+                filteredOptions.map((opt, idx) => {
+                  const isSelected = value === opt.value;
+                  const isActive = idx === activeIndex && !opt.disabled;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      aria-disabled={opt.disabled}
+                      disabled={opt.disabled}
+                      onMouseEnter={() => !opt.disabled && setActiveIndex(idx)}
+                      onClick={() => handlePick(opt)}
+                      className={`w-full text-left px-2 py-1.5 rounded text-xs transition-colors flex items-center justify-between gap-2 ${
+                        opt.disabled
+                          ? 'opacity-40 cursor-not-allowed text-text-secondary bg-bg-page'
+                          : isSelected
+                            ? 'bg-primary-50 text-primary-700 font-semibold border border-primary-200 cursor-pointer'
+                            : isActive
+                              ? 'bg-bg-page text-text-primary cursor-pointer'
+                              : 'text-text-primary hover:bg-bg-page cursor-pointer'
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
+                        <span className="break-words">{opt.label}</span>
+                        {opt.badge && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-primary-100 text-primary-700 shrink-0">
+                            {opt.badge}
+                          </span>
+                        )}
+                      </span>
+                      {isSelected && <Check className="w-3.5 h-3.5 text-primary-700 shrink-0" />}
+                    </button>
+                  );
+                })
+              ) : (
+                <div className="px-2 py-3 text-center text-xs text-text-secondary">
+                  {noMatchesLabel}
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+};
+
 interface CompareColumnProps {
   title: string;
   tag: string;
@@ -62,52 +355,21 @@ const CompareColumn: React.FC<CompareColumnProps> = ({
   onSelect,
   l,
 }) => {
-  const [itemOpen, setItemOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const itemContainerRef = useRef<HTMLDivElement>(null);
+  const typeOptions = useMemo<CompareDropdownOption[]>(
+    () => typeDefs.map((t) => ({ value: t.id, label: t.label })),
+    [typeDefs]
+  );
 
-  const typeOptions = optionsByType[selectedType] || [];
-  const selectedOption = typeOptions.find((o) => o.value === selectedValue);
-
-  const filteredOptions = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return typeOptions;
-    return typeOptions.filter(
-      (o) =>
-        o.label.toLowerCase().includes(q) ||
-        (o.badge && o.badge.toLowerCase().includes(q))
-    );
-  }, [typeOptions, search]);
-
-  useEffect(() => {
-    if (itemOpen) {
-      setSearch('');
-      setTimeout(() => searchInputRef.current?.focus(), 0);
-    }
-  }, [itemOpen]);
-
-  useEffect(() => {
-    if (!itemOpen) return;
-    const onDocMouseDown = (e: MouseEvent) => {
-      if (itemContainerRef.current && !itemContainerRef.current.contains(e.target as Node)) {
-        setItemOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onDocMouseDown);
-    return () => document.removeEventListener('mousedown', onDocMouseDown);
-  }, [itemOpen]);
-
-  const handleTypeSelect = (nextType: CompareTypeId) => {
-    setItemOpen(false);
-    onTypeChange(nextType);
-  };
-
-  const handleOptionPick = (opt: CompareOption) => {
-    if (opt.value === disabledValue) return;
-    onSelect(opt.value);
-    setItemOpen(false);
-  };
+  const itemOptions = useMemo<CompareDropdownOption[]>(
+    () =>
+      (optionsByType[selectedType] || []).map((o) => ({
+        value: o.value,
+        label: o.label,
+        badge: o.badge,
+        disabled: disabledValue === o.value,
+      })),
+    [optionsByType, selectedType, disabledValue]
+  );
 
   return (
     <div className="flex flex-col min-w-0 border border-border rounded-md bg-surface">
@@ -119,123 +381,25 @@ const CompareColumn: React.FC<CompareColumnProps> = ({
       </div>
 
       <div className="p-2.5 space-y-2.5">
-        {/* Type dropdown */}
-        <div>
-          <label className="block text-[11px] font-medium text-text-secondary mb-1">
-            {l.typeLabel}
-          </label>
-          <select
-            aria-label={`${title} ${l.typeLabel}`}
-            value={selectedType}
-            onChange={(e) => handleTypeSelect(e.target.value as CompareTypeId)}
-            className="w-full px-2.5 py-1.5 text-xs bg-bg-page border border-border rounded text-text-primary focus:outline-none focus:border-primary-500 cursor-pointer"
-          >
-            {typeDefs.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        <CompareDropdown
+          label={l.typeLabel}
+          ariaLabel={`${title} ${l.typeLabel}`}
+          value={selectedType}
+          options={typeOptions}
+          noMatchesLabel={l.noMatches}
+          onChange={(val) => onTypeChange(val as CompareTypeId)}
+        />
 
-        {/* Searchable Item dropdown */}
-        <div ref={itemContainerRef}>
-          <label className="block text-[11px] font-medium text-text-secondary mb-1">
-            {l.itemLabel}
-          </label>
-          <button
-            type="button"
-            aria-haspopup="listbox"
-            aria-expanded={itemOpen}
-            aria-label={`${title} ${l.itemLabel}`}
-            onClick={() => setItemOpen((v) => !v)}
-            className="w-full px-2.5 py-1.5 text-xs bg-bg-page border border-border rounded text-left text-text-primary hover:border-primary-300 focus:outline-none focus:border-primary-500 flex items-center justify-between gap-2 cursor-pointer"
-          >
-            <span className="min-w-0 flex-1 flex items-center gap-1.5 truncate">
-              {selectedOption ? (
-                <>
-                  <span className="truncate font-medium">{selectedOption.label}</span>
-                  {selectedOption.badge && (
-                    <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-primary-100 text-primary-700 shrink-0">
-                      {selectedOption.badge}
-                    </span>
-                  )}
-                </>
-              ) : (
-                <span className="text-text-secondary">{l.selectItemPlaceholder}</span>
-              )}
-            </span>
-            <ChevronDown
-              className={`w-3.5 h-3.5 text-text-secondary shrink-0 transition-transform ${
-                itemOpen ? 'rotate-180' : ''
-              }`}
-            />
-          </button>
-
-          {itemOpen && (
-            <div className="mt-1 border border-border rounded-md bg-surface shadow-md overflow-hidden">
-              <div className="p-1.5 border-b border-border bg-bg-page">
-                <div className="relative flex items-center">
-                  <Search className="w-3.5 h-3.5 text-text-secondary absolute left-2 pointer-events-none" />
-                  <input
-                    ref={searchInputRef}
-                    type="text"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder={l.searchItemPlaceholder}
-                    aria-label={`${title} ${l.searchItemPlaceholder}`}
-                    className="w-full pl-7 pr-2 py-1 text-xs bg-surface border border-border rounded text-text-primary placeholder:text-text-secondary focus:outline-none focus:border-primary-500"
-                  />
-                </div>
-              </div>
-
-              <div
-                role="listbox"
-                aria-label={`${title} ${l.itemLabel}`}
-                className="max-h-44 overflow-y-auto p-1 space-y-0.5"
-              >
-                {filteredOptions.length > 0 ? (
-                  filteredOptions.map((opt) => {
-                    const isSelected = selectedValue === opt.value;
-                    const isDisabled = disabledValue === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        role="option"
-                        aria-selected={isSelected}
-                        aria-disabled={isDisabled}
-                        disabled={isDisabled}
-                        onClick={() => handleOptionPick(opt)}
-                        className={`w-full text-left px-2 py-1.5 rounded text-xs transition-colors flex items-center justify-between gap-2 ${
-                          isDisabled
-                            ? 'opacity-40 cursor-not-allowed text-text-secondary bg-bg-page'
-                            : isSelected
-                              ? 'bg-primary-50 text-primary-700 font-semibold border border-primary-200 cursor-pointer'
-                              : 'text-text-primary hover:bg-bg-page cursor-pointer'
-                        }`}
-                      >
-                        <span className="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
-                          <span className="break-words">{opt.label}</span>
-                          {opt.badge && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-primary-100 text-primary-700 shrink-0">
-                              {opt.badge}
-                            </span>
-                          )}
-                        </span>
-                        {isSelected && <Check className="w-3.5 h-3.5 text-primary-700 shrink-0" />}
-                      </button>
-                    );
-                  })
-                ) : (
-                  <div className="px-2 py-3 text-center text-xs text-text-secondary">
-                    {l.noMatches}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
+        <CompareDropdown
+          label={l.itemLabel}
+          ariaLabel={`${title} ${l.itemLabel}`}
+          value={selectedValue}
+          options={itemOptions}
+          placeholder={l.selectItemPlaceholder}
+          searchPlaceholder={l.searchItemPlaceholder}
+          noMatchesLabel={l.noMatches}
+          onChange={onSelect}
+        />
       </div>
     </div>
   );
@@ -347,6 +511,8 @@ export const ComparePopover: React.FC = () => {
   useEffect(() => {
     if (!compareOpen) return;
     function handleClickOutside(event: MouseEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-compare-dropdown-menu="true"]')) return;
       if (popoverRef.current && !popoverRef.current.contains(event.target as Node)) {
         setCompareOpen(false);
       }
@@ -500,7 +666,7 @@ export const ComparePopover: React.FC = () => {
           </div>
 
           {/* Body */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          <div className="flex-1 overflow-y-auto p-4 space-y-3 sm:min-h-[210px]">
             {/* Quick presets */}
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-medium text-text-secondary mr-1">
