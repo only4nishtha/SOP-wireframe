@@ -384,7 +384,7 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
             onCommit={runCommit}
           />
         ) : (
-          <div className="space-y-4 min-w-0">
+          <div className="space-y-7 min-w-0">
             {/* 1. Scenarios section */}
             <div className="space-y-2 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -483,7 +483,7 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
             </div>
 
             {/* 2. Adjustments section */}
-            <div className="pt-3 border-t border-border space-y-2 min-w-0">
+            <div className="space-y-2 min-w-0">
               <button
                 type="button"
                 aria-expanded={sectionOpen.adjustments}
@@ -542,7 +542,7 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
             </div>
 
             {/* 3. Assumptions (R/O) section */}
-            <div className="pt-3 border-t border-border space-y-2 min-w-0">
+            <div className="space-y-2 min-w-0">
               <button
                 type="button"
                 aria-expanded={sectionOpen.assumptions}

@@ -180,16 +180,11 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
         highlighted ? 'ring-2 ring-primary-700' : ''
       }`}
     >
-      {/* Row 1: Name, type badge, Enabled toggle */}
-      <div className="flex items-center justify-between gap-2 min-w-0">
-        <div className="min-w-0 flex-1 flex items-center gap-1.5">
-          <h4 className="text-xs font-semibold text-text-primary truncate min-w-0" title={activity.name}>
-            {activity.name}
-          </h4>
-          <span className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-bg-subtle text-text-secondary border border-border shrink-0 whitespace-nowrap">
-            {isAssumption ? 'Assumption (R/O)' : 'Adjustment'}
-          </span>
-        </div>
+      {/* Row 1: Name and Enabled toggle */}
+      <div className="flex items-start justify-between gap-2 min-w-0">
+        <h4 className="min-w-0 flex-1 text-xs font-semibold text-text-primary leading-snug break-words" title={activity.name}>
+          {activity.name}
+        </h4>
 
         <label
           title={readOnly && actionsDisabled ? actionsDisabledTooltip : l.enabledLabel}
