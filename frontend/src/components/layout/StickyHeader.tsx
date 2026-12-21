@@ -11,6 +11,7 @@ import { HeaderIconButton } from '../header/HeaderIconButton';
 import { Tooltip } from '../common/Tooltip';
 import { CalendarPopover } from '../header/CalendarPopover';
 import { ComparePopover } from '../header/ComparePopover';
+import { CompareStrip } from '../header/CompareStrip';
 import { ActiveScenarioChip } from '../header/ActiveScenarioChip';
 import { DataReviewNav } from '../header/DataReviewNav';
 import { MasterDataNav } from '../header/MasterDataNav';
@@ -378,6 +379,9 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
           </div>
         </div>
       )}
+
+      {/* 2b. Compare strip (when Compare is active) */}
+      {!isSectionedPage && !isLeadership && <CompareStrip />}
 
       {/* 3. Snapshot read-only banner (when viewing a historical snapshot) */}
       {!isSectionedPage && !isLeadership && <SnapshotBanner />}

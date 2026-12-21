@@ -7,6 +7,9 @@ import { TrendingUp, TrendingDown, Minus, Info } from 'lucide-react';
 import { labels } from '../../constants/labels';
 import { useViewStore } from '../../store/viewStore';
 import { useFilterStore } from '../../store/filterStore';
+import { useScenarioStore } from '../../store/scenarioStore';
+import { useSnapshots } from '../../hooks/useCycle';
+import { resolveCompareItemLabel } from '../../utils/compareUtils';
 import { formatAppliedRange } from '../../utils/dateRange';
 
 interface KpiCardProps {
@@ -145,6 +148,8 @@ const TooltipIcon: React.FC<{ text: string }> = ({ text }) => {
 export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
   const { measure, currency, compare, timeGrain } = useViewStore();
   const { appliedFilters } = useFilterStore();
+  const { scenarios } = useScenarioStore();
+  const { data: snapshots = [] } = useSnapshots();
   const { totalText } = formatAppliedRange(appliedFilters.startDate, appliedFilters.endDate, timeGrain);
   const isValue = measure === 'value';
   const measureUnitWord = measure === 'cases' ? 'cases' : measure === 'tons' ? 'tons' : measure === 'value' ? 'value' : 'units';
@@ -288,6 +293,7 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
   const COMPARE_TOTAL_KEYS = new Set(['total_forecast', 'actuals_ytd', 'forecast_ytg']);
   const isCompareCard = compare.on && Boolean(compare.b) && COMPARE_TOTAL_KEYS.has(kpi.key);
   const hasCompareDelta = isCompareCard && kpi.delta !== undefined && kpi.delta !== null;
+  const showCompareDelta = isCompareCard && hasCompareDelta;
   const formattedDelta = hasCompareDelta
     ? formatCompactNumber(kpi.delta!, {
         format: kpi.format === 'percent' ? 'percent' : (isValue ? 'currency' : 'number'),
@@ -296,13 +302,13 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
         currency,
       })
     : '';
-  const deltaSign = (kpi.delta ?? 0) >= 0 ? '+' : '';
   const pctSign   = (kpi.pctChange ?? 0) >= 0 ? '+' : '';
-  const formattedDeltaText = hasCompareDelta
-    ? labels.kpi.vsCompareDelta(compare.b, `${deltaSign}${formattedDelta}`, `${pctSign}${(kpi.pctChange ?? 0).toFixed(1)}%`)
-    : isCompareCard
-      ? labels.kpi.vsCompareNoData(compare.b)
-      : '';
+  const compareBLabel = isCompareCard
+    ? resolveCompareItemLabel(compare.b, snapshots, scenarios)
+    : compare.b;
+  const formattedDeltaText = showCompareDelta
+    ? labels.kpi.vsCompareDelta(compareBLabel, formattedDelta, `${pctSign}${(kpi.pctChange ?? 0).toFixed(1)}%`)
+    : '';
 
   const displayLabel =
     kpi.key === 'growth_prev'
@@ -330,14 +336,10 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
           <span className="truncate">{formattedValue}</span>
         </div>
 
-        {isCompareCard ? (
+        {showCompareDelta ? (
           <div
             className={`font-semibold text-center leading-tight line-clamp-2 break-words tabular-nums w-full ${
-              !hasCompareDelta
-                ? 'text-text-secondary font-normal'
-                : kpi.delta! >= 0
-                  ? 'text-positive'
-                  : 'text-negative'
+              kpi.delta! >= 0 ? 'text-positive' : 'text-negative'
             }`}
             style={{ fontSize: TOKEN.subSize }}
             title={formattedDeltaText}

@@ -6,6 +6,9 @@ import { labels } from '../../constants/labels';
 import { LEVELS } from '../../constants/hierarchy';
 import { ChartEmptyState } from './ChartEmptyState';
 import { useViewStore } from '../../store/viewStore';
+import { useScenarioStore } from '../../store/scenarioStore';
+import { useSnapshots } from '../../hooks/useCycle';
+import { resolveCompareItemLabel } from '../../utils/compareUtils';
 import { CompactLegendRow, CompactLegendItem } from './CompactLegendRow';
 import {
   darkenHex,
@@ -212,18 +215,19 @@ export function pickTextColor(bgHex: string): string {
   return cWhite >= cDark ? '#FFFFFF' : '#0F172A';
 }
 
-export function getDivergingColor(pctChange: number): string {
-  const clamped = Math.max(-20, Math.min(20, pctChange));
+export function getDivergingColor(pctChange: number, scaleMax = 20): string {
+  const limit = scaleMax > 0 ? scaleMax : 20;
+  const clamped = Math.max(-limit, Math.min(limit, pctChange));
   if (clamped < 0) {
-    // -20% -> 0% : Red (#DC2626 rgb(220, 38, 38)) to Neutral Grey (#94A3B8 rgb(148, 163, 184))
-    const ratio = (clamped + 20) / 20; // 0 at -20, 1 at 0
+    // -limit% -> 0% : Red (#DC2626 rgb(220, 38, 38)) to Neutral Grey (#94A3B8 rgb(148, 163, 184))
+    const ratio = (clamped + limit) / limit; // 0 at -limit, 1 at 0
     const r = Math.round(220 + (148 - 220) * ratio);
     const g = Math.round(38 + (163 - 38) * ratio);
     const b = Math.round(38 + (184 - 38) * ratio);
     return `rgb(${r}, ${g}, ${b})`;
   } else {
-    // 0% -> +20% : Neutral Grey (#94A3B8 rgb(148, 163, 184)) to Green (#16A34A rgb(22, 163, 74))
-    const ratio = clamped / 20; // 0 at 0, 1 at +20
+    // 0% -> +limit% : Neutral Grey (#94A3B8 rgb(148, 163, 184)) to Green (#16A34A rgb(22, 163, 74))
+    const ratio = clamped / limit; // 0 at 0, 1 at +limit
     const r = Math.round(148 + (22 - 148) * ratio);
     const g = Math.round(163 + (163 - 163) * ratio);
     const b = Math.round(184 + (74 - 184) * ratio);
@@ -252,6 +256,7 @@ interface CustomizedContentProps {
   countMode?: 'units' | 'customers';
   category?: string;
   pctChange?: number;
+  divergingScaleMax?: number;
   valueA?: number;
   valueB?: number;
   delta?: number;
@@ -281,6 +286,7 @@ const CustomizedContent: React.FC<CustomizedContentProps> = (props) => {
     currency,
     isComparing,
     isHighlightActive,
+    divergingScaleMax = 20,
     countMode,
     category,
     inScope,
@@ -407,7 +413,7 @@ const CustomizedContent: React.FC<CustomizedContentProps> = (props) => {
   const tilePctChange = (props as any).pctChange ?? 0;
   const isMuted = Boolean(isHighlightActive && inScope === false);
   const baseTileColor = isComparing
-    ? getDivergingColor(tilePctChange)
+    ? getDivergingColor(tilePctChange, divergingScaleMax)
     : getCategoryTileColour(categoryName, parentIdx);
   const tileColor =
     isMuted && !hovered
@@ -547,8 +553,16 @@ export const TreemapChart: React.FC<TreemapChartProps> = ({
   countMode,
 }) => {
   const { charts } = labels;
-  const { measure, currency, productLevel, compare, highlightChanges } = useViewStore();
+  const { measure, currency, productLevel, compare, highlightChanges, snapshotId } = useViewStore();
+  const { scenarios } = useScenarioStore();
+  const { data: snapshots = [] } = useSnapshots();
   const isComparing = compare.on && Boolean(compare.b);
+  const compareALabel = isComparing
+    ? resolveCompareItemLabel(compare.a || snapshotId || labels.header.compare.defaultCycle, snapshots, scenarios)
+    : labels.snapshot.currentName;
+  const compareBLabel = isComparing
+    ? resolveCompareItemLabel(compare.b, snapshots, scenarios)
+    : '';
   const isHighlightActive = highlightChanges && !isComparing;
 
   const safeData = useMemo(() => {
@@ -606,6 +620,21 @@ export const TreemapChart: React.FC<TreemapChartProps> = ({
     return sum;
   }, [safeData]);
 
+  const divergingScaleMax = useMemo(() => {
+    if (!isComparing) return 20;
+    let maxAbs = 0;
+    for (const item of safeData) {
+      if (item.children && item.children.length > 0) {
+        for (const child of item.children) {
+          maxAbs = Math.max(maxAbs, Math.abs(child.pctChange ?? 0));
+        }
+      } else {
+        maxAbs = Math.max(maxAbs, Math.abs(item.pctChange ?? 0));
+      }
+    }
+    return Math.max(5, Math.min(20, Math.ceil(maxAbs)));
+  }, [isComparing, safeData]);
+
   if (isLoading) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-primary-50 animate-pulse rounded-card">
@@ -657,6 +686,7 @@ export const TreemapChart: React.FC<TreemapChartProps> = ({
                 currency={currency}
                 isComparing={isComparing}
                 isHighlightActive={isHighlightActive}
+                divergingScaleMax={divergingScaleMax}
                 countMode={countMode}
               />
             }
@@ -690,13 +720,13 @@ export const TreemapChart: React.FC<TreemapChartProps> = ({
                           </span>
                         </div>
                         <div className="flex justify-between gap-4">
-                          <span className="text-text-secondary">Current cycle (A):</span>
+                          <span className="text-text-secondary">{compareALabel} (A):</span>
                           <span className="font-semibold tabular-nums text-text-primary">
                             {formatCompactNumber(valA, { isNeutral: true, measure, currency })}
                           </span>
                         </div>
                         <div className="flex justify-between gap-4">
-                          <span className="text-text-secondary">{compare.b} (B):</span>
+                          <span className="text-text-secondary">{compareBLabel} (B):</span>
                           <span className="font-semibold tabular-nums text-text-primary">
                             {formatCompactNumber(valB, { isNeutral: true, measure, currency })}
                           </span>
@@ -814,17 +844,17 @@ export const TreemapChart: React.FC<TreemapChartProps> = ({
 
       {/* Diverging scale gradient legend in compare mode */}
       {isComparing && (
-        <div className="flex items-center justify-center gap-3 pt-2 pb-0.5 text-xs text-text-secondary select-none shrink-0">
-          <span className="font-bold text-[#DC2626] text-xs">-20%</span>
+        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 pt-2 pb-0.5 text-xs text-text-secondary select-none shrink-0">
+          <span className="font-bold text-negative text-xs">-{divergingScaleMax}%</span>
           <div
-            className="w-48 h-2.5 rounded-full border border-border shadow-inner"
+            className="w-36 sm:w-48 h-2.5 rounded-full border border-border shadow-inner"
             style={{
               background: 'linear-gradient(to right, #DC2626, #94A3B8, #16A34A)',
             }}
           />
-          <span className="font-bold text-[#16A34A] text-xs">+20%</span>
+          <span className="font-bold text-positive text-xs">+{divergingScaleMax}%</span>
           <span className="text-[11px] text-text-secondary ml-1">
-            (% change vs Current cycle)
+            (% change vs {compareALabel})
           </span>
         </div>
       )}

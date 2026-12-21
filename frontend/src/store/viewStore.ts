@@ -16,6 +16,7 @@ export type { PromoFilter, AbcdFilter, ScopeFilter };
 
 export interface CompareState {
   on: boolean;
+  a?: string;
   b: string;
 }
 
@@ -39,6 +40,7 @@ interface ViewState {
   scopeFilter: ScopeFilter;
   drillHistory: DrillState[];
   compare: CompareState;
+  compareOpen: boolean;
   activityMode: ActivityMode;
   activityDraft: ActivityDraft | null;
   activityPreviewFuLines: ActivityFuLine[];
@@ -61,7 +63,8 @@ interface ViewState {
   setPromoFilter: (promo: PromoFilter) => void;
   setAbcdFilter: (abcd: AbcdFilter) => void;
   setScopeFilter: (scopeFilter: ScopeFilter) => void;
-  setCompare: (compare: CompareState | boolean, b?: string) => void;
+  setCompare: (compare: CompareState | boolean, b?: string, a?: string) => void;
+  setCompareOpen: (open: boolean) => void;
   drillDown: (nodeId: string, childLevel?: ProductLevelNum) => void;
   drillUp: (parentScopeOrNodes?: string[] | HierarchyNode[], parentLevel?: ProductLevelNum) => void;
   resetHeaderOnly: () => void;
@@ -107,7 +110,8 @@ export const useViewStore = create<ViewState>()(
       abcdFilter: 'all',
       scopeFilter: 'all',
       drillHistory: [],
-      compare: { on: false, b: '' },
+      compare: { on: false, a: '', b: '' },
+      compareOpen: false,
       activityMode: 'none',
       activityDraft: null,
       activityPreviewFuLines: [],
@@ -130,13 +134,26 @@ export const useViewStore = create<ViewState>()(
       setPromoFilter: (promoFilter) => set({ promoFilter }),
       setAbcdFilter: (abcdFilter) => set({ abcdFilter }),
       setScopeFilter: (scopeFilter) => set({ scopeFilter }),
-      setCompare: (compare, b) =>
+      setCompare: (compare, b, a) =>
         set((state) => {
           if (typeof compare === 'boolean') {
-            return { compare: { on: compare, b: b ?? (compare ? state.compare.b : '') } };
+            return {
+              compare: {
+                on: compare,
+                a: compare ? (a ?? state.compare.a ?? '') : '',
+                b: b ?? (compare ? state.compare.b : ''),
+              },
+            };
           }
-          return { compare };
+          return {
+            compare: {
+              on: compare.on,
+              a: compare.a ?? '',
+              b: compare.b,
+            },
+          };
         }),
+      setCompareOpen: (compareOpen) => set({ compareOpen }),
 
       drillDown: (nodeId, childLevel) =>
         set((state) => ({
@@ -221,7 +238,8 @@ export const useViewStore = create<ViewState>()(
           abcdFilter: 'all',
           scopeFilter: 'all',
           drillHistory: [],
-          compare: { on: false, b: '' },
+          compare: { on: false, a: '', b: '' },
+          compareOpen: false,
           activityMode: 'none',
           activityDraft: null,
           activityPreviewFuLines: [],

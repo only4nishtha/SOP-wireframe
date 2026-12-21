@@ -3,6 +3,7 @@ import {
   getCompareOverlapWindow,
   getSnapshotById,
   isPeriodInCompareWindow,
+  parseScenarioCompareToken,
   resolveCompareSnapshot,
 } from '../shared/snapshots';
 import { DEMAND_LAYER_IDS } from '../shared/demandLayers';
@@ -41,14 +42,28 @@ export class TableRepository {
       const cycleA = params.snapshotId || params.planningCycle || 'Current cycle';
       const cycleB = params.compareTo;
       const isActuals = cycleB.toLowerCase().includes('actual');
-      const snapObjA = resolveCompareSnapshot(cycleA);
-      const snapObjB = !isActuals ? resolveCompareSnapshot(cycleB) : undefined;
+      const scenarioIdB = !isActuals ? parseScenarioCompareToken(cycleB) : undefined;
+      const scenarioIdA = parseScenarioCompareToken(cycleA) ?? (params.scenarioId && !params.snapshotId ? params.scenarioId : undefined);
+      const snapObjA = resolveCompareSnapshot(parseScenarioCompareToken(cycleA) ? 'Current cycle' : cycleA);
+      const snapObjB = !isActuals ? resolveCompareSnapshot(scenarioIdB ? 'Current cycle' : cycleB) : undefined;
       const snapA = snapObjA?.id;
       const snapB = snapObjB?.id;
       const compareWindow = !isActuals ? getCompareOverlapWindow(snapObjA, snapObjB) : undefined;
       const [tableA, tableB] = await Promise.all([
-        this.getTable({ ...params, compareTo: undefined, planningCycle: cycleA, snapshotId: snapA }),
-        this.getTable({ ...params, compareTo: undefined, planningCycle: cycleB, snapshotId: snapB }),
+        this.getTable({
+          ...params,
+          compareTo: undefined,
+          planningCycle: parseScenarioCompareToken(cycleA) ? 'Current cycle' : cycleA,
+          snapshotId: snapA,
+          scenarioId: scenarioIdA ?? params.scenarioId,
+        }),
+        this.getTable({
+          ...params,
+          compareTo: undefined,
+          planningCycle: scenarioIdB ? 'Current cycle' : cycleB,
+          snapshotId: snapB,
+          scenarioId: scenarioIdB ?? params.scenarioId,
+        }),
       ]);
 
       const { activePeriods } = getPeriodsForGrain(params.timeGrain, params.from, params.to, snapA);

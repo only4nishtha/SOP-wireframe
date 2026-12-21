@@ -8,6 +8,7 @@ import { KpiItem } from '../types';
 import { toMeasureUnits, editMatchesFilters } from '../utils/editsOverlay';
 import { labels } from '../constants/labels';
 import { getSnapshotById } from '@shared/snapshots';
+import { resolveCompareBaseParams } from '../utils/compareUtils';
 
 export function useKpis() {
   const { productLevel, scope, apg, measure, currency, timeGrain, compare, salesBasis, packView, promoFilter, abcdFilter, scopeFilter, snapshotId: viewSnapshotId } = useViewStore();
@@ -25,8 +26,15 @@ export function useKpis() {
   const apgStr = apg.join(',') || undefined;
   const compareTo = compare.on && compare.b ? compare.b : undefined;
   const activeSnapshot = getSnapshotById(viewSnapshotId);
-  const snapshotId = activeSnapshot?.id;
-  const effectivePlanningCycle = snapshotId || appliedFilters.planningCycle;
+  const resolvedBase = resolveCompareBaseParams(
+    compare,
+    activeSnapshot?.id,
+    appliedFilters.planningCycle,
+    scenarioId
+  );
+  const snapshotId = resolvedBase.snapshotId;
+  const effectivePlanningCycle = resolvedBase.planningCycle;
+  const effectiveScenarioId = resolvedBase.scenarioId;
 
   const queryParams = {
     productLevel,
@@ -38,7 +46,7 @@ export function useKpis() {
     timeGrain,
     from: appliedFilters.startDate,
     to: appliedFilters.endDate,
-    scenarioId,
+    scenarioId: effectiveScenarioId,
     itemIds,
     excludeCommitted,
     planningCycle: effectivePlanningCycle,

@@ -5,6 +5,7 @@ import { useFilterStore } from '../store/filterStore';
 import { useTableStore } from '../store/tableStore';
 import { useScenarioStore } from '../store/scenarioStore';
 import { getSnapshotById } from '@shared/snapshots';
+import { resolveCompareBaseParams } from '../utils/compareUtils';
 
 export function useTableData() {
   const { productLevel, scope, apg, measure, currency, timeGrain, compare, salesBasis, packView, promoFilter, abcdFilter, scopeFilter, snapshotId: viewSnapshotId } = useViewStore();
@@ -23,8 +24,15 @@ export function useTableData() {
   const from = appliedFilters.startDate;
   const to = appliedFilters.endDate;
   const compareTo = compare.on && compare.b ? compare.b : undefined;
-  const snapshotId = getSnapshotById(viewSnapshotId)?.id;
-  const effectivePlanningCycle = snapshotId || appliedFilters.planningCycle;
+  const resolvedBase = resolveCompareBaseParams(
+    compare,
+    getSnapshotById(viewSnapshotId)?.id,
+    appliedFilters.planningCycle,
+    scenarioId
+  );
+  const snapshotId = resolvedBase.snapshotId;
+  const effectivePlanningCycle = resolvedBase.planningCycle;
+  const effectiveScenarioId = resolvedBase.scenarioId;
 
   const params = {
     productLevel,
@@ -39,7 +47,7 @@ export function useTableData() {
     snapshotId,
     compareTo,
     activity: appliedFilters.activity,
-    scenarioId,
+    scenarioId: effectiveScenarioId,
     itemIds,
     excludeCommitted,
     salesBasis,
@@ -50,7 +58,7 @@ export function useTableData() {
   };
 
   const query = useQuery({
-    queryKey: ['table', productLevel, scopeStr, apgStr, timeGrain, measure, currency, from, to, isDesegregated, effectivePlanningCycle, snapshotId, compareTo, appliedFilters.activity, scenarioId, itemIds, excludeCommitted, salesBasis, packView, promoFilter, abcdFilter, scopeFilter],
+    queryKey: ['table', productLevel, scopeStr, apgStr, timeGrain, measure, currency, from, to, isDesegregated, effectivePlanningCycle, snapshotId, compareTo, appliedFilters.activity, effectiveScenarioId, itemIds, excludeCommitted, salesBasis, packView, promoFilter, abcdFilter, scopeFilter],
     queryFn: () => {
       if (isDesegregated) {
         return tableService.desegregate(desegregatedParent || scopeStr, params);

@@ -4,6 +4,7 @@ import {
   getPreviousMrfSnapshot,
   getSnapshotById,
   isPeriodInCompareWindow,
+  parseScenarioCompareToken,
   resolveCompareSnapshot,
 } from '../shared/snapshots';
 import { KpiItem, Uom } from '../types';
@@ -36,8 +37,11 @@ export class KpiRepository {
       const cycleA = params.snapshotId || params.planningCycle || 'Current cycle';
       const cycleB = params.compareTo;
       const isActuals = cycleB.toLowerCase().includes('actual');
-      const snapObjA = resolveCompareSnapshot(cycleA);
-      const snapObjB = !isActuals ? resolveCompareSnapshot(cycleB) : undefined;
+      const scenarioIdB = !isActuals ? parseScenarioCompareToken(cycleB) : undefined;
+      const scenarioIdA = parseScenarioCompareToken(cycleA) ?? (params.scenarioId && !params.snapshotId ? params.scenarioId : undefined);
+      const isScenarioCompare = Boolean(scenarioIdB || parseScenarioCompareToken(cycleA));
+      const snapObjA = resolveCompareSnapshot(parseScenarioCompareToken(cycleA) ? 'Current cycle' : cycleA);
+      const snapObjB = !isActuals ? resolveCompareSnapshot(scenarioIdB ? 'Current cycle' : cycleB) : undefined;
       const snapA = snapObjA?.id;
       const snapB = snapObjB?.id;
       const compareWindow = !isActuals ? getCompareOverlapWindow(snapObjA, snapObjB) : undefined;
@@ -45,8 +49,9 @@ export class KpiRepository {
       const kpisA = await this.getKpis({
         ...params,
         compareTo: undefined,
-        planningCycle: cycleA,
+        planningCycle: parseScenarioCompareToken(cycleA) ? 'Current cycle' : cycleA,
         snapshotId: snapA,
+        scenarioId: scenarioIdA ?? params.scenarioId,
         pastPeriodsOnly: isActuals,
       });
 
@@ -69,7 +74,7 @@ export class KpiRepository {
           promo: params.promo,
           abcd: params.abcd,
           layerScope: params.layerScope,
-          pureForecast: true,
+          pureForecast: !isScenarioCompare,
           compareWindow,
           userId: params.userId,
           scenarioId: params.scenarioId,
@@ -78,8 +83,20 @@ export class KpiRepository {
         };
         const [groupsAOverlap, groupsBOverlap] = hasOverlap
           ? [
-              aggregate({ ...baseAgg, planningCycle: cycleA, snapshotId: snapA }),
-              aggregate({ ...baseAgg, planningCycle: cycleB, snapshotId: snapB }),
+              aggregate({
+                ...baseAgg,
+                planningCycle: parseScenarioCompareToken(cycleA) ? 'Current cycle' : cycleA,
+                snapshotId: snapA,
+                scenarioId: scenarioIdA ?? params.scenarioId,
+                pureForecast: !isScenarioCompare && !scenarioIdA,
+              }),
+              aggregate({
+                ...baseAgg,
+                planningCycle: scenarioIdB ? 'Current cycle' : cycleB,
+                snapshotId: snapB,
+                scenarioId: scenarioIdB ?? params.scenarioId,
+                pureForecast: !isScenarioCompare && !scenarioIdB,
+              }),
             ]
           : [[], []];
         const sumA = Math.round(groupsAOverlap.reduce((s, g) => s + g.totalForecast, 0));

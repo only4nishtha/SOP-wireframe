@@ -4,6 +4,7 @@ import {
   getCompareOverlapWindow,
   getSnapshotById,
   isPeriodInCompareWindow,
+  parseScenarioCompareToken,
   resolveCompareSnapshot,
 } from '../shared/snapshots';
 import { ACTUALS_CUTOFF, DATA_RANGE } from '../config';
@@ -80,30 +81,39 @@ export class ChartRepository {
 
     if (compareTo) {
       const isBActuals = compareTo.toLowerCase().includes('actual');
-      const snapObjA = resolveCompareSnapshot(cycleA);
-      const snapObjB = !isBActuals ? resolveCompareSnapshot(compareTo) : undefined;
+      const scenarioIdB = !isBActuals ? parseScenarioCompareToken(compareTo) : undefined;
+      const scenarioIdA = parseScenarioCompareToken(cycleA) ?? (params.scenarioId && !params.snapshotId ? params.scenarioId : undefined);
+      const isScenarioCompare = Boolean(scenarioIdB || parseScenarioCompareToken(cycleA));
+      const snapObjA = resolveCompareSnapshot(parseScenarioCompareToken(cycleA) ? 'Current cycle' : cycleA);
+      const snapObjB = !isBActuals ? resolveCompareSnapshot(scenarioIdB ? 'Current cycle' : compareTo) : undefined;
       const snapA = snapObjA?.id;
       const snapB = snapObjB?.id;
       const compareWindow = !isBActuals ? getCompareOverlapWindow(snapObjA, snapObjB) : undefined;
       const groupsA = aggregate({
         ...params,
         level: 5,
-        planningCycle: cycleA,
+        planningCycle: parseScenarioCompareToken(cycleA) ? 'Current cycle' : cycleA,
         snapshotId: snapA,
-        pureForecast: true,
+        scenarioId: scenarioIdA ?? params.scenarioId,
+        pureForecast: !isScenarioCompare && !scenarioIdA,
         compareWindow,
       });
       const groupsB = aggregate({
         ...params,
         level: 5,
-        planningCycle: compareTo,
+        planningCycle: scenarioIdB ? 'Current cycle' : compareTo,
         snapshotId: snapB,
-        pureForecast: true,
+        scenarioId: scenarioIdB ?? params.scenarioId,
+        pureForecast: !isScenarioCompare && !scenarioIdB,
         compareWindow,
       });
 
       const points = activePeriods.map((p, pIdx) => {
-        if (compareWindow && !isPeriodInCompareWindow(p.start, p.end, compareWindow)) {
+        const pStartYm = p.start.slice(0, 7);
+        const pEndYm = p.end.slice(0, 7);
+        const inSnapA = !snapObjA || (pEndYm >= snapObjA.horizonStart && pStartYm <= snapObjA.horizonEnd);
+        const inSnapB = !snapObjB || (pEndYm >= snapObjB.horizonStart && pStartYm <= snapObjB.horizonEnd);
+        if ((compareWindow && !isPeriodInCompareWindow(p.start, p.end, compareWindow)) || (!isBActuals && (!inSnapA || !inSnapB))) {
           return {
             time: p.label,
             forecast: 0,
@@ -219,8 +229,11 @@ export class ChartRepository {
 
     if (compareTo) {
       const isActuals = compareTo.toLowerCase().includes('actual');
-      const snapObjA = resolveCompareSnapshot(cycleA);
-      const snapObjB = !isActuals ? resolveCompareSnapshot(compareTo) : undefined;
+      const scenarioIdB = !isActuals ? parseScenarioCompareToken(compareTo) : undefined;
+      const scenarioIdA = parseScenarioCompareToken(cycleA) ?? (params.scenarioId && !params.snapshotId ? params.scenarioId : undefined);
+      const isScenarioCompare = Boolean(scenarioIdB || parseScenarioCompareToken(cycleA));
+      const snapObjA = resolveCompareSnapshot(parseScenarioCompareToken(cycleA) ? 'Current cycle' : cycleA);
+      const snapObjB = !isActuals ? resolveCompareSnapshot(scenarioIdB ? 'Current cycle' : compareTo) : undefined;
       const snapA = snapObjA?.id;
       const snapB = snapObjB?.id;
       const compareWindow = !isActuals ? getCompareOverlapWindow(snapObjA, snapObjB) : undefined;
@@ -240,18 +253,20 @@ export class ChartRepository {
       const groupsA = aggregate({
         ...params,
         level,
-        planningCycle: cycleA,
+        planningCycle: parseScenarioCompareToken(cycleA) ? 'Current cycle' : cycleA,
         snapshotId: snapA,
-        pureForecast: true,
+        scenarioId: scenarioIdA ?? params.scenarioId,
+        pureForecast: !isScenarioCompare && !scenarioIdA,
         pastPeriodsOnly: isActuals,
         compareWindow,
       });
       const groupsB = aggregate({
         ...params,
         level,
-        planningCycle: compareTo,
+        planningCycle: scenarioIdB ? 'Current cycle' : compareTo,
         snapshotId: snapB,
-        pureForecast: true,
+        scenarioId: scenarioIdB ?? params.scenarioId,
+        pureForecast: !isScenarioCompare && !scenarioIdB,
         pastPeriodsOnly: isActuals,
         compareWindow,
       });
@@ -329,26 +344,31 @@ export class ChartRepository {
 
     if (compareTo) {
       const isActuals = compareTo.toLowerCase().includes('actual');
-      const snapObjA = resolveCompareSnapshot(cycleA);
-      const snapObjB = !isActuals ? resolveCompareSnapshot(compareTo) : undefined;
+      const scenarioIdB = !isActuals ? parseScenarioCompareToken(compareTo) : undefined;
+      const scenarioIdA = parseScenarioCompareToken(cycleA) ?? (params.scenarioId && !params.snapshotId ? params.scenarioId : undefined);
+      const isScenarioCompare = Boolean(scenarioIdB || parseScenarioCompareToken(cycleA));
+      const snapObjA = resolveCompareSnapshot(parseScenarioCompareToken(cycleA) ? 'Current cycle' : cycleA);
+      const snapObjB = !isActuals ? resolveCompareSnapshot(scenarioIdB ? 'Current cycle' : compareTo) : undefined;
       const snapA = snapObjA?.id;
       const snapB = snapObjB?.id;
       const compareWindow = !isActuals ? getCompareOverlapWindow(snapObjA, snapObjB) : undefined;
       const groupsA = aggregate({
         ...params,
         level: 5,
-        planningCycle: cycleA,
+        planningCycle: parseScenarioCompareToken(cycleA) ? 'Current cycle' : cycleA,
         snapshotId: snapA,
-        pureForecast: true,
+        scenarioId: scenarioIdA ?? params.scenarioId,
+        pureForecast: !isScenarioCompare && !scenarioIdA,
         pastPeriodsOnly: isActuals,
         compareWindow,
       });
       const groupsB = aggregate({
         ...params,
         level: 5,
-        planningCycle: compareTo,
+        planningCycle: scenarioIdB ? 'Current cycle' : compareTo,
         snapshotId: snapB,
-        pureForecast: true,
+        scenarioId: scenarioIdB ?? params.scenarioId,
+        pureForecast: !isScenarioCompare && !scenarioIdB,
         pastPeriodsOnly: isActuals,
         compareWindow,
       });
@@ -518,8 +538,11 @@ export class ChartRepository {
 
     if (compareTo) {
       const isActuals = compareTo.toLowerCase().includes('actual');
-      const snapObjA = resolveCompareSnapshot(cycleA);
-      const snapObjB = !isActuals ? resolveCompareSnapshot(compareTo) : undefined;
+      const scenarioIdB = !isActuals ? parseScenarioCompareToken(compareTo) : undefined;
+      const scenarioIdA = parseScenarioCompareToken(cycleA) ?? (params.scenarioId && !params.snapshotId ? params.scenarioId : undefined);
+      const isScenarioCompare = Boolean(scenarioIdB || parseScenarioCompareToken(cycleA));
+      const snapObjA = resolveCompareSnapshot(parseScenarioCompareToken(cycleA) ? 'Current cycle' : cycleA);
+      const snapObjB = !isActuals ? resolveCompareSnapshot(scenarioIdB ? 'Current cycle' : compareTo) : undefined;
       const snapA = snapObjA?.id;
       const snapB = snapObjB?.id;
       const compareWindow = !isActuals ? getCompareOverlapWindow(snapObjA, snapObjB) : undefined;
@@ -534,18 +557,20 @@ export class ChartRepository {
         const groupsA = aggregate({
           ...params,
           level: 1,
-          planningCycle: cycleA,
+          planningCycle: parseScenarioCompareToken(cycleA) ? 'Current cycle' : cycleA,
           snapshotId: snapA,
-          pureForecast: true,
+          scenarioId: scenarioIdA ?? params.scenarioId,
+          pureForecast: !isScenarioCompare && !scenarioIdA,
           pastPeriodsOnly: isActuals,
           compareWindow,
         });
         const groupsB = aggregate({
           ...params,
           level: 1,
-          planningCycle: compareTo,
+          planningCycle: scenarioIdB ? 'Current cycle' : compareTo,
           snapshotId: snapB,
-          pureForecast: true,
+          scenarioId: scenarioIdB ?? params.scenarioId,
+          pureForecast: !isScenarioCompare && !scenarioIdB,
           pastPeriodsOnly: isActuals,
           compareWindow,
         });
@@ -579,36 +604,40 @@ export class ChartRepository {
       const parentGroupsA = aggregate({
         ...params,
         level: parentLevel,
-        planningCycle: cycleA,
+        planningCycle: parseScenarioCompareToken(cycleA) ? 'Current cycle' : cycleA,
         snapshotId: snapA,
-        pureForecast: true,
+        scenarioId: scenarioIdA ?? params.scenarioId,
+        pureForecast: !isScenarioCompare && !scenarioIdA,
         pastPeriodsOnly: isActuals,
         compareWindow,
       });
       const parentGroupsB = aggregate({
         ...params,
         level: parentLevel,
-        planningCycle: compareTo,
+        planningCycle: scenarioIdB ? 'Current cycle' : compareTo,
         snapshotId: snapB,
-        pureForecast: true,
+        scenarioId: scenarioIdB ?? params.scenarioId,
+        pureForecast: !isScenarioCompare && !scenarioIdB,
         pastPeriodsOnly: isActuals,
         compareWindow,
       });
       const groupsA = aggregate({
         ...params,
         level,
-        planningCycle: cycleA,
+        planningCycle: parseScenarioCompareToken(cycleA) ? 'Current cycle' : cycleA,
         snapshotId: snapA,
-        pureForecast: true,
+        scenarioId: scenarioIdA ?? params.scenarioId,
+        pureForecast: !isScenarioCompare && !scenarioIdA,
         pastPeriodsOnly: isActuals,
         compareWindow,
       });
       const groupsB = aggregate({
         ...params,
         level,
-        planningCycle: compareTo,
+        planningCycle: scenarioIdB ? 'Current cycle' : compareTo,
         snapshotId: snapB,
-        pureForecast: true,
+        scenarioId: scenarioIdB ?? params.scenarioId,
+        pureForecast: !isScenarioCompare && !scenarioIdB,
         pastPeriodsOnly: isActuals,
         compareWindow,
       });

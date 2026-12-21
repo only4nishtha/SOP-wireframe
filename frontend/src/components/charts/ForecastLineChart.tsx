@@ -19,6 +19,9 @@ import { formatCompactNumber } from '../../utils/formatters';
 import { labels } from '../../constants/labels';
 import { ChartEmptyState } from './ChartEmptyState';
 import { useViewStore } from '../../store/viewStore';
+import { useScenarioStore } from '../../store/scenarioStore';
+import { useSnapshots } from '../../hooks/useCycle';
+import { resolveCompareItemLabel } from '../../utils/compareUtils';
 import { VerticalZoomSlider } from './VerticalZoomSlider';
 import { getStraddlingTooltip } from '../../utils/weekSplit';
 import {
@@ -557,6 +560,8 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
 }) => {
   const { charts } = labels;
   const { productLevel, scope, apg, measure, currency, timeGrain, compare, snapshotId } = useViewStore();
+  const { scenarios } = useScenarioStore();
+  const { data: snapshots = [] } = useSnapshots();
   const activeSnapshot = snapshotId ? getSnapshotById(snapshotId) : undefined;
   const measureLabel = formatMeasureAxisUnit(measure, currency);
 
@@ -604,8 +609,13 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
     return <ChartEmptyState />;
   }
 
-  const nameA = data[0]?.aName || 'Current cycle';
-  const nameB = data[0]?.bName || compare.b;
+  const baseCompareToken = compare.a || snapshotId || labels.header.compare.defaultCycle;
+  const nameA = isComparing
+    ? resolveCompareItemLabel(baseCompareToken, snapshots, scenarios)
+    : (data[0]?.aName || 'Current cycle');
+  const nameB = isComparing
+    ? resolveCompareItemLabel(compare.b, snapshots, scenarios)
+    : (data[0]?.bName || compare.b);
   const bandVisible = isSeriesVisible('band', true);
   const bandAYVisible = isSeriesVisible('bandAY', true);
   const bandNYVisible = isSeriesVisible('bandNY', true);

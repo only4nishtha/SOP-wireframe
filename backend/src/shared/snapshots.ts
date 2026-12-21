@@ -124,6 +124,18 @@ export function resolveCompareSnapshot(cycle?: string | null): ForecastSnapshot 
   return undefined;
 }
 
+export function parseScenarioCompareToken(token?: string | null): string | undefined {
+  if (!token) return undefined;
+  const trimmed = token.trim();
+  if (trimmed.toLowerCase().startsWith('scenario:')) {
+    return trimmed.slice('scenario:'.length) || 'baseline';
+  }
+  if (trimmed.toLowerCase() === 'baseline') {
+    return 'baseline';
+  }
+  return undefined;
+}
+
 export interface CompareOverlapWindow {
   startYm: string;
   endYm: string;

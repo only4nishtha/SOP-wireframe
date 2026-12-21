@@ -7,6 +7,7 @@ import { useTableStore } from '../store/tableStore';
 import { useScenarioStore } from '../store/scenarioStore';
 import { useActivities } from './useActivities';
 import { getSnapshotById } from '@shared/snapshots';
+import { resolveCompareBaseParams } from '../utils/compareUtils';
 import { APG_DISPLAY_ORDER, APG_NORM_MAP } from '../constants/hierarchy';
 import { ActivityFuLine, ActivityScope, ForecastBridgePeriodData, HierarchyNode, ProductLevelNum, TreemapNode } from '../types';
 import {
@@ -120,8 +121,15 @@ export function useChartData(
   const excludeCommitted = Boolean(reviewContext);
 
   const activeSnapshot = getSnapshotById(viewSnapshotId);
-  const snapshotId = activeSnapshot?.id;
-  const effectivePlanningCycle = snapshotId || appliedFilters.planningCycle;
+  const resolvedBase = resolveCompareBaseParams(
+    compare,
+    activeSnapshot?.id,
+    appliedFilters.planningCycle,
+    scenarioId
+  );
+  const snapshotId = resolvedBase.snapshotId;
+  const effectivePlanningCycle = resolvedBase.planningCycle;
+  const effectiveScenarioId = resolvedBase.scenarioId;
   const edits = activeSnapshot?.frozen
     ? {}
     : Object.keys(draftEdits).length > 0
@@ -153,7 +161,7 @@ export function useChartData(
     snapshotId,
     compareTo,
     activity: appliedFilters.activity,
-    scenarioId,
+    scenarioId: effectiveScenarioId,
     itemIds,
     excludeCommitted,
     salesBasis,
@@ -176,7 +184,7 @@ export function useChartData(
     snapshotId,
     compareTo,
     appliedFilters.activity,
-    scenarioId,
+    effectiveScenarioId,
     itemIds,
     excludeCommitted,
     salesBasis,
