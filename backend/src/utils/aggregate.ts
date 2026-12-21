@@ -579,8 +579,9 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
   };
 
   if (params.includeActivities !== false && !snapshot?.frozen) {
+    const isSystemOnly = params.scenarioId === 'system';
     const refs: Array<{ activityId: string; version: number }> = [];
-    if (!params.excludeCommitted) {
+    if (!params.excludeCommitted && !isSystemOnly) {
       const committedScenario = scenarioRepository.listAllSync().find((s) => s.status === 'committed');
       if (committedScenario) {
         for (const ref of committedScenario.items || []) {
@@ -589,7 +590,7 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
       }
     }
 
-    if (params.scenarioId && params.scenarioId !== 'baseline') {
+    if (params.scenarioId && params.scenarioId !== 'baseline' && !isSystemOnly) {
       const scenario = scenarioRepository.findByIdSync(params.scenarioId);
       if (scenario) {
         const allowedIds = params.itemIds !== undefined ? new Set(params.itemIds) : null;

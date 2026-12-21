@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect, useMemo, useCallback, useLayoutEffe
 import { createPortal } from 'react-dom';
 import { GitCompare, X, Check, ArrowLeftRight, Search, ChevronDown } from 'lucide-react';
 import { useViewStore } from '../../store/viewStore';
-import { useScenarioStore } from '../../store/scenarioStore';
 import { useScenarios } from '../../hooks/useScenarios';
 import { useSnapshots } from '../../hooks/useCycle';
 import { labels } from '../../constants/labels';
@@ -10,15 +9,18 @@ import { Tooltip } from '../common/Tooltip';
 import { getPreviousMrfSnapshot, getSnapshotById } from '@shared/snapshots';
 import {
   BASELINE_COMPARE_TOKEN,
+  SYSTEM_FORECAST_COMPARE_TOKEN,
   SCENARIO_TOKEN_PREFIX,
   resolveCompareItemLabel,
 } from '../../utils/compareUtils';
 
-export type CompareTypeId = 'cycle' | 'scenario';
+export type CompareTypeId = 'baseline' | 'cycle' | 'scenario';
 
 interface CompareTypeDef {
   id: CompareTypeId;
   label: string;
+  badge?: string;
+  disabled?: boolean;
 }
 
 interface CompareOption {
@@ -31,8 +33,11 @@ interface CompareOption {
 function inferCompareType(token: string): CompareTypeId {
   if (
     token === BASELINE_COMPARE_TOKEN ||
-    token.startsWith(SCENARIO_TOKEN_PREFIX)
+    token === SYSTEM_FORECAST_COMPARE_TOKEN
   ) {
+    return 'baseline';
+  }
+  if (token.startsWith(SCENARIO_TOKEN_PREFIX)) {
     return 'scenario';
   }
   return 'cycle';
@@ -356,7 +361,7 @@ const CompareColumn: React.FC<CompareColumnProps> = ({
   l,
 }) => {
   const typeOptions = useMemo<CompareDropdownOption[]>(
-    () => typeDefs.map((t) => ({ value: t.id, label: t.label })),
+    () => typeDefs.map((t) => ({ value: t.id, label: t.label, badge: t.badge, disabled: t.disabled })),
     [typeDefs]
   );
 
@@ -415,19 +420,49 @@ export const ComparePopover: React.FC = () => {
     activityMode,
     snapshotId,
   } = useViewStore();
-  const { activeScenario, isBaselineOnly } = useScenarioStore();
   const { scenarios } = useScenarios();
   const { data: snapshots = [] } = useSnapshots();
 
   const isActivityActive = activityMode !== 'none';
   const l = labels.header.compare;
 
+  const committedScenario = useMemo(
+    () => scenarios.find((s) => s.status === 'committed'),
+    [scenarios]
+  );
+
+  const uncommittedScenarios = useMemo(
+    () => scenarios.filter((s) => s.status !== 'committed'),
+    [scenarios]
+  );
+
+  const normalizeToken = useCallback(
+    (token: string) => {
+      if (
+        committedScenario &&
+        token === `${SCENARIO_TOKEN_PREFIX}${committedScenario.id}`
+      ) {
+        return BASELINE_COMPARE_TOKEN;
+      }
+      return token;
+    },
+    [committedScenario]
+  );
+
   const typeDefs = useMemo<CompareTypeDef[]>(
     () => [
+      { id: 'baseline', label: l.typeBaseline },
       { id: 'cycle', label: l.typeForecastCycle },
-      { id: 'scenario', label: l.typeScenario },
+      {
+        id: 'scenario',
+        label:
+          uncommittedScenarios.length > 0
+            ? l.typeScenario
+            : `${l.typeScenario} (${l.noOtherScenarios})`,
+        disabled: uncommittedScenarios.length === 0,
+      },
     ],
-    [l.typeForecastCycle, l.typeScenario]
+    [l.typeBaseline, l.typeForecastCycle, l.typeScenario, l.noOtherScenarios, uncommittedScenarios.length]
   );
 
   const viewedCycleToken = useMemo(() => {
@@ -457,31 +492,41 @@ export const ComparePopover: React.FC = () => {
     ];
   }, [snapshots, l.defaultCycle, l.currentBadge]);
 
-  const scenarioOptions = useMemo<CompareOption[]>(() => {
+  const baselineOptions = useMemo<CompareOption[]>(() => {
     const items: CompareOption[] = [
       {
         value: BASELINE_COMPARE_TOKEN,
-        label: l.baselineLabel,
-        type: 'scenario',
+        label: committedScenario
+          ? l.baselineWithCommittedLabel(committedScenario.name)
+          : l.baselineLabel,
+        type: 'baseline',
       },
     ];
-    for (const scen of scenarios) {
+    if (committedScenario) {
       items.push({
-        value: `${SCENARIO_TOKEN_PREFIX}${scen.id}`,
-        label: scen.name,
-        badge: scen.status === 'committed' ? l.committedBadge : undefined,
-        type: 'scenario',
+        value: SYSTEM_FORECAST_COMPARE_TOKEN,
+        label: l.systemForecastLabel,
+        type: 'baseline',
       });
     }
     return items;
-  }, [scenarios, l.baselineLabel, l.committedBadge]);
+  }, [committedScenario, l.baselineLabel, l.baselineWithCommittedLabel, l.systemForecastLabel]);
+
+  const scenarioOptions = useMemo<CompareOption[]>(() => {
+    return uncommittedScenarios.map((scen) => ({
+      value: `${SCENARIO_TOKEN_PREFIX}${scen.id}`,
+      label: scen.name,
+      type: 'scenario',
+    }));
+  }, [uncommittedScenarios]);
 
   const optionsByType = useMemo<Record<CompareTypeId, CompareOption[]>>(
     () => ({
+      baseline: baselineOptions,
       cycle: cycleOptions,
       scenario: scenarioOptions,
     }),
-    [cycleOptions, scenarioOptions]
+    [baselineOptions, cycleOptions, scenarioOptions]
   );
 
   const [typeA, setTypeA] = useState<CompareTypeId>('cycle');
@@ -492,20 +537,22 @@ export const ComparePopover: React.FC = () => {
   // Sync draft state whenever popover opens
   useEffect(() => {
     if (!compareOpen) return;
-    const baseA = compare.on && compare.a ? compare.a : viewedCycleToken;
+    const rawA = compare.on && compare.a ? compare.a : viewedCycleToken;
+    const baseA = normalizeToken(rawA);
     const prevSnap = getPreviousMrfSnapshot(snapshotId);
     const defaultB =
       prevSnap?.id ||
       cycleOptions.find((c) => c.value !== baseA)?.value ||
       '';
-    const baseB = compare.on && compare.b ? compare.b : defaultB;
+    const rawB = compare.on && compare.b ? compare.b : defaultB;
+    const baseB = normalizeToken(rawB);
     const resolvedB = baseB === baseA ? '' : baseB;
 
     setDraftA(baseA);
     setDraftB(resolvedB);
     setTypeA(inferCompareType(baseA));
     setTypeB(resolvedB ? inferCompareType(resolvedB) : 'cycle');
-  }, [compareOpen, compare.on, compare.a, compare.b, viewedCycleToken, snapshotId, cycleOptions]);
+  }, [compareOpen, compare.on, compare.a, compare.b, viewedCycleToken, snapshotId, cycleOptions, normalizeToken]);
 
   // Close on click outside or Escape
   useEffect(() => {
@@ -590,23 +637,13 @@ export const ComparePopover: React.FC = () => {
   };
 
   const handlePresetVsBaseline = () => {
-    const hasActiveNonCommitted =
-      !isBaselineOnly && activeScenario && activeScenario.status !== 'committed';
-    const nextA = hasActiveNonCommitted
-      ? `${SCENARIO_TOKEN_PREFIX}${activeScenario.id}`
-      : viewedCycleToken;
-    applyDraftPair(nextA, BASELINE_COMPARE_TOKEN);
+    applyDraftPair(viewedCycleToken, BASELINE_COMPARE_TOKEN);
   };
 
   const handlePresetScenarioVsBaseline = () => {
-    const nonCommitted =
-      (!isBaselineOnly && activeScenario && activeScenario.status !== 'committed'
-        ? activeScenario
-        : scenarios.find((s) => s.status !== 'committed')) || scenarios[0];
-    const nextA = nonCommitted
-      ? `${SCENARIO_TOKEN_PREFIX}${nonCommitted.id}`
-      : viewedCycleToken;
-    applyDraftPair(nextA, BASELINE_COMPARE_TOKEN);
+    const firstUncommitted = uncommittedScenarios[0];
+    if (!firstUncommitted) return;
+    applyDraftPair(`${SCENARIO_TOKEN_PREFIX}${firstUncommitted.id}`, BASELINE_COMPARE_TOKEN);
   };
 
   const handleApply = () => {
@@ -689,7 +726,8 @@ export const ComparePopover: React.FC = () => {
               <button
                 type="button"
                 onClick={handlePresetScenarioVsBaseline}
-                className="px-2.5 py-1 rounded-full border border-border bg-bg-page hover:bg-primary-50 hover:border-primary-300 hover:text-primary-700 text-xs font-medium text-text-primary transition-colors cursor-pointer"
+                disabled={uncommittedScenarios.length === 0}
+                className="px-2.5 py-1 rounded-full border border-border bg-bg-page hover:bg-primary-50 hover:border-primary-300 hover:text-primary-700 text-xs font-medium text-text-primary transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-bg-page disabled:hover:border-border disabled:hover:text-text-primary"
               >
                 {l.presetScenarioVsBaseline}
               </button>

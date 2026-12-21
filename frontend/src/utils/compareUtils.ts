@@ -4,6 +4,7 @@ import { labels } from '../constants/labels';
 
 export const SCENARIO_TOKEN_PREFIX = 'scenario:';
 export const BASELINE_COMPARE_TOKEN = 'scenario:baseline';
+export const SYSTEM_FORECAST_COMPARE_TOKEN = 'scenario:system';
 
 export function isScenarioCompareToken(token?: string | null): boolean {
   if (!token) return false;
@@ -86,9 +87,18 @@ export function resolveCompareItemLabel(
   if (isScenarioCompareToken(token)) {
     const scenId = getScenarioIdFromCompareToken(token);
     if (!scenId || scenId === 'baseline') {
-      return labels.header.compare.baselineLabel;
+      const committed = scenarios.find((s) => s.status === 'committed');
+      return committed
+        ? labels.header.compare.baselineWithCommittedLabel(committed.name)
+        : labels.header.compare.baselineLabel;
+    }
+    if (scenId === 'system') {
+      return labels.header.compare.systemForecastLabel;
     }
     const found = scenarios.find((s) => s.id === scenId);
+    if (found?.status === 'committed') {
+      return labels.header.compare.baselineWithCommittedLabel(found.name);
+    }
     return found ? found.name : scenId;
   }
   return token;

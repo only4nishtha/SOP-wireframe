@@ -112,6 +112,7 @@ export const labels = {
       compareWithTag: 'B',
       typeLabel: 'Type',
       itemLabel: 'Item',
+      typeBaseline: 'Baseline',
       typeForecastCycle: 'Forecast cycle',
       typeScenario: 'Scenario',
       selectItemPlaceholder: 'Select…',
@@ -122,6 +123,10 @@ export const labels = {
       currentBadge: 'Current',
       committedBadge: 'Committed',
       baselineLabel: 'Baseline',
+      baselineWithCommittedLabel: (name: string) =>
+        `Baseline, includes committed plan: ${name}`,
+      systemForecastLabel: 'System forecast (no scenario)',
+      noOtherScenarios: 'No other scenarios',
       noMatches: 'No matching cycles or scenarios',
       swap: 'Swap',
       swapAria: 'Swap Base and Compare with',
