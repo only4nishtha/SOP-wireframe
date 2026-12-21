@@ -33,7 +33,7 @@ import { useScenarioStore } from '../../store/scenarioStore';
 import { useUiStore } from '../../store/uiStore';
 import { useViewStore } from '../../store/viewStore';
 import { getSnapshotById } from '@shared/snapshots';
-import { loadActivityIntoEditor } from '../../utils/activityEditor';
+import { loadActivityIntoEditor, loadAssumptionForConversion } from '../../utils/activityEditor';
 import { labels } from '../../constants/labels';
 
 interface ScenarioSelectorDrawerProps {
@@ -214,6 +214,11 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
   const handleEditActivity = (activity: Activity) => {
     if (isSnapshotReadOnly) return;
     loadActivityIntoEditor(activity, undefined, handleClose);
+  };
+
+  const handleConvertAssumption = (assumption: Activity) => {
+    if (isCycleFrozen || assumption.convertedToActivityId) return;
+    loadAssumptionForConversion(assumption, handleClose);
   };
 
   const handleOpenVersion = (activity: Activity, snapshot: ActivityVersionSnapshot) => {
@@ -413,13 +418,14 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
                       drivers={drivers}
                       nodeById={nodeById}
                       readOnly={!isBaselineView || isSnapshotReadOnly}
-                      actionsDisabled={isSnapshotReadOnly}
-                      actionsDisabledTooltip={snapshotDisabledTooltip}
+                      actionsDisabled={isCycleFrozen}
+                      actionsDisabledTooltip={isSnapshotReadOnly ? snapshotDisabledTooltip : labels.activity.convert.disabledCycleFrozen}
                       onToggleEnabled={handleToggleActivity}
                       onEdit={handleEditActivity}
                       onVersions={setVersionsTarget}
                       onDuplicate={handleDuplicateActivity}
                       onDelete={handleRequestDeleteActivity}
+                      onConvert={handleConvertAssumption}
                     />
                   ))}
                 </div>
@@ -455,13 +461,14 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
                       drivers={drivers}
                       nodeById={nodeById}
                       readOnly={!isBaselineView || isSnapshotReadOnly}
-                      actionsDisabled={isSnapshotReadOnly}
-                      actionsDisabledTooltip={snapshotDisabledTooltip}
+                      actionsDisabled={isCycleFrozen}
+                      actionsDisabledTooltip={isSnapshotReadOnly ? snapshotDisabledTooltip : labels.activity.convert.disabledCycleFrozen}
                       onToggleEnabled={handleToggleActivity}
                       onEdit={handleEditActivity}
                       onVersions={setVersionsTarget}
                       onDuplicate={handleDuplicateActivity}
                       onDelete={handleRequestDeleteActivity}
+                      onConvert={handleConvertAssumption}
                     />
                   ))}
                 </div>

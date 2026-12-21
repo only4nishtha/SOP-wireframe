@@ -1,5 +1,5 @@
 import React from 'react';
-import { Copy, Edit2, History, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, Copy, Edit2, History, Trash2 } from 'lucide-react';
 import { Activity, DemandDriver, HierarchyNode } from '../../types';
 import { labels } from '../../constants/labels';
 import {
@@ -22,6 +22,9 @@ interface ActivityCardProps {
   onVersions: (activity: Activity) => void;
   onDuplicate: (activity: Activity) => void;
   onDelete: (activity: Activity) => void;
+  onConvert?: (activity: Activity) => void;
+  onViewLinked?: (activityId: string) => void;
+  allPeriodsActualized?: boolean;
 }
 
 export const ActivityCard: React.FC<ActivityCardProps> = ({
@@ -36,8 +39,21 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
   onVersions,
   onDuplicate,
   onDelete,
+  onConvert,
+  onViewLinked,
+  allPeriodsActualized = false,
 }) => {
-  const { drawerSection: l } = labels.activity;
+  const { drawerSection: l, convert: lc } = labels.activity;
+  const isAssumption = activity.kind === 'adjustment';
+  const isConverted = Boolean(activity.convertedToActivityId);
+  const convertDisabled = actionsDisabled || isConverted || allPeriodsActualized;
+  const convertDisabledReason = actionsDisabled
+    ? actionsDisabledTooltip || lc.disabledCycleFrozen
+    : isConverted
+      ? lc.disabledAlreadyConverted
+      : allPeriodsActualized
+        ? lc.disabledAllActualized
+        : undefined;
   const driverMap = new Map(drivers.map((d) => [d.id, d.label]));
 
   const productScope = formatProductScope(activity.scope?.nodeIds || [], nodeById);
@@ -102,8 +118,47 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
         {scopeParts.join(' · ')}
       </div>
 
+      {isConverted && activity.convertedToActivityId && (
+        <div className="flex items-center gap-1.5 text-[10px]">
+          <span className="px-1.5 py-0.5 font-medium rounded bg-bg-subtle text-text-secondary border border-border">
+            {lc.convertedBadge}
+          </span>
+          {onViewLinked ? (
+            <button
+              type="button"
+              onClick={() => onViewLinked(activity.convertedToActivityId!)}
+              className="text-primary-700 hover:underline truncate"
+            >
+              {lc.alreadyConverted(activity.convertedToActivityName || activity.convertedToActivityId)}
+            </button>
+          ) : (
+            <span className="text-text-secondary truncate">
+              {lc.alreadyConverted(activity.convertedToActivityName || activity.convertedToActivityId)}
+            </span>
+          )}
+        </div>
+      )}
+
+      {!isAssumption && activity.convertedFromAssumptionId && (
+        <div className="text-[10px] text-text-secondary truncate">
+          {onViewLinked ? (
+            <button
+              type="button"
+              onClick={() => onViewLinked(activity.convertedFromAssumptionId!)}
+              className="text-primary-700 hover:underline truncate"
+            >
+              {lc.convertedFrom(activity.convertedFromAssumptionName || activity.convertedFromAssumptionId)}
+            </button>
+          ) : (
+            <span>
+              {lc.convertedFrom(activity.convertedFromAssumptionName || activity.convertedFromAssumptionId)}
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Line 3: Driver chip with icon, impact + action buttons */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 flex-1 flex items-center gap-1.5">
           {driverLabel && DriverIcon && (
             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium rounded bg-bg-subtle text-text-secondary border border-border shrink-0">
@@ -121,7 +176,19 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex flex-wrap items-center gap-1 shrink-0">
+          {isAssumption && (
+            <button
+              type="button"
+              disabled={convertDisabled}
+              title={convertDisabled ? convertDisabledReason : lc.action}
+              onClick={() => !convertDisabled && onConvert?.(activity)}
+              className="inline-flex items-center gap-1 px-2 h-6 text-[10px] font-medium whitespace-nowrap rounded-card border border-border text-text-primary hover:border-primary-700 hover:bg-primary-50 hover:text-primary-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+            >
+              <ArrowRightLeft className="w-2.5 h-2.5 shrink-0" />
+              {lc.action}
+            </button>
+          )}
           <button
             type="button"
             disabled={actionsDisabled}

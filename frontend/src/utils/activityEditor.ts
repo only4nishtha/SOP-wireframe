@@ -101,3 +101,20 @@ export function loadActivityIntoEditor(
   view.setTableVisible(true);
   onDone?.();
 }
+
+export function loadAssumptionForConversion(
+  activity: Activity,
+  onDone?: () => void
+): void {
+  loadActivityIntoEditor(activity, undefined, undefined);
+  const view = useViewStore.getState();
+  view.updateActivityDraft({
+    editingActivityId: undefined,
+    editingVersion: undefined,
+    baseVersion: undefined,
+    convertingFromAssumptionId: activity.id,
+    convertingFromAssumptionName: activity.name,
+    kind: 'activity',
+  });
+  onDone?.();
+}

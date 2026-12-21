@@ -63,6 +63,12 @@ export function useActivities() {
     onSuccess: invalidateAll,
   });
 
+  const convertMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: CreateActivityDto & { conversionOriginNote?: string } }) =>
+      activityService.convertAssumption(id, payload),
+    onSuccess: invalidateAll,
+  });
+
   return {
     drivers: driversQuery.data || [],
     isLoadingDrivers: driversQuery.isLoading,
@@ -79,6 +85,8 @@ export function useActivities() {
     toggleActivity: toggleMutation.mutateAsync,
     deleteActivity: deleteMutation.mutateAsync,
     isDeleting: deleteMutation.isPending,
+    convertAssumption: convertMutation.mutateAsync,
+    isConverting: convertMutation.isPending,
     getActivityVersions: (id: string) => activityService.getVersions(id),
   };
 }

@@ -796,6 +796,13 @@ export interface Activity {
   versions: ActivityVersionSnapshot[];
   totalUpliftUnits?: number;
   totalUpliftPct?: number;
+  convertedToActivityId?: string;
+  convertedToActivityName?: string;
+  convertedAt?: string;
+  convertedBy?: string;
+  convertedFromAssumptionId?: string;
+  convertedFromAssumptionName?: string;
+  conversionOriginNote?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -888,6 +895,8 @@ export interface ActivityDraft {
   editingActivityId?: string;
   editingVersion?: number;
   baseVersion?: number;
+  convertingFromAssumptionId?: string;
+  convertingFromAssumptionName?: string;
   kind: ActivityKind;
   name: string;
   driverIds: DemandDriverId[];

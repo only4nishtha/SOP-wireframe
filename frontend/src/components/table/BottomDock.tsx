@@ -96,7 +96,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           : disabledReasons.timeGrain;
 
   const { setDiscardConfirmModalOpen, addToast } = useUiStore();
-  const { createActivity, isCreating, updateActivity, isUpdating } = useActivities();
+  const { createActivity, isCreating, updateActivity, isUpdating, convertAssumption } = useActivities();
   const isSavingActivity = isCreating || isUpdating;
   const {
     isEditActivity,
@@ -202,7 +202,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       note: '',
     };
     try {
-      if (activityDraft.editingActivityId) {
+      if (activityDraft.convertingFromAssumptionId) {
+        const res = await convertAssumption({ id: activityDraft.convertingFromAssumptionId, payload });
+        addToast(labels.activity.convert.confirmTitle(res.adjustment.name), 'success');
+      } else if (activityDraft.editingActivityId) {
         const saved = await updateActivity({ id: activityDraft.editingActivityId, payload });
         addToast(labels.activity.toasts.updated(saved.version), 'success');
       } else {
