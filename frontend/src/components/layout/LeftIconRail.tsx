@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Database, Lock, ShieldCheck, FileDown, Layers } from 'lucide-react';
+import { LayoutDashboard, Database, Lock, ShieldCheck, FileDown, Layers, Sparkles } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useViewStore } from '../../store/viewStore';
 import { useTableStore } from '../../store/tableStore';
 import { useUiStore } from '../../store/uiStore';
 import { labels } from '../../constants/labels';
+import { CURRENT_VERSION } from '../../constants/changelog';
 import { ROUTES } from '../../constants/routes';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ChangelogDrawer } from './ChangelogDrawer';
 import { MasterDataExportRailAction } from '../master-data/MasterDataExportRailAction';
 import {
   SECTIONS,
@@ -39,6 +41,7 @@ export const LeftIconRail: React.FC = () => {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [hoveredSectionId, setHoveredSectionId] = useState<string | null>(null);
   const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false);
+  const [isChangelogOpen, setIsChangelogOpen] = useState(false);
 
   const isDataReview = location.pathname.startsWith('/data-review');
   const isMasterData = location.pathname.startsWith('/master-data');
@@ -374,12 +377,12 @@ export const LeftIconRail: React.FC = () => {
           })}
         </div>
 
-        {/* Pinned bottom Export action */}
+        {/* Pinned bottom Export & What's new actions */}
         {isMasterData ? (
           <MasterDataExportRailAction variant="desktop" />
         ) : (
         <div
-          className="relative flex items-center justify-center w-full px-1.5 py-2 border-t border-[#E0E3EC] shrink-0"
+          className="relative flex items-center justify-center w-full px-1.5 py-2 border-t border-border shrink-0"
           onMouseEnter={() => setHoveredId('__export__')}
           onMouseLeave={() => setHoveredId(null)}
         >
@@ -387,7 +390,7 @@ export const LeftIconRail: React.FC = () => {
             type="button"
             onClick={handleExportClick}
             aria-label={exportTooltip}
-            className="w-full min-h-[56px] py-1 rounded-lg flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer text-[#5A6078] hover:bg-[#F3F3FB] hover:text-[#0F0E9A] focus-visible:ring-2 focus-visible:ring-[#0F0E9A] focus:outline-none"
+            className="w-full min-h-[56px] py-1 rounded-lg flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer text-text-secondary hover:bg-primary-50 hover:text-primary-700 focus-visible:ring-2 focus-visible:ring-primary-700 focus:outline-none"
           >
             <FileDown className="w-[22px] h-[22px] transition-colors shrink-0" />
             <span
@@ -399,13 +402,43 @@ export const LeftIconRail: React.FC = () => {
           </button>
 
           {hoveredId === '__export__' && (
-            <div className="absolute left-[76px] top-1/2 -translate-y-1/2 px-2.5 py-1.5 bg-gray-900 text-white text-xs font-medium rounded-md shadow-lg whitespace-nowrap z-50 pointer-events-none animate-in fade-in slide-in-from-left-1 duration-150">
+            <div className="absolute left-[76px] top-1/2 -translate-y-1/2 px-2.5 py-1.5 bg-text-primary text-surface text-xs font-medium rounded-md shadow-lg whitespace-nowrap z-50 pointer-events-none animate-in fade-in slide-in-from-left-1 duration-150">
               {exportTooltip}
-              <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900" />
+              <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-text-primary" />
             </div>
           )}
         </div>
         )}
+
+        <div
+          className="relative flex items-center justify-center w-full px-1.5 py-2 border-t border-border shrink-0"
+          onMouseEnter={() => setHoveredId('__changelog__')}
+          onMouseLeave={() => setHoveredId(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setIsChangelogOpen(true)}
+            aria-label={labels.changelog.tooltip(CURRENT_VERSION)}
+            className="w-full min-h-[44px] py-1 rounded-lg flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer text-text-secondary hover:bg-primary-50 hover:text-primary-700 focus-visible:ring-2 focus-visible:ring-primary-700 focus:outline-none"
+          >
+            <div className="flex items-center gap-1">
+              <Sparkles className="w-4 h-4 transition-colors shrink-0" />
+              <span className="text-2xs font-semibold leading-none text-primary-700 bg-primary-50 border border-primary-100 px-1 py-0.5 rounded">
+                {CURRENT_VERSION}
+              </span>
+            </div>
+            <span className="text-[10px] font-medium leading-[1.15] text-center whitespace-nowrap">
+              {labels.changelog.buttonLabel}
+            </span>
+          </button>
+
+          {hoveredId === '__changelog__' && (
+            <div className="absolute left-[76px] top-1/2 -translate-y-1/2 px-2.5 py-1.5 bg-text-primary text-surface text-xs font-medium rounded-md shadow-lg whitespace-nowrap z-50 pointer-events-none animate-in fade-in slide-in-from-left-1 duration-150">
+              {labels.changelog.tooltip(CURRENT_VERSION)}
+              <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-text-primary" />
+            </div>
+          )}
+        </div>
       </aside>
 
       {/* Mobile Bottom Tab Bar */}
@@ -450,7 +483,29 @@ export const LeftIconRail: React.FC = () => {
           <span className="text-[10px] mt-0.5 tracking-tight">Export</span>
         </button>
         )}
+        <button
+          type="button"
+          onClick={() => setIsChangelogOpen(true)}
+          className="flex flex-col items-center justify-center flex-1 py-1 transition-colors text-text-secondary hover:bg-primary-50 hover:text-primary-700"
+          aria-label={labels.changelog.tooltip(CURRENT_VERSION)}
+          title={labels.changelog.tooltip(CURRENT_VERSION)}
+        >
+          <div className="flex items-center gap-0.5">
+            <Sparkles className="w-5 h-5 shrink-0" />
+            <span className="text-2xs font-semibold leading-none text-primary-700">
+              {CURRENT_VERSION}
+            </span>
+          </div>
+          <span className="text-[10px] mt-0.5 tracking-tight whitespace-nowrap">
+            {labels.changelog.buttonLabel}
+          </span>
+        </button>
       </nav>
+
+      <ChangelogDrawer
+        isOpen={isChangelogOpen}
+        onClose={() => setIsChangelogOpen(false)}
+      />
 
       <ConfirmDialog
         isOpen={isDiscardConfirmOpen}

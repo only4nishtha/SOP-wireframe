@@ -1329,4 +1329,16 @@ export const labels = {
       sop_delist: 'Delist',
     },
   },
+
+  // ─── Changelog ("What's new") ────────────────────────────────────────
+  changelog: {
+    buttonLabel: "What's new",
+    drawerTitle: "What's new",
+    currentBadge: 'Current',
+    tooltip: (version: string) => `What's new · ${version}`,
+    tags: {
+      Added: 'Added',
+      Changed: 'Changed',
+    },
+  },
 } as const;
