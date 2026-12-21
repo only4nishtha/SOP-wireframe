@@ -8,6 +8,9 @@ import { CommentsDrawer } from '../comments/CommentsDrawer';
 import { ScenarioSelectorDrawer } from '../scenarios/ScenarioSelectorDrawer';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ToastContainer } from './ToastContainer';
+import { FeedbackFormModal } from '../feedback/FeedbackFormModal';
+import { FeedbackTrackerDrawer } from '../feedback/FeedbackTrackerDrawer';
+import { FeedbackModeBar } from '../feedback/FeedbackModeBar';
 import {
   MetaOptions,
   HierarchyNode,
@@ -238,6 +241,10 @@ export const AppShell: React.FC<AppShellProps> = ({
         cancelLabel={d.discard.cancel}
         isDestructive
       />
+
+      <FeedbackFormModal />
+      <FeedbackTrackerDrawer />
+      <FeedbackModeBar />
 
       <ToastContainer />
     </div>

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Database, Lock, ShieldCheck, FileDown, Layers, Sparkles } from 'lucide-react';
+import { LayoutDashboard, Database, Lock, ShieldCheck, FileDown, Layers, Sparkles, MessageSquarePlus } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { useViewStore } from '../../store/viewStore';
 import { useTableStore } from '../../store/tableStore';
 import { useUiStore } from '../../store/uiStore';
+import { useFeedbackStore } from '../../store/feedbackStore';
 import { labels } from '../../constants/labels';
 import { CURRENT_VERSION } from '../../constants/changelog';
 import { ROUTES } from '../../constants/routes';
@@ -42,6 +43,11 @@ export const LeftIconRail: React.FC = () => {
   const [hoveredSectionId, setHoveredSectionId] = useState<string | null>(null);
   const [isDiscardConfirmOpen, setIsDiscardConfirmOpen] = useState(false);
   const [isChangelogOpen, setIsChangelogOpen] = useState(false);
+  const isFeedbackMode = useFeedbackStore((s) => s.isFeedbackMode);
+  const toggleFeedbackMode = useFeedbackStore((s) => s.toggleFeedbackMode);
+  const openFeedbackCount = useFeedbackStore(
+    (s) => s.entries.filter((e) => e.status === 'Open').length
+  );
 
   const isDataReview = location.pathname.startsWith('/data-review');
   const isMasterData = location.pathname.startsWith('/master-data');
@@ -377,7 +383,44 @@ export const LeftIconRail: React.FC = () => {
           })}
         </div>
 
-        {/* Pinned bottom Export & What's new actions */}
+        {/* Pinned bottom Feedback, Export & What's new actions */}
+        <div
+          className="relative flex items-center justify-center w-full px-1.5 py-2 border-t border-border shrink-0"
+          onMouseEnter={() => setHoveredId('__feedback__')}
+          onMouseLeave={() => setHoveredId(null)}
+        >
+          <button
+            type="button"
+            onClick={toggleFeedbackMode}
+            aria-pressed={isFeedbackMode}
+            aria-label={isFeedbackMode ? labels.feedback.toggleOnTooltip : labels.feedback.toggleOffTooltip}
+            className={`w-full min-h-[48px] py-1 rounded-lg flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer relative focus-visible:ring-2 focus-visible:ring-primary-700 focus:outline-none ${
+              isFeedbackMode
+                ? 'bg-primary-50 text-primary-700 ring-1 ring-primary-300'
+                : 'text-text-secondary hover:bg-primary-50 hover:text-primary-700'
+            }`}
+          >
+            <div className="relative flex items-center justify-center">
+              <MessageSquarePlus className="w-[18px] h-[18px] transition-colors shrink-0" />
+              {openFeedbackCount > 0 && (
+                <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-primary-700 text-surface text-2xs font-semibold leading-none flex items-center justify-center">
+                  {openFeedbackCount}
+                </span>
+              )}
+            </div>
+            <span className="text-[10px] font-medium leading-[1.15] text-center whitespace-nowrap">
+              {labels.feedback.railLabel}
+            </span>
+          </button>
+
+          {hoveredId === '__feedback__' && (
+            <div className="absolute left-[76px] top-1/2 -translate-y-1/2 px-2.5 py-1.5 bg-text-primary text-surface text-xs font-medium rounded-md shadow-lg whitespace-nowrap z-50 pointer-events-none animate-in fade-in slide-in-from-left-1 duration-150">
+              {isFeedbackMode ? labels.feedback.toggleOnTooltip : labels.feedback.toggleOffTooltip}
+              <div className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-text-primary" />
+            </div>
+          )}
+        </div>
+
         {isMasterData ? (
           <MasterDataExportRailAction variant="desktop" />
         ) : (
@@ -483,6 +526,29 @@ export const LeftIconRail: React.FC = () => {
           <span className="text-[10px] mt-0.5 tracking-tight">Export</span>
         </button>
         )}
+        <button
+          type="button"
+          onClick={toggleFeedbackMode}
+          aria-pressed={isFeedbackMode}
+          aria-label={isFeedbackMode ? labels.feedback.toggleOnTooltip : labels.feedback.toggleOffTooltip}
+          className={`flex flex-col items-center justify-center flex-1 py-1 transition-colors ${
+            isFeedbackMode
+              ? 'text-primary-700 font-semibold'
+              : 'text-text-secondary hover:bg-primary-50 hover:text-primary-700'
+          }`}
+        >
+          <div className="relative flex items-center justify-center">
+            <MessageSquarePlus className="w-5 h-5 shrink-0" />
+            {openFeedbackCount > 0 && (
+              <span className="absolute -top-1 -right-2 min-w-[14px] h-3.5 px-1 rounded-full bg-primary-700 text-surface text-2xs font-semibold leading-none flex items-center justify-center">
+                {openFeedbackCount}
+              </span>
+            )}
+          </div>
+          <span className="text-[10px] mt-0.5 tracking-tight whitespace-nowrap">
+            {labels.feedback.railLabel}
+          </span>
+        </button>
         <button
           type="button"
           onClick={() => setIsChangelogOpen(true)}

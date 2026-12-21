@@ -5,6 +5,7 @@ import { CycleFrozenBanner } from '../components/layout/CycleFrozenBanner';
 import { CatalogPlanningCard } from '../components/master-data/CatalogPlanningCard';
 import { MasterDataSectionCard } from '../components/master-data/MasterDataSectionCard';
 import { SpecialPacksCard } from '../components/data-review/SpecialPacksCard';
+import { FeedbackAnchor } from '../components/feedback/FeedbackAnchor';
 import { labels } from '../constants/labels';
 import { useAuthStore } from '../store/authStore';
 import { DEFAULT_MD_APPLIED_SESSION_KEY } from '../store/masterDataPresetStore';
@@ -80,35 +81,64 @@ export const MasterDataPage: React.FC = () => {
           </div>
         </div>
 
-        {activeSectionId === 'catalog' && <CatalogPlanningCard />}
+        {activeSectionId === 'catalog' && (
+          <FeedbackAnchor
+            page={labels.feedback.pages.masterData}
+            section={labels.feedback.sections.catalog}
+          >
+            <CatalogPlanningCard />
+          </FeedbackAnchor>
+        )}
 
-        {activeSectionId === 'packs' && <SpecialPacksCard standalone />}
+        {activeSectionId === 'packs' && (
+          <FeedbackAnchor
+            page={labels.feedback.pages.masterData}
+            section={labels.feedback.sections.packs}
+          >
+            <SpecialPacksCard standalone />
+          </FeedbackAnchor>
+        )}
 
         {activeSectionId === 'customer' && (
-          <MasterDataSectionCard
-            tab="customer_planning"
-            title={labels.masterData.sections.customer.label}
-            subtitle={labels.masterData.sections.customer.subtitle}
-            icon={Users}
-          />
+          <FeedbackAnchor
+            page={labels.feedback.pages.masterData}
+            section={labels.feedback.sections.customer}
+          >
+            <MasterDataSectionCard
+              tab="customer_planning"
+              title={labels.masterData.sections.customer.label}
+              subtitle={labels.masterData.sections.customer.subtitle}
+              icon={Users}
+            />
+          </FeedbackAnchor>
         )}
 
         {activeSectionId === 'uom' && (
-          <MasterDataSectionCard
-            tab="uom"
-            title={labels.masterData.sections.uom.label}
-            subtitle={labels.masterData.sections.uom.subtitle}
-            icon={Scale}
-          />
+          <FeedbackAnchor
+            page={labels.feedback.pages.masterData}
+            section={labels.feedback.sections.uom}
+          >
+            <MasterDataSectionCard
+              tab="uom"
+              title={labels.masterData.sections.uom.label}
+              subtitle={labels.masterData.sections.uom.subtitle}
+              icon={Scale}
+            />
+          </FeedbackAnchor>
         )}
 
         {activeSectionId === 'list_price' && (
-          <MasterDataSectionCard
-            tab="list_price"
-            title={labels.masterData.sections.listPrice.label}
-            subtitle={labels.masterData.sections.listPrice.subtitle}
-            icon={IndianRupee}
-          />
+          <FeedbackAnchor
+            page={labels.feedback.pages.masterData}
+            section={labels.feedback.sections.listPrice}
+          >
+            <MasterDataSectionCard
+              tab="list_price"
+              title={labels.masterData.sections.listPrice.label}
+              subtitle={labels.masterData.sections.listPrice.subtitle}
+              icon={IndianRupee}
+            />
+          </FeedbackAnchor>
         )}
       </div>
     </AppShell>

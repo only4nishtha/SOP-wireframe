@@ -9,6 +9,7 @@ import { DataValidationCard } from '../components/data-review/DataValidationCard
 import { InnovationCard } from '../components/data-review/InnovationCard';
 import { SpecialPacksCard } from '../components/data-review/SpecialPacksCard';
 import { SignoffCard } from '../components/data-review/SignoffCard';
+import { FeedbackAnchor } from '../components/feedback/FeedbackAnchor';
 import { SECTIONS, useDataReviewNavStore } from './dataReview/sections';
 import { FEED_TARGETS, OPEN_FEED_EVENT, openFeed } from '../constants/feedConfig';
 import { DataReviewFeed } from '../types';
@@ -216,17 +217,22 @@ export const DataReviewPage: React.FC = () => {
         return (
           <div key="pipeline" id="pipeline" className="scroll-mt-[72px]">
             {/* Section 1: Integration pipeline & schedule */}
-            <PipelineStepperCard
-              feeds={pipeline}
-              history={history}
-              isLoading={isPipelineLoading}
-              orderNumber={index}
-              isHistoryOpen={isHistoryOpen}
-              onToggleHistory={() => setIsHistoryOpen((prev) => !prev)}
-              isCollapsed={collapsedMap['pipeline']}
-              onToggleCollapse={() => toggleSectionCollapse('pipeline')}
-              onCheckpointClick={handleCheckpointClick}
-            />
+            <FeedbackAnchor
+              page={labels.feedback.pages.dataReview}
+              section={labels.feedback.sections.pipeline}
+            >
+              <PipelineStepperCard
+                feeds={pipeline}
+                history={history}
+                isLoading={isPipelineLoading}
+                orderNumber={index}
+                isHistoryOpen={isHistoryOpen}
+                onToggleHistory={() => setIsHistoryOpen((prev) => !prev)}
+                isCollapsed={collapsedMap['pipeline']}
+                onToggleCollapse={() => toggleSectionCollapse('pipeline')}
+                onCheckpointClick={handleCheckpointClick}
+              />
+            </FeedbackAnchor>
 
             {/* Section 1 sub-panel: Integration status & history */}
             <div
@@ -253,63 +259,88 @@ export const DataReviewPage: React.FC = () => {
             className={`scroll-mt-[84px] rounded-xl transition-all duration-500 ${isReviewHighlighted ? 'ring-2 ring-primary-500 ring-offset-2' : ''
               }`}
           >
-            <DataReviewCard
-              orderNumber={index}
-              isCollapsed={collapsedMap['review']}
-              onToggleCollapse={() => toggleSectionCollapse('review')}
-              mainTab={reviewMainTab}
-              onMainTabChange={setReviewMainTab}
-              masterSubTab={reviewMasterSubTab}
-              onMasterSubTabChange={setReviewMasterSubTab}
-              txChartType={reviewTxChartType}
-              onTxChartTypeChange={setReviewTxChartType}
-              txGroupBy={reviewTxGroupBy}
-              onTxGroupByChange={setReviewTxGroupBy}
-              isFullscreen={isReviewFullscreen}
-              onFullscreenChange={setIsReviewFullscreen}
-            />
+            <FeedbackAnchor
+              page={labels.feedback.pages.dataReview}
+              section={labels.feedback.sections.review}
+            >
+              <DataReviewCard
+                orderNumber={index}
+                isCollapsed={collapsedMap['review']}
+                onToggleCollapse={() => toggleSectionCollapse('review')}
+                mainTab={reviewMainTab}
+                onMainTabChange={setReviewMainTab}
+                masterSubTab={reviewMasterSubTab}
+                onMasterSubTabChange={setReviewMasterSubTab}
+                txChartType={reviewTxChartType}
+                onTxChartTypeChange={setReviewTxChartType}
+                txGroupBy={reviewTxGroupBy}
+                onTxGroupByChange={setReviewTxGroupBy}
+                isFullscreen={isReviewFullscreen}
+                onFullscreenChange={setIsReviewFullscreen}
+              />
+            </FeedbackAnchor>
           </div>
         );
       case 'validation':
         return (
           <div key="validation" id="validation" className="scroll-mt-[72px]">
-            <DataValidationCard
-              orderNumber={index}
-              isCollapsed={collapsedMap['validation']}
-              onToggleCollapse={() => toggleSectionCollapse('validation')}
-            />
+            <FeedbackAnchor
+              page={labels.feedback.pages.dataReview}
+              section={labels.feedback.sections.validation}
+            >
+              <DataValidationCard
+                orderNumber={index}
+                isCollapsed={collapsedMap['validation']}
+                onToggleCollapse={() => toggleSectionCollapse('validation')}
+              />
+            </FeedbackAnchor>
           </div>
         );
       case 'innovation':
         return (
           <div key="innovation" id="innovation" className="scroll-mt-[72px]">
-            <InnovationCard
-              orderNumber={index}
-              isCollapsed={collapsedMap['innovation']}
-              onToggleCollapse={() => toggleSectionCollapse('innovation')}
-            />
+            <FeedbackAnchor
+              page={labels.feedback.pages.dataReview}
+              section={labels.feedback.sections.innovation}
+            >
+              <InnovationCard
+                orderNumber={index}
+                isCollapsed={collapsedMap['innovation']}
+                onToggleCollapse={() => toggleSectionCollapse('innovation')}
+              />
+            </FeedbackAnchor>
           </div>
         );
       case 'packs':
         return (
           <div key="packs" id="packs" className="scroll-mt-[72px]">
-            <SpecialPacksCard
-              orderNumber={index}
-              isCollapsed={collapsedMap['packs']}
-              onToggleCollapse={() => toggleSectionCollapse('packs')}
-            />
+            <FeedbackAnchor
+              page={labels.feedback.pages.dataReview}
+              section={labels.feedback.sections.packs}
+            >
+              <SpecialPacksCard
+                orderNumber={index}
+                isCollapsed={collapsedMap['packs']}
+                onToggleCollapse={() => toggleSectionCollapse('packs')}
+              />
+            </FeedbackAnchor>
           </div>
         );
       case 'signoff':
         return (
           <div key="signoff" id="signoff" className="scroll-mt-[72px]">
-            <SignoffCard
-              orderNumber={index}
-              readiness={readiness}
-              isLoading={isReadinessLoading}
-              isCollapsed={collapsedMap['signoff']}
-              onToggleCollapse={() => toggleSectionCollapse('signoff')}
-            />
+            <FeedbackAnchor
+              page={labels.feedback.pages.dataReview}
+              section={labels.feedback.sections.signoff}
+            >
+              <SignoffCard
+                orderNumber={index}
+                readiness={readiness}
+                isLoading={isReadinessLoading}
+                isCollapsed={collapsedMap['signoff']}
+                onToggleCollapse={() => toggleSectionCollapse('signoff')}
+              />
+            </FeedbackAnchor>
           </div>
         );
       default:

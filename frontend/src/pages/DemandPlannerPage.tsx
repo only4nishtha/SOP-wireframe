@@ -5,6 +5,7 @@ import { AppShell } from '../components/layout/AppShell';
 import { CycleFrozenBanner } from '../components/layout/CycleFrozenBanner';
 import { SelectionKpiRow, KpiNumbersRow } from '../components/kpi/KpiCardRow';
 import { ChartCard } from '../components/charts/ChartCard';
+import { FeedbackAnchor } from '../components/feedback/FeedbackAnchor';
 import { FullscreenChartFrame } from '../components/charts/FullscreenChartFrame';
 import {
   FullscreenChartOption,
@@ -814,13 +815,18 @@ export const DemandPlannerPage: React.FC = () => {
 
       {/* 1. Numbers row */}
       <section aria-label="Key performance indicators">
-        <KpiNumbersRow
-          kpis={kpis}
-          isLoading={isKpisLoading}
-          isError={isKpisError}
-          error={kpisError as Error}
-          onRetry={refetchKpis}
-        />
+        <FeedbackAnchor
+          page={labels.feedback.pages.summary}
+          section={labels.feedback.sections.kpis}
+        >
+          <KpiNumbersRow
+            kpis={kpis}
+            isLoading={isKpisLoading}
+            isError={isKpisError}
+            error={kpisError as Error}
+            onRetry={refetchKpis}
+          />
+        </FeedbackAnchor>
       </section>
 
       {/* 2. Charts */}
@@ -1073,124 +1079,149 @@ export const DemandPlannerPage: React.FC = () => {
           })()
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <ChartCard
-              title={cl.forecastTrend}
-              onToggleFullscreen={() => openFullscreen('chart-line')}
-              headerAction={lineHeaderAction}
-              exportConfig={lineExportConfig}
+            <FeedbackAnchor
+              page={labels.feedback.pages.summary}
+              section={labels.feedback.sections.forecastTrend}
             >
-              <ForecastLineChart
-                data={chartData.forecastLine.data?.points}
-                forecastLines={chartData.forecastLines.data}
-                isLoading={chartData.forecastLine.isLoading || chartData.forecastLines.isLoading}
-                isError={chartData.forecastLine.isError}
-                visibility={lineVisibility}
-                onRetry={() => {
-                  chartData.forecastLine.refetch();
-                  chartData.forecastLines.refetch();
-                }}
-              />
-            </ChartCard>
+              <ChartCard
+                title={cl.forecastTrend}
+                onToggleFullscreen={() => openFullscreen('chart-line')}
+                headerAction={lineHeaderAction}
+                exportConfig={lineExportConfig}
+              >
+                <ForecastLineChart
+                  data={chartData.forecastLine.data?.points}
+                  forecastLines={chartData.forecastLines.data}
+                  isLoading={chartData.forecastLine.isLoading || chartData.forecastLines.isLoading}
+                  isError={chartData.forecastLine.isError}
+                  visibility={lineVisibility}
+                  onRetry={() => {
+                    chartData.forecastLine.refetch();
+                    chartData.forecastLines.refetch();
+                  }}
+                />
+              </ChartCard>
+            </FeedbackAnchor>
 
-            <ChartCard
-              title={stackedBarTitle}
-              subtitle={stackedBarSubtitle}
-              stackedHeader
-              onToggleFullscreen={() => openFullscreen('chart-stacked')}
-              headerAction={renderBarHeaderAction(true)}
-              contextBanner={effectiveBarChartMode === 'byLevel' ? highlightBanner : undefined}
-              exportConfig={stackedExportConfig}
+            <FeedbackAnchor
+              page={labels.feedback.pages.summary}
+              section={labels.feedback.sections.forecastBuildup}
             >
-              {effectiveBarChartMode === 'buildup' ? (
-                <BuildupChart
-                  data={chartData.buildup.data}
-                  isLoading={chartData.buildup.isLoading}
-                  isError={chartData.buildup.isError}
-                  visibility={buildupVisibility}
-                  onRetry={chartData.buildup.refetch}
+              <ChartCard
+                title={stackedBarTitle}
+                subtitle={stackedBarSubtitle}
+                stackedHeader
+                onToggleFullscreen={() => openFullscreen('chart-stacked')}
+                headerAction={renderBarHeaderAction(true)}
+                contextBanner={effectiveBarChartMode === 'byLevel' ? highlightBanner : undefined}
+                exportConfig={stackedExportConfig}
+              >
+                {effectiveBarChartMode === 'buildup' ? (
+                  <BuildupChart
+                    data={chartData.buildup.data}
+                    isLoading={chartData.buildup.isLoading}
+                    isError={chartData.buildup.isError}
+                    visibility={buildupVisibility}
+                    onRetry={chartData.buildup.refetch}
+                  />
+                ) : effectiveBarChartMode === 'composition' ? (
+                  <BuildupCompositionChart
+                    data={chartData.buildupComposition.data}
+                    isLoading={chartData.buildupComposition.isLoading}
+                    isError={chartData.buildupComposition.isError}
+                    onRetry={chartData.buildupComposition.refetch}
+                  />
+                ) : (
+                  <StackedBarChart
+                    data={chartData.stackedBar.data?.items}
+                    drillOn={barDrillOn}
+                    onToggleDrillOn={setBarDrillOn}
+                    onDrillDown={handleDrillDown}
+                    isLoading={chartData.stackedBar.isLoading}
+                    isError={chartData.stackedBar.isError}
+                    onRetry={chartData.stackedBar.refetch}
+                  />
+                )}
+              </ChartCard>
+            </FeedbackAnchor>
+
+            <FeedbackAnchor
+              page={labels.feedback.pages.summary}
+              section={labels.feedback.sections.forecastBridge}
+            >
+              <ChartCard
+                title={cl.forecastBridge}
+                subtitle={totalRangeText}
+                stackedHeader
+                headerAction={bridgeHeaderControls}
+                onToggleFullscreen={() => openFullscreen('chart-waterfall')}
+                exportConfig={waterfallExportConfig}
+              >
+                <ForecastBridgeChart
+                  data={activeBridgeData}
+                  view={bridgeView}
+                  isLoading={chartData.forecastBridge.isLoading}
+                  isError={chartData.forecastBridge.isError}
+                  onRetry={chartData.forecastBridge.refetch}
                 />
-              ) : effectiveBarChartMode === 'composition' ? (
-                <BuildupCompositionChart
-                  data={chartData.buildupComposition.data}
-                  isLoading={chartData.buildupComposition.isLoading}
-                  isError={chartData.buildupComposition.isError}
-                  onRetry={chartData.buildupComposition.refetch}
-                />
-              ) : (
-                <StackedBarChart
-                  data={chartData.stackedBar.data?.items}
-                  drillOn={barDrillOn}
-                  onToggleDrillOn={setBarDrillOn}
+              </ChartCard>
+            </FeedbackAnchor>
+
+            <FeedbackAnchor
+              page={labels.feedback.pages.summary}
+              section={labels.feedback.sections.productMix}
+            >
+              <ChartCard
+                title={cl.productMix}
+                subtitle={totalRangeText}
+                onToggleFullscreen={() => openFullscreen('chart-treemap')}
+                headerAction={treemapDrillToolbar}
+                contextBanner={highlightBanner}
+                exportConfig={treemapExportConfig}
+              >
+                <TreemapChart
+                  data={chartData.treemap.data?.data}
+                  level={legacyLevel}
+                  productLevelNum={productLevel}
+                  isLoading={chartData.treemap.isLoading}
+                  isError={chartData.treemap.isError}
+                  onRetry={chartData.treemap.refetch}
+                  drillOn={treemapDrillOn}
                   onDrillDown={handleDrillDown}
-                  isLoading={chartData.stackedBar.isLoading}
-                  isError={chartData.stackedBar.isError}
-                  onRetry={chartData.stackedBar.refetch}
                 />
-              )}
-            </ChartCard>
+              </ChartCard>
+            </FeedbackAnchor>
 
-            <ChartCard
-              title={cl.forecastBridge}
-              subtitle={totalRangeText}
-              stackedHeader
-              headerAction={bridgeHeaderControls}
-              onToggleFullscreen={() => openFullscreen('chart-waterfall')}
-              exportConfig={waterfallExportConfig}
+            <FeedbackAnchor
+              page={labels.feedback.pages.summary}
+              section={labels.feedback.sections.forecastHealth}
             >
-              <ForecastBridgeChart
-                data={activeBridgeData}
-                view={bridgeView}
-                isLoading={chartData.forecastBridge.isLoading}
-                isError={chartData.forecastBridge.isError}
-                onRetry={chartData.forecastBridge.refetch}
-              />
-            </ChartCard>
-
-            <ChartCard
-              title={cl.productMix}
-              subtitle={totalRangeText}
-              onToggleFullscreen={() => openFullscreen('chart-treemap')}
-              headerAction={treemapDrillToolbar}
-              contextBanner={highlightBanner}
-              exportConfig={treemapExportConfig}
-            >
-              <TreemapChart
-                data={chartData.treemap.data?.data}
-                level={legacyLevel}
-                productLevelNum={productLevel}
-                isLoading={chartData.treemap.isLoading}
-                isError={chartData.treemap.isError}
-                onRetry={chartData.treemap.refetch}
-                drillOn={treemapDrillOn}
-                onDrillDown={handleDrillDown}
-              />
-            </ChartCard>
-
-            <ChartCard
-              title={cl.forecastHealth}
-              titleSlot={
-                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
-                  <h3 className="text-sm font-semibold text-text-primary tracking-tight truncate">
-                    {cl.forecastHealth}
-                  </h3>
-                  <ForecastHealthYtdBadge data={chartData.forecastHealth.data} />
-                </div>
-              }
-              stackedHeader
-              onToggleFullscreen={() => openFullscreen('chart-forecast-health')}
-              headerAction={
-                <ForecastHealthHeaderControls view={healthView} onChangeView={setHealthView} />
-              }
-              exportConfig={forecastHealthExportConfig}
-            >
-              <ForecastHealthChart
-                data={chartData.forecastHealth.data}
-                view={healthView}
-                isLoading={chartData.forecastHealth.isLoading}
-                isError={chartData.forecastHealth.isError}
-                onRetry={chartData.forecastHealth.refetch}
-              />
-            </ChartCard>
+              <ChartCard
+                title={cl.forecastHealth}
+                titleSlot={
+                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
+                    <h3 className="text-sm font-semibold text-text-primary tracking-tight truncate">
+                      {cl.forecastHealth}
+                    </h3>
+                    <ForecastHealthYtdBadge data={chartData.forecastHealth.data} />
+                  </div>
+                }
+                stackedHeader
+                onToggleFullscreen={() => openFullscreen('chart-forecast-health')}
+                headerAction={
+                  <ForecastHealthHeaderControls view={healthView} onChangeView={setHealthView} />
+                }
+                exportConfig={forecastHealthExportConfig}
+              >
+                <ForecastHealthChart
+                  data={chartData.forecastHealth.data}
+                  view={healthView}
+                  isLoading={chartData.forecastHealth.isLoading}
+                  isError={chartData.forecastHealth.isError}
+                  onRetry={chartData.forecastHealth.refetch}
+                />
+              </ChartCard>
+            </FeedbackAnchor>
           </div>
         )}
       </section>

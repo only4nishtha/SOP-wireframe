@@ -12,6 +12,8 @@ import { useLeadershipAdjustments } from '../hooks/useLeadership';
 import { useHierarchy, useMetaOptions } from '../hooks/useMeta';
 import { allowedLevels } from '../utils/allowedLevels';
 import { setDataRange } from '../utils/dateRange';
+import { FeedbackAnchor } from '../components/feedback/FeedbackAnchor';
+import { labels } from '../constants/labels';
 
 export const LeadershipPage: React.FC = () => {
   const { user, layoutManifest } = useAuthStore();
@@ -131,29 +133,46 @@ export const LeadershipPage: React.FC = () => {
     >
       <div className="flex flex-col gap-4 xl-h-leadership min-w-0">
         <div className="shrink-0">
-          <KpiNumbersRow
-            kpis={kpis}
-            isLoading={isKpisLoading}
-            isError={isKpisError}
-            error={kpisError as Error}
-            onRetry={refetchKpis}
-          />
+          <FeedbackAnchor
+            page={labels.feedback.pages.leadership}
+            section={labels.feedback.sections.kpis}
+          >
+            <KpiNumbersRow
+              kpis={kpis}
+              isLoading={isKpisLoading}
+              isError={isKpisError}
+              error={kpisError as Error}
+              onRetry={refetchKpis}
+            />
+          </FeedbackAnchor>
         </div>
 
         <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-3 gap-5">
           <div className="xl:col-span-2 min-w-0 min-h-0 flex flex-col">
-            <AdjustmentsCard
-              adjustments={adjustments}
-              isLoading={isAdjustmentsLoading}
-              isError={isAdjustmentsError}
-              waterfall={waterfall}
-              isWaterfallLoading={isWaterfallLoading}
-              isWaterfallError={isWaterfallError}
-              onRetryWaterfall={refetchWaterfall}
-            />
+            <FeedbackAnchor
+              page={labels.feedback.pages.leadership}
+              section={labels.feedback.sections.adjustments}
+              className="flex-1 min-h-0 flex flex-col"
+            >
+              <AdjustmentsCard
+                adjustments={adjustments}
+                isLoading={isAdjustmentsLoading}
+                isError={isAdjustmentsError}
+                waterfall={waterfall}
+                isWaterfallLoading={isWaterfallLoading}
+                isWaterfallError={isWaterfallError}
+                onRetryWaterfall={refetchWaterfall}
+              />
+            </FeedbackAnchor>
           </div>
           <div className="xl:col-span-1 min-w-0 min-h-0 flex flex-col">
-            <CycleControlsPanel />
+            <FeedbackAnchor
+              page={labels.feedback.pages.leadership}
+              section={labels.feedback.sections.cycleControls}
+              className="flex-1 min-h-0 flex flex-col"
+            >
+              <CycleControlsPanel />
+            </FeedbackAnchor>
           </div>
         </div>
       </div>
