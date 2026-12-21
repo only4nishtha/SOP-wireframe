@@ -8,6 +8,8 @@
  *
  *   import { labels } from '../../constants/labels';
  *
+ * Legacy key mapping: "activity" = Adjustment, "adjustment" = Assumption (R/O).
+ *
  * Functions (e.g. `placeholder`, `selectedCount`) accept dynamic params
  * and return a formatted string.
  */
@@ -123,7 +125,7 @@ export const labels = {
       tableView: 'Table view',
       filters: 'Filters',
       scenarios: 'Scenarios',
-      createActivity: 'Create activity or adjustment',
+      createActivity: 'Create adjustment or assumption (R/O)',
       comments: 'Comments',
       more: 'More',
       calendar: 'Planning cycle calendar',
@@ -271,7 +273,7 @@ export const labels = {
     /** Full bar legend labels for build-up chart */
     buildupBar: {
       selected: 'Selected forecast',
-      totalAssumptions: 'Total assumptions',
+      totalAssumptions: 'Total adjustments',
       mixedBrand: 'Mixed brand',
       specialPack: 'Special pack',
     } as Record<string, string>,
@@ -317,7 +319,7 @@ export const labels = {
       {
         bars: {
           selected: 'Selected forecast',
-          totalAssumptions: 'Assumptions',
+          totalAssumptions: 'Adjustments',
           mixedBrand: 'Mixed brand',
           specialPack: 'Special pack',
         },
@@ -331,7 +333,7 @@ export const labels = {
       {
         bars: {
           selected: 'Selected forecast',
-          totalAssumptions: 'Assumptions',
+          totalAssumptions: 'Adjustments',
           mixedBrand: 'Mixed brand',
           specialPack: 'Special pack',
         },
@@ -347,8 +349,8 @@ export const labels = {
     /** Waterfall step labels */
     waterfall: {
       baseline: 'Baseline',
-      activities: 'Activities',
-      adjustments: 'Adjustments',
+      activities: 'Adjustments',
+      adjustments: 'Assumptions (R/O)',
       demandDrivers: 'Demand drivers',
       manualAdjustment: 'Manual adjustment',
       finalForecast: 'Final forecast',
@@ -548,21 +550,21 @@ export const labels = {
   // ─── Activity creation flow ───────────────────────────────────────────
   activity: {
     createMenu: {
-      activityTitle: 'Activity',
-      activityDesc: 'Change the forecast. Adds to Total assumptions, so Total header forecast moves. Selected forecast stays untouched.',
-      adjustmentTitle: 'Adjustment',
-      adjustmentDesc: 'Change opportunity or risk. A + value is opportunity, a − value is risk. Forecast stays unchanged.',
+      activityTitle: 'Adjustment',
+      activityDesc: 'Change the forecast. Adds to Total adjustments, so Total header forecast moves. Selected forecast stays untouched.',
+      adjustmentTitle: 'Assumption (R/O)',
+      adjustmentDesc: 'Change opportunity or risk (R/O). A + value is opportunity, a − value is risk. Forecast stays unchanged.',
     },
     detailsModal: {
-      title: 'Create activity or adjustment',
+      title: 'Create adjustment or assumption (R/O)',
       titleByKind: {
-        activity: 'Create activity',
-        adjustment: 'Create adjustment',
+        activity: 'Create adjustment',
+        adjustment: 'Create assumption (R/O)',
       },
       typeLabel: 'Type',
       typeOptions: {
-        activity: 'Activity',
-        adjustment: 'Adjustment',
+        activity: 'Adjustment',
+        adjustment: 'Assumption (R/O)',
       },
       nameLabel: 'Name',
       namePlaceholderByKind: {
@@ -575,22 +577,22 @@ export const labels = {
       scopeLabel: 'Scope',
       changeScope: 'Change scope',
       notesLabel: 'Notes (optional)',
-      notesPlaceholder: 'Optional context or assumptions…',
+      notesPlaceholder: 'Optional context or notes…',
       cancel: 'Cancel',
       save: 'Start entry',
     },
     scopeBanner: {
       creating: (name: string) => `Creating ${name}: choose scope with the header and filters`,
       creatingByKind: (kind: 'activity' | 'adjustment', name: string) =>
-        `${kind === 'adjustment' ? 'Adjustment' : 'Activity'}: ${name}`,
+        `${kind === 'adjustment' ? 'Assumption (R/O)' : 'Adjustment'}: ${name}`,
       changeScope: 'Change scope',
       confirmScope: 'Confirm scope',
       cancel: 'Cancel',
     },
     editBar: {
-      title: (name: string) => `Activity: ${name}`,
+      title: (name: string) => `Adjustment: ${name}`,
       titleByKind: (kind: 'activity' | 'adjustment', name: string) =>
-        `${kind === 'adjustment' ? 'Adjustment' : 'Activity'}: ${name}`,
+        `${kind === 'adjustment' ? 'Assumption (R/O)' : 'Adjustment'}: ${name}`,
       editingBanner: (name: string, baseVersion: number, nextVersion: number) =>
         `Editing ${name} v${baseVersion}, saving creates v${nextVersion}`,
       modePct: '%',
@@ -607,11 +609,11 @@ export const labels = {
       footerCancel: 'Cancel',
       footerSave: 'Save',
       footerSaveByKind: (kind: 'activity' | 'adjustment') =>
-        kind === 'adjustment' ? 'Save adjustment' : 'Save activity',
+        kind === 'adjustment' ? 'Save assumption (R/O)' : 'Save adjustment',
       saving: 'Saving…',
     },
     saveDialog: {
-      createTitle: 'Save activity',
+      createTitle: 'Save adjustment',
       editTitle: (name: string, nextVersion: number) => `Save ${name} (v${nextVersion})`,
       noteLabel: 'Version note (optional)',
       notePlaceholder: 'What changed in this version?',
@@ -629,14 +631,14 @@ export const labels = {
       close: 'Close',
     },
     deleteModal: {
-      title: 'Delete activity',
-      body: (name: string) => `Are you sure you want to delete "${name}"? All versions of this activity will be removed.`,
+      title: 'Delete adjustment',
+      body: (name: string) => `Are you sure you want to delete "${name}"? All versions of this item will be removed.`,
       cancel: 'Cancel',
       confirm: 'Delete',
     },
     drawerSection: {
-      title: 'Activities',
-      emptyState: 'No saved activities yet. Use + Activity in the header to create one.',
+      title: 'Adjustments',
+      emptyState: 'No saved adjustments yet. Use + in the header to create one.',
       edit: 'Edit',
       versions: 'Versions',
       duplicate: 'Duplicate',
@@ -644,20 +646,20 @@ export const labels = {
       enabledLabel: 'Enabled',
     },
     warningsDialog: {
-      title: 'Review activity warnings',
+      title: 'Review warnings',
       subtitle: 'The following warnings were detected. Acknowledge to save anyway:',
       cancel: 'Go back',
       acknowledgeAndSave: 'Acknowledge & save',
     },
     toasts: {
-      created: 'Activity created.',
-      updated: (version: number) => `Activity saved as v${version}.`,
-      duplicated: 'Activity duplicated.',
-      deleted: 'Activity deleted.',
-      createError: 'Could not save activity.',
-      previewError: 'Could not preview activity.',
-      duplicateError: 'Could not duplicate activity.',
-      deleteError: 'Could not delete activity.',
+      created: 'Adjustment created.',
+      updated: (version: number) => `Saved as v${version}.`,
+      duplicated: 'Adjustment duplicated.',
+      deleted: 'Adjustment deleted.',
+      createError: 'Could not save adjustment.',
+      previewError: 'Could not preview adjustment.',
+      duplicateError: 'Could not duplicate adjustment.',
+      deleteError: 'Could not delete adjustment.',
     },
   },
 
@@ -677,7 +679,7 @@ export const labels = {
     },
     adjustments: {
       title: 'Cycle adjustments',
-      subtitle: 'Scenarios in the current cycle — expand to inspect pinned activity and adjustment versions',
+      subtitle: 'Scenarios in the current cycle — expand to inspect pinned adjustment and assumption (R/O) versions',
       searchPlaceholder: 'Search scenarios or items…',
       viewTable: 'Table',
       viewGraph: 'Graph',
@@ -693,8 +695,8 @@ export const labels = {
         comments: 'Comments',
       },
       types: {
-        activity: 'Activity',
-        adjustment: 'Adjustment',
+        activity: 'Adjustment',
+        adjustment: 'Assumption (R/O)',
         scenario: 'Scenario',
         edit: 'Edit',
       } as Record<string, string>,

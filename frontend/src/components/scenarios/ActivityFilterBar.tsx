@@ -134,7 +134,7 @@ export const ActivityFilterBar: React.FC<ActivityFilterBarProps> = ({
           {isOpen && (
             <div
               role="dialog"
-              aria-label="Filter activities and adjustments"
+              aria-label="Filter adjustments and assumptions (R/O)"
               className="absolute right-0 top-full mt-1.5 w-80 max-w-[calc(100vw-2rem)] bg-surface border border-border rounded-card shadow-xl p-3.5 z-40 space-y-3"
             >
               <div className="flex items-center justify-between pb-2 border-b border-border">

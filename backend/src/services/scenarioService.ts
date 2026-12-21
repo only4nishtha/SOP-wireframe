@@ -10,7 +10,7 @@ export class ScenarioService {
 
   private async validateItems(items: ScenarioItemRef[]): Promise<ScenarioItemRef[]> {
     if (!Array.isArray(items) || items.length === 0) {
-      const err: any = new Error('Scenario must include at least one activity or adjustment.');
+      const err: any = new Error('Scenario must include at least one adjustment or assumption (R/O).');
       err.statusCode = 400;
       throw err;
     }
@@ -29,7 +29,7 @@ export class ScenarioService {
       validated.push({ activityId: act.id, version });
     }
     if (validated.length === 0) {
-      const err: any = new Error('Scenario must include at least one activity or adjustment.');
+      const err: any = new Error('Scenario must include at least one adjustment or assumption (R/O).');
       err.statusCode = 400;
       throw err;
     }

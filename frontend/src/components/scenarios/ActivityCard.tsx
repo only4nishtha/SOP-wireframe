@@ -65,7 +65,7 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
             {activity.name}
           </h4>
           <span className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-bg-subtle text-text-secondary border border-border shrink-0">
-            {activity.kind === 'adjustment' ? 'Adjustment' : 'Activity'}
+            {activity.kind === 'adjustment' ? 'Assumption (R/O)' : 'Adjustment'}
           </span>
         </div>
 

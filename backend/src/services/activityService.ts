@@ -515,7 +515,7 @@ export class ActivityService {
       }
 
       if (overlapCells > 0) {
-        const kindLabel = other.kind === 'adjustment' ? 'adjustment' : 'activity';
+        const kindLabel = other.kind === 'adjustment' ? 'assumption (R/O)' : 'adjustment';
         const periodsSample = Array.from(overlapPeriods).slice(0, 4).join(', ');
         const more = overlapPeriods.size > 4 ? ` +${overlapPeriods.size - 4}` : '';
         warnings.push({
@@ -540,7 +540,7 @@ export class ActivityService {
   } {
     const trimmedName = (dto.name || '').trim();
     if (!trimmedName) {
-      const err: any = new Error('Activity name cannot be empty');
+      const err: any = new Error('Adjustment name cannot be empty');
       err.statusCode = 400;
       throw err;
     }
@@ -576,7 +576,7 @@ export class ActivityService {
     }
 
     if (warnings.length > 0 && !dto.acknowledgeWarnings) {
-      const err: any = new Error('Activity has warnings that require acknowledgement (acknowledgeWarnings=true).');
+      const err: any = new Error('Item has warnings that require acknowledgement (acknowledgeWarnings=true).');
       err.statusCode = 400;
       err.requiresAcknowledgement = true;
       err.warnings = warnings;

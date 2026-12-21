@@ -33,7 +33,7 @@ export function resolveCommentLinkMeta(
       const kind = item.kind === 'adjustment' ? 'adjustment' : 'activity';
       return {
         name: item.name,
-        kindLabel: kind === 'adjustment' ? 'Adjustment' : 'Activity',
+        kindLabel: kind === 'adjustment' ? 'Assumption (R/O)' : 'Adjustment',
         kind,
         navigateTo: `/summary?review=${encodeURIComponent(scen.id)}&item=${encodeURIComponent(item.id)}`,
       };
@@ -41,8 +41,8 @@ export function resolveCommentLinkMeta(
   }
 
   return {
-    name: link.type === 'adjustment' ? 'Adjustment' : 'Activity',
-    kindLabel: link.type === 'adjustment' ? 'Adjustment' : 'Activity',
+    name: link.type === 'adjustment' ? 'Assumption (R/O)' : 'Adjustment',
+    kindLabel: link.type === 'adjustment' ? 'Assumption (R/O)' : 'Adjustment',
     kind: link.type,
     navigateTo: null,
   };
@@ -56,7 +56,7 @@ export const LinkKindChip: React.FC<{ kind: CommentLinkType }> = ({ kind }) => {
       : kind === 'activity'
         ? 'bg-sky-50 text-sky-800 border-sky-200'
         : 'bg-primary-50 text-primary-700 border-primary-200';
-  const label = kind === 'adjustment' ? 'Adjustment' : kind === 'activity' ? 'Activity' : 'Scenario';
+  const label = kind === 'adjustment' ? 'Assumption (R/O)' : kind === 'activity' ? 'Adjustment' : 'Scenario';
 
   return (
     <span className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${styles}`}>

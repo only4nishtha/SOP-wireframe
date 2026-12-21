@@ -196,7 +196,7 @@ function flattenAdjustmentRows(adjustments: LeadershipAdjustment[]) {
       commentCount: a.commentCount,
     });
     for (const item of a.items || []) {
-      const kindLabel = item.kind === 'adjustment' ? 'Adjustment' : 'Activity';
+      const kindLabel = item.kind === 'adjustment' ? 'Assumption (R/O)' : 'Adjustment';
       rows.push({
         date: '',
         planner: '',

@@ -86,7 +86,7 @@ export const CreateScenarioView: React.FC<CreateScenarioViewProps> = ({
       return;
     }
     if (selectedIds.size === 0) {
-      setError('Select at least one activity or adjustment.');
+      setError('Select at least one adjustment or assumption (R/O).');
       return;
     }
     if (commitOnCreate && committedScenario && !confirmReplace) {
@@ -140,7 +140,7 @@ export const CreateScenarioView: React.FC<CreateScenarioViewProps> = ({
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-text-primary">
-            Select activities & adjustments ({selectedIds.size} selected)
+            Select adjustments & assumptions (R/O) ({selectedIds.size} selected)
           </span>
           {filteredItems.length > 0 && (
             <button
@@ -158,7 +158,7 @@ export const CreateScenarioView: React.FC<CreateScenarioViewProps> = ({
           onChange={setFilters}
           hierarchyNodes={hierarchyNodes}
           drivers={drivers}
-          placeholder="Search activities & adjustments…"
+          placeholder="Search adjustments & assumptions (R/O)…"
         />
 
         <div className="max-h-60 overflow-y-auto border border-border rounded-card divide-y divide-border bg-surface">
@@ -209,7 +209,7 @@ export const CreateScenarioView: React.FC<CreateScenarioViewProps> = ({
                           {item.name}
                         </span>
                         <span className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-bg-subtle text-text-secondary border border-border shrink-0">
-                          {item.kind === 'adjustment' ? 'Adjustment' : 'Activity'}
+                          {item.kind === 'adjustment' ? 'Assumption (R/O)' : 'Adjustment'}
                         </span>
                         <span className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-primary-100 text-primary-900 shrink-0">
                           v{item.version || 1}

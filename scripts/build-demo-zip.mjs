@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -65,12 +64,6 @@ try {
     console.log(`Obfuscating frontend chunk ${chunk}...`);
     obfuscateFile(path.join(assetsDir, chunk));
   }
-
-  // ── Harden: replace the source-hardcoded JWT fallback with a secret
-  // generated fresh for this package, picked up by dotenv at launch so the
-  // same secret isn't baked into every build. ────────────────────────────
-  const jwtSecret = crypto.randomBytes(32).toString('hex');
-  fs.writeFileSync(path.join(appDir, '.env'), `JWT_SECRET=${jwtSecret}\n`);
 
   if (fs.existsSync(zipPath)) {
     try {

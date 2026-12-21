@@ -384,10 +384,10 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
               )}
             </div>
 
-            {/* 2. Activities section */}
+            {/* 2. Adjustments section */}
             <div className="pt-4 border-t border-border space-y-3">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
-                Activities ({filteredActivities.length})
+                Adjustments ({filteredActivities.length})
               </h3>
 
               <ActivityFilterBar
@@ -395,14 +395,14 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
                 onChange={setActFilters}
                 hierarchyNodes={hierarchyNodes}
                 drivers={drivers}
-                placeholder="Search activities…"
+                placeholder="Search adjustments…"
               />
 
               {isLoadingActivities ? (
                 <div className="h-20 bg-surface border border-border rounded-card p-3 animate-pulse" />
               ) : filteredActivities.length === 0 ? (
                 <div className="p-4 text-center text-xs text-text-secondary bg-bg-subtle border border-border rounded-card">
-                  No activities match filters.
+                  No adjustments match filters.
                 </div>
               ) : (
                 <div className="space-y-2.5">
@@ -426,10 +426,10 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
               )}
             </div>
 
-            {/* 3. Adjustments section */}
+            {/* 3. Assumptions (R/O) section */}
             <div className="pt-4 border-t border-border space-y-3">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
-                Adjustments ({filteredAdjustments.length})
+                Assumptions (R/O) ({filteredAdjustments.length})
               </h3>
 
               <ActivityFilterBar
@@ -437,14 +437,14 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
                 onChange={setAdjFilters}
                 hierarchyNodes={hierarchyNodes}
                 drivers={drivers}
-                placeholder="Search adjustments…"
+                placeholder="Search assumptions (R/O)…"
               />
 
               {isLoadingActivities ? (
                 <div className="h-20 bg-surface border border-border rounded-card p-3 animate-pulse" />
               ) : filteredAdjustments.length === 0 ? (
                 <div className="p-4 text-center text-xs text-text-secondary bg-bg-subtle border border-border rounded-card">
-                  No adjustments match filters.
+                  No assumptions (R/O) match filters.
                 </div>
               ) : (
                 <div className="space-y-2.5">

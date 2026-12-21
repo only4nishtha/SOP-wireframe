@@ -216,7 +216,7 @@ export const ScenarioDetailView: React.FC<ScenarioDetailViewProps> = ({
                   </span>
                   {act && (
                     <span className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-bg-subtle text-text-secondary border border-border shrink-0">
-                      {act.kind === 'adjustment' ? 'Adjustment' : 'Activity'}
+                      {act.kind === 'adjustment' ? 'Assumption (R/O)' : 'Adjustment'}
                     </span>
                   )}
                 </div>

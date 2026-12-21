@@ -824,7 +824,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   return (
     <section
       ref={sectionRef}
-      aria-label="Activity and adjustment entry table"
+      aria-label="Adjustment and assumption (R/O) entry table"
       style={
         isCollapsed
           ? undefined

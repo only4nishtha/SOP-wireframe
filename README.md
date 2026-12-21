@@ -17,7 +17,7 @@ An interactive Sales & Operations Planning (S&OP) web application for reviewing 
 ## 2. Features by Page
 
 ### Summary Dashboard (`/dashboard`, `/summary`)
-- **Header controls (`StickyHeader`)**: Role badge, `Product view` (Levels 1–5), `Time view` (`year`, `half`, `quarter`, `month`, `week`), `Customer view` (`apg`), `Measure` (`units`, `cases`, `value`), `CalendarPopover`, `ComparePopover`, `ReadinessChip`, `CycleStatusChip`, reset view, and action buttons (Save scenario, Commit scenario, Table toggle, Filters, Scenarios drawer, Create activity, Comments).
+- **Header controls (`StickyHeader`)**: Role badge, `Product view` (Levels 1–5), `Time view` (`year`, `half`, `quarter`, `month`, `week`), `Customer view` (`apg`), `Measure` (`units`, `cases`, `value`), `CalendarPopover`, `ComparePopover`, `ReadinessChip`, `CycleStatusChip`, reset view, and action buttons (Save scenario, Commit scenario, Table toggle, Filters, Scenarios drawer, Create adjustment / assumption (R/O), Comments).
 - **Selection row (`SelectionKpiRow`)**: Displays active product scope, customer APG scope, and date range with drill-in modals (`SelectionDetailsModal`) and `PresetsMenu`.
 - **KPIs (`KpiNumbersRow`)**: Responsive grid/horizontal row of KPI cards (Total forecast, Baseline, Actuals, Opportunity & Risk, Growth metrics) with compare deltas.
 - **Charts (`ChartCard`)**:
@@ -110,7 +110,7 @@ flowchart LR
 - **Measures**: Base values are stored in `units`; `cases = baseUnits / unitsPerCase` (default `12`), `value = baseUnits * price` (default `100`).
 - **DATA_RANGE**: `2025-01` to `2027-12` (`backend/src/config.ts`).
 - **Formulas** (`backend/src/utils/aggregate.ts`):
-  - `Total header forecast` (`periodTotalAhead`) = `Selected forecast + Total assumptions + Special pack + Mixed brand`.
+  - `Total header forecast` (`periodTotalAhead`) = `Selected forecast + Total adjustments + Special pack + Mixed brand`.
   - `Actuals + forecast` (`periodAf`) = `p.isActual ? actVal : val` (actuals for past periods, forecast for future periods).
 - **Single source of truth**: `aggregate()` in `backend/src/utils/aggregate.ts` computes all KPI, chart, and planning table numbers so every view matches.
 
@@ -219,6 +219,6 @@ flowchart LR
 - **Git workflow**: Feature/fix branches off main, concise commits per logical change, and PR review before merge (current branch: `charts-theme`).
 - **Known limitations & roadmap**:
   - `LeadershipPage` currently renders KPIs, `AdjustmentsCard`, and `CycleControlsPanel` rather than the full `DemandPlannerPage` chart/table suite.
-  - Activity creation, scenario edits, and data-review overrides mutate in-memory/JSON state only (non-persistent across server restarts/deployments).
+  - Adjustment / assumption (R/O) creation, scenario edits, and data-review overrides mutate in-memory/JSON state only (non-persistent across server restarts/deployments).
   - Day-split straddling weeks are computed in `frontend/src/utils/weekSplit.ts` for tooltips, while `scripts/generateData.mjs` assigns each ISO week to its Thursday's month without splitting.
   - Real ERP/planning system integrations and persistent database storage are not implemented yet.

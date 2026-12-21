@@ -63,7 +63,7 @@ export const FORECAST_LINE_SERIES_CONFIG: readonly ForecastLineSeriesDef[] = [
 
 export const BUILDUP_BAR_CONFIG: readonly BuildupBarDef[] = [
   { id: 'selected', label: 'Selected forecast' },
-  { id: 'totalAssumptions', label: 'Total assumptions' },
+  { id: 'totalAssumptions', label: 'Total adjustments' },
   { id: 'mixedBrand', label: 'Mixed brand' },
   { id: 'specialPack', label: 'Special pack' },
 ];
@@ -96,8 +96,8 @@ export const DEMAND_LAYER_LABELS: Record<DemandLayerId, string> = {
 
 export const TABLE_LINE_ROWS_CONFIG: readonly TableLineDef[] = [
   { id: 'selected', label: 'Selected forecast', kind: 'forecast' },
-  { id: 'activityUplift', label: 'Activity uplift', kind: 'forecast' },
-  { id: 'totalAssumptions', label: 'Total assumptions', kind: 'forecast' },
+  { id: 'activityUplift', label: 'Adjustment uplift', kind: 'forecast' },
+  { id: 'totalAssumptions', label: 'Total adjustments', kind: 'forecast' },
   { id: 'totalAhead', label: 'Total header forecast', kind: 'forecast' },
   { id: 'specialPack', label: 'Special pack', kind: 'forecast' },
   { id: 'mixedBrand', label: 'Mixed brand', kind: 'forecast' },
