@@ -1,5 +1,5 @@
-import React from 'react';
-import { ArrowRightLeft, Copy, Edit2, History, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRightLeft, Copy, Edit2, History, MoreHorizontal, Trash2 } from 'lucide-react';
 import { Activity, DemandDriver, HierarchyNode } from '../../types';
 import { labels } from '../../constants/labels';
 import {
@@ -25,6 +25,7 @@ interface ActivityCardProps {
   onConvert?: (activity: Activity) => void;
   onViewLinked?: (activityId: string) => void;
   allPeriodsActualized?: boolean;
+  highlighted?: boolean;
 }
 
 export const ActivityCard: React.FC<ActivityCardProps> = ({
@@ -42,6 +43,7 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
   onConvert,
   onViewLinked,
   allPeriodsActualized = false,
+  highlighted = false,
 }) => {
   const { drawerSection: l, convert: lc } = labels.activity;
   const isAssumption = activity.kind === 'adjustment';
@@ -54,8 +56,104 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
       : allPeriodsActualized
         ? lc.disabledAllActualized
         : undefined;
-  const driverMap = new Map(drivers.map((d) => [d.id, d.label]));
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handleOutside = (e: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setMenuOpen(false);
+        triggerRef.current?.focus();
+        return;
+      }
+      if (e.key === 'Tab') {
+        setMenuOpen(false);
+        return;
+      }
+      if (!menuRef.current) return;
+      const items = Array.from(
+        menuRef.current.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+      );
+      if (items.length === 0) return;
+      const currentIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        items[(currentIdx + 1) % items.length].focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        items[(currentIdx - 1 + items.length) % items.length].focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        items[0].focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        items[items.length - 1].focus();
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKeyDown, true);
+    requestAnimationFrame(() => {
+      const first = menuRef.current?.querySelector<HTMLButtonElement>(
+        '[role="menuitem"]:not(:disabled)'
+      );
+      first?.focus();
+    });
+
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, [menuOpen]);
+
+  // Converted assumption: single muted line with History + View adjustment only.
+  if (isAssumption && isConverted) {
+    return (
+      <div
+        data-activity-id={activity.id}
+        className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2.5 py-2 bg-bg-subtle/60 border border-border rounded-card text-[11px] text-text-secondary transition-all ${
+          highlighted ? 'ring-2 ring-primary-700' : ''
+        }`}
+      >
+        <span className="min-w-0 flex-1 truncate" title={lc.convertedRow(activity.name)}>
+          {lc.convertedRow(activity.name)}
+        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => onVersions(activity)}
+            className="text-[10px] font-medium text-text-secondary hover:text-primary-700 hover:underline whitespace-nowrap cursor-pointer"
+          >
+            {l.history}
+          </button>
+          {activity.convertedToActivityId && onViewLinked && (
+            <button
+              type="button"
+              onClick={() => onViewLinked(activity.convertedToActivityId!)}
+              className="text-[10px] font-medium text-primary-700 hover:underline whitespace-nowrap cursor-pointer"
+            >
+              {lc.viewAdjustment}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const driverMap = new Map(drivers.map((d) => [d.id, d.label]));
   const productScope = formatProductScope(activity.scope?.nodeIds || [], nodeById);
   const customerScope = formatCustomerScope(activity.scope?.apgs || []);
   const periodRange = formatPeriodRange(
@@ -72,24 +170,32 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
     .filter(Boolean)
     .join(' · ');
 
+  const menuItemClass =
+    'w-full flex items-center gap-2 px-2.5 py-1.5 text-left text-[11px] rounded-card transition-colors cursor-pointer hover:bg-bg-subtle focus-visible:bg-bg-subtle focus-visible:outline-none disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-transparent';
+
   return (
-    <div className="p-3 bg-surface border border-border rounded-card shadow-card hover:border-border-strong transition-all space-y-1.5">
-      {/* Line 1: Name, kind chip + enabled switch */}
-      <div className="flex items-center justify-between gap-2">
+    <div
+      data-activity-id={activity.id}
+      className={`p-2.5 bg-surface border border-border rounded-card shadow-card hover:border-border-strong transition-all space-y-1 ${
+        highlighted ? 'ring-2 ring-primary-700' : ''
+      }`}
+    >
+      {/* Row 1: Name, type badge, Enabled toggle */}
+      <div className="flex items-center justify-between gap-2 min-w-0">
         <div className="min-w-0 flex-1 flex items-center gap-1.5">
-          <h4 className="text-xs font-semibold text-text-primary truncate" title={activity.name}>
+          <h4 className="text-xs font-semibold text-text-primary truncate min-w-0" title={activity.name}>
             {activity.name}
           </h4>
-          <span className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-bg-subtle text-text-secondary border border-border shrink-0">
-            {activity.kind === 'adjustment' ? 'Assumption (R/O)' : 'Adjustment'}
+          <span className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-bg-subtle text-text-secondary border border-border shrink-0 whitespace-nowrap">
+            {isAssumption ? 'Assumption (R/O)' : 'Adjustment'}
           </span>
         </div>
 
         <label
-          title={readOnly && actionsDisabled ? actionsDisabledTooltip : undefined}
-          className={`inline-flex items-center gap-1.5 shrink-0 select-none ${readOnly ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
+          title={readOnly && actionsDisabled ? actionsDisabledTooltip : l.enabledLabel}
+          className={`inline-flex items-center gap-1 shrink-0 select-none ${readOnly ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}
         >
-          <span className="text-[10px] font-medium text-text-secondary">{l.enabledLabel}</span>
+          <span className="sr-only">{l.enabledLabel}</span>
           <button
             type="button"
             role="switch"
@@ -110,42 +216,19 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
         </label>
       </div>
 
-      {/* Line 2: Plain-text scope, single line with ellipsis + full tooltip */}
-      <div
-        className="text-[11px] text-text-secondary truncate"
-        title={scopeTooltip}
-      >
+      {/* Row 2: Scope (product, customer, period) */}
+      <div className="text-[11px] text-text-secondary truncate" title={scopeTooltip}>
         {scopeParts.join(' · ')}
       </div>
 
-      {isConverted && activity.convertedToActivityId && (
-        <div className="flex items-center gap-1.5 text-[10px]">
-          <span className="px-1.5 py-0.5 font-medium rounded bg-bg-subtle text-text-secondary border border-border">
-            {lc.convertedBadge}
-          </span>
-          {onViewLinked ? (
-            <button
-              type="button"
-              onClick={() => onViewLinked(activity.convertedToActivityId!)}
-              className="text-primary-700 hover:underline truncate"
-            >
-              {lc.alreadyConverted(activity.convertedToActivityName || activity.convertedToActivityId)}
-            </button>
-          ) : (
-            <span className="text-text-secondary truncate">
-              {lc.alreadyConverted(activity.convertedToActivityName || activity.convertedToActivityId)}
-            </span>
-          )}
-        </div>
-      )}
-
+      {/* Smaller "Converted from …" line for converted adjustments */}
       {!isAssumption && activity.convertedFromAssumptionId && (
-        <div className="text-[10px] text-text-secondary truncate">
+        <div className="text-[10px] leading-tight text-text-secondary truncate">
           {onViewLinked ? (
             <button
               type="button"
               onClick={() => onViewLinked(activity.convertedFromAssumptionId!)}
-              className="text-primary-700 hover:underline truncate"
+              className="text-primary-700 hover:underline truncate cursor-pointer"
             >
               {lc.convertedFrom(activity.convertedFromAssumptionName || activity.convertedFromAssumptionId)}
             </button>
@@ -157,17 +240,20 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
         </div>
       )}
 
-      {/* Line 3: Driver chip with icon, impact + action buttons */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0 flex-1 flex items-center gap-1.5">
+      {/* Row 3: Driver chip + amount on left (never truncate amount); Edit + overflow menu on right */}
+      <div className="flex items-center justify-between gap-2 min-w-0 pt-0.5">
+        <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
           {driverLabel && DriverIcon && (
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium rounded bg-bg-subtle text-text-secondary border border-border shrink-0">
+            <span
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium rounded bg-bg-subtle text-text-secondary border border-border min-w-0 max-w-full"
+              title={driverLabel}
+            >
               <DriverIcon className="w-2.5 h-2.5 shrink-0" />
               <span className="truncate max-w-28">{driverLabel}</span>
             </span>
           )}
           <span
-            className={`text-[11px] font-semibold truncate ${
+            className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
               impact.isNegative ? 'text-negative' : 'text-emerald-700'
             }`}
             title={impact.text}
@@ -176,58 +262,130 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 shrink-0">
-          {isAssumption && (
-            <button
-              type="button"
-              disabled={convertDisabled}
-              title={convertDisabled ? convertDisabledReason : lc.action}
-              onClick={() => !convertDisabled && onConvert?.(activity)}
-              className="inline-flex items-center gap-1 px-2 h-6 text-[10px] font-medium whitespace-nowrap rounded-card border border-border text-text-primary hover:border-primary-700 hover:bg-primary-50 hover:text-primary-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
-            >
-              <ArrowRightLeft className="w-2.5 h-2.5 shrink-0" />
-              {lc.action}
-            </button>
-          )}
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             disabled={actionsDisabled}
             onClick={() => !actionsDisabled && onEdit(activity)}
             title={actionsDisabled ? actionsDisabledTooltip : l.edit}
             aria-label={`${l.edit}: ${activity.name}`}
-            className="w-6 h-6 flex items-center justify-center rounded-card border border-border hover:border-primary-700 hover:bg-primary-50 text-text-secondary hover:text-primary-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="w-6 h-6 flex items-center justify-center rounded-card border border-border hover:border-primary-700 hover:bg-primary-50 text-text-secondary hover:text-primary-700 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Edit2 className="w-3 h-3" />
           </button>
-          <button
-            type="button"
-            onClick={() => onVersions(activity)}
-            title={l.versions}
-            aria-label={`${l.versions}: ${activity.name}`}
-            className="w-6 h-6 flex items-center justify-center rounded-card border border-border hover:border-primary-700 hover:bg-primary-50 text-text-secondary hover:text-primary-700 transition-colors"
-          >
-            <History className="w-3 h-3" />
-          </button>
-          <button
-            type="button"
-            disabled={actionsDisabled}
-            onClick={() => !actionsDisabled && onDuplicate(activity)}
-            title={actionsDisabled ? actionsDisabledTooltip : l.duplicate}
-            aria-label={`${l.duplicate}: ${activity.name}`}
-            className="w-6 h-6 flex items-center justify-center rounded-card border border-border hover:border-primary-700 hover:bg-primary-50 text-text-secondary hover:text-primary-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Copy className="w-3 h-3" />
-          </button>
-          <button
-            type="button"
-            disabled={actionsDisabled}
-            onClick={() => !actionsDisabled && onDelete(activity)}
-            title={actionsDisabled ? actionsDisabledTooltip : l.delete}
-            aria-label={`${l.delete}: ${activity.name}`}
-            className="w-6 h-6 flex items-center justify-center rounded-card border border-border hover:border-negative hover:bg-negative-bg text-text-secondary hover:text-negative transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Trash2 className="w-3 h-3" />
-          </button>
+
+          <div ref={menuContainerRef} className="relative">
+            <button
+              ref={triggerRef}
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label={`${l.moreActions}: ${activity.name}`}
+              title={l.moreActions}
+              onClick={() => setMenuOpen((v) => !v)}
+              className={`w-6 h-6 flex items-center justify-center rounded-card border transition-colors cursor-pointer ${
+                menuOpen
+                  ? 'border-primary-700 bg-primary-50 text-primary-700'
+                  : 'border-border hover:border-primary-700 hover:bg-primary-50 text-text-secondary hover:text-primary-700'
+              }`}
+            >
+              <MoreHorizontal className="w-3.5 h-3.5" />
+            </button>
+
+            {menuOpen && (
+              <div
+                ref={menuRef}
+                role="menu"
+                aria-label={`${l.moreActions}: ${activity.name}`}
+                className="absolute right-0 top-full mt-1 w-56 max-w-[calc(100vw-3rem)] bg-surface border border-border rounded-card shadow-xl p-1 z-40"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onVersions(activity);
+                  }}
+                  className={`${menuItemClass} text-text-primary`}
+                >
+                  <History className="w-3 h-3 shrink-0 text-text-secondary" />
+                  <span>{l.history}</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={actionsDisabled}
+                  title={actionsDisabled ? actionsDisabledTooltip : undefined}
+                  onClick={() => {
+                    if (actionsDisabled) return;
+                    setMenuOpen(false);
+                    onDuplicate(activity);
+                  }}
+                  className={`${menuItemClass} text-text-primary`}
+                >
+                  <Copy className="w-3 h-3 shrink-0 text-text-secondary" />
+                  <span>{l.duplicate}</span>
+                </button>
+
+                {isAssumption && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={convertDisabled}
+                      title={convertDisabled ? convertDisabledReason : undefined}
+                      onClick={() => {
+                        if (convertDisabled) return;
+                        setMenuOpen(false);
+                        onConvert?.(activity);
+                      }}
+                      className={`${menuItemClass} text-text-primary flex-col !items-start !gap-0.5`}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <ArrowRightLeft className="w-3 h-3 shrink-0 text-text-secondary" />
+                        <span>{lc.action}</span>
+                      </span>
+                      {convertDisabled && convertDisabledReason && (
+                        <span className="pl-5 text-[10px] leading-tight text-text-secondary">
+                          {convertDisabledReason}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled
+                      title={lc.partialTooltip}
+                      className={`${menuItemClass} text-text-secondary`}
+                    >
+                      <ArrowRightLeft className="w-3 h-3 shrink-0 text-text-secondary opacity-60" />
+                      <span>{lc.partialPlaceholder}</span>
+                    </button>
+                  </>
+                )}
+
+                <div className="my-1 border-t border-border" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={actionsDisabled}
+                  title={actionsDisabled ? actionsDisabledTooltip : undefined}
+                  onClick={() => {
+                    if (actionsDisabled) return;
+                    setMenuOpen(false);
+                    onDelete(activity);
+                  }}
+                  className={`${menuItemClass} text-negative hover:bg-negative-bg focus-visible:bg-negative-bg`}
+                >
+                  <Trash2 className="w-3 h-3 shrink-0" />
+                  <span>{l.delete}</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

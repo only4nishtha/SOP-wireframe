@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
 import { Drawer } from '../layout/Drawer';
 import { OutdatedScenarioItem, ScenarioCard } from './ScenarioCard';
 import { ActivityCard } from './ActivityCard';
@@ -44,6 +44,35 @@ interface ScenarioSelectorDrawerProps {
 
 type DrawerMode = 'list' | 'create' | 'detail';
 
+const SECTIONS_STORAGE_KEY = 'scenarios-drawer-sections';
+
+interface SectionOpenState {
+  scenarios: boolean;
+  adjustments: boolean;
+  assumptions: boolean;
+}
+
+const DEFAULT_SECTION_OPEN: SectionOpenState = {
+  scenarios: true,
+  adjustments: true,
+  assumptions: true,
+};
+
+function readSectionOpenState(): SectionOpenState {
+  try {
+    const raw = sessionStorage.getItem(SECTIONS_STORAGE_KEY);
+    if (!raw) return DEFAULT_SECTION_OPEN;
+    const parsed = JSON.parse(raw);
+    return {
+      scenarios: typeof parsed.scenarios === 'boolean' ? parsed.scenarios : true,
+      adjustments: typeof parsed.adjustments === 'boolean' ? parsed.adjustments : true,
+      assumptions: typeof parsed.assumptions === 'boolean' ? parsed.assumptions : true,
+    };
+  } catch {
+    return DEFAULT_SECTION_OPEN;
+  }
+}
+
 export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
   isOpen,
   onClose,
@@ -86,6 +115,20 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
 
   const [versionsTarget, setVersionsTarget] = useState<Activity | null>(null);
   const [deleteActivityTarget, setDeleteActivityTarget] = useState<{ id: string; name: string } | null>(null);
+  const [sectionOpen, setSectionOpen] = useState<SectionOpenState>(readSectionOpenState);
+  const [highlightedActivityId, setHighlightedActivityId] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(SECTIONS_STORAGE_KEY, JSON.stringify(sectionOpen));
+    } catch {
+      // ignore storage errors
+    }
+  }, [sectionOpen]);
+
+  const toggleSection = (key: keyof SectionOpenState) => {
+    setSectionOpen((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const { scenarioDrawer: l } = labels;
   const { toasts: actToasts } = labels.activity;
@@ -154,6 +197,17 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
     () => filterActivities(onlyAdjustments, adjFilters, nodeById, drivers),
     [onlyAdjustments, adjFilters, nodeById, drivers]
   );
+  const activeAssumptionsCount = useMemo(
+    () => filteredAdjustments.filter((a) => !a.convertedToActivityId).length,
+    [filteredAdjustments]
+  );
+  const visibleAssumptions = useMemo(
+    () =>
+      adjFilters.showConverted
+        ? filteredAdjustments
+        : filteredAdjustments.filter((a) => !a.convertedToActivityId),
+    [filteredAdjustments, adjFilters.showConverted]
+  );
 
   const getOutdatedItems = (scen: Scenario): OutdatedScenarioItem[] => {
     const list: OutdatedScenarioItem[] = [];
@@ -219,6 +273,31 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
   const handleConvertAssumption = (assumption: Activity) => {
     if (isCycleFrozen || assumption.convertedToActivityId) return;
     loadAssumptionForConversion(assumption, handleClose);
+  };
+
+  const handleViewLinkedActivity = (activityId: string) => {
+    const target = activityById.get(activityId);
+    if (!target) return;
+    const isTargetAssumption = target.kind === 'adjustment';
+    setSectionOpen((prev) => ({
+      ...prev,
+      ...(isTargetAssumption ? { assumptions: true } : { adjustments: true }),
+    }));
+    if (isTargetAssumption && target.convertedToActivityId && !adjFilters.showConverted) {
+      setAdjFilters((prev) => ({ ...prev, showConverted: true }));
+    }
+    requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(`[data-activity-id="${CSS.escape(activityId)}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setHighlightedActivityId(activityId);
+        window.setTimeout(() => {
+          setHighlightedActivityId((cur) => (cur === activityId ? null : cur));
+        }, 1800);
+      } else if (!isSnapshotReadOnly) {
+        loadActivityIntoEditor(target, undefined, handleClose);
+      }
+    });
   };
 
   const handleOpenVersion = (activity: Activity, snapshot: ActivityVersionSnapshot) => {
@@ -305,13 +384,23 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
             onCommit={runCommit}
           />
         ) : (
-          <div className="space-y-6 min-w-0">
+          <div className="space-y-4 min-w-0">
             {/* 1. Scenarios section */}
-            <div className="space-y-3 min-w-0">
+            <div className="space-y-2 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
-                  Scenarios ({filteredScenarios.length})
-                </h3>
+                <button
+                  type="button"
+                  aria-expanded={sectionOpen.scenarios}
+                  onClick={() => toggleSection('scenarios')}
+                  className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+                >
+                  {sectionOpen.scenarios ? (
+                    <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>Scenarios ({filteredScenarios.length})</span>
+                </button>
                 <div className="flex items-center gap-1.5">
                   {isBaselineView && customMixIds.length >= 1 && (
                     <button
@@ -345,133 +434,170 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
                 </div>
               </div>
 
-              <SectionFilterBar
-                filters={scenFilters}
-                onChange={setScenFilters}
-                placeholder="Search scenarios…"
-                statusOptions={[
-                  { value: 'all', label: 'All statuses' },
-                  { value: 'committed', label: 'Committed' },
-                  { value: 'saved', label: 'Saved' },
-                ]}
-              />
+              {sectionOpen.scenarios && (
+                <>
+                  <SectionFilterBar
+                    filters={scenFilters}
+                    onChange={setScenFilters}
+                    placeholder="Search scenarios…"
+                    statusOptions={[
+                      { value: 'all', label: 'All statuses' },
+                      { value: 'committed', label: 'Committed' },
+                      { value: 'saved', label: 'Saved' },
+                    ]}
+                  />
 
-              {isLoading ? (
-                <div className="space-y-2.5">
-                  {Array.from({ length: 2 }).map((_, i) => (
-                    <div key={i} className="h-20 bg-surface border border-border rounded-card p-3 animate-pulse" />
-                  ))}
-                </div>
-              ) : filteredScenarios.length === 0 ? (
-                <div className="p-4 text-center text-xs text-text-secondary bg-bg-subtle border border-border rounded-card">
-                  {l.emptyState}
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {filteredScenarios.map((scen) => (
-                    <ScenarioCard
-                      key={scen.id}
-                      scenario={scen}
-                      isActive={Boolean(activeScenario?.id && activeScenario.id === scen.id)}
-                      outdatedItems={getOutdatedItems(scen)}
-                      isUpdating={isUpdating}
-                      readOnly={isSnapshotReadOnly}
-                      readOnlyTooltip={snapshotDisabledTooltip}
-                      onSelect={(s) => {
-                        setDetailScenarioId(s.id);
-                        setMode('detail');
-                      }}
-                      onUpdateItems={handleUpdateOutdatedItems}
-                      onDelete={handleDeleteScenario}
-                    />
-                  ))}
-                </div>
+                  {isLoading ? (
+                    <div className="space-y-1.5">
+                      {Array.from({ length: 2 }).map((_, i) => (
+                        <div key={i} className="h-16 bg-surface border border-border rounded-card p-2.5 animate-pulse" />
+                      ))}
+                    </div>
+                  ) : filteredScenarios.length === 0 ? (
+                    <div className="p-3 text-center text-xs text-text-secondary bg-bg-subtle border border-border rounded-card">
+                      {l.emptyState}
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {filteredScenarios.map((scen) => (
+                        <ScenarioCard
+                          key={scen.id}
+                          scenario={scen}
+                          isActive={Boolean(activeScenario?.id && activeScenario.id === scen.id)}
+                          outdatedItems={getOutdatedItems(scen)}
+                          isUpdating={isUpdating}
+                          readOnly={isSnapshotReadOnly}
+                          readOnlyTooltip={snapshotDisabledTooltip}
+                          onSelect={(s) => {
+                            setDetailScenarioId(s.id);
+                            setMode('detail');
+                          }}
+                          onUpdateItems={handleUpdateOutdatedItems}
+                          onDelete={handleDeleteScenario}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
             {/* 2. Adjustments section */}
-            <div className="pt-4 border-t border-border space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
-                Adjustments ({filteredActivities.length})
-              </h3>
+            <div className="pt-3 border-t border-border space-y-2 min-w-0">
+              <button
+                type="button"
+                aria-expanded={sectionOpen.adjustments}
+                onClick={() => toggleSection('adjustments')}
+                className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+              >
+                {sectionOpen.adjustments ? (
+                  <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>Adjustments ({filteredActivities.length})</span>
+              </button>
 
-              <ActivityFilterBar
-                filters={actFilters}
-                onChange={setActFilters}
-                hierarchyNodes={hierarchyNodes}
-                drivers={drivers}
-                placeholder="Search adjustments…"
-              />
+              {sectionOpen.adjustments && (
+                <>
+                  <ActivityFilterBar
+                    filters={actFilters}
+                    onChange={setActFilters}
+                    hierarchyNodes={hierarchyNodes}
+                    drivers={drivers}
+                    placeholder="Search adjustments…"
+                  />
 
-              {isLoadingActivities ? (
-                <div className="h-20 bg-surface border border-border rounded-card p-3 animate-pulse" />
-              ) : filteredActivities.length === 0 ? (
-                <div className="p-4 text-center text-xs text-text-secondary bg-bg-subtle border border-border rounded-card">
-                  No adjustments match filters.
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {filteredActivities.map((act) => (
-                    <ActivityCard
-                      key={act.id}
-                      activity={act}
-                      drivers={drivers}
-                      nodeById={nodeById}
-                      readOnly={!isBaselineView || isSnapshotReadOnly}
-                      actionsDisabled={isCycleFrozen}
-                      actionsDisabledTooltip={isSnapshotReadOnly ? snapshotDisabledTooltip : labels.activity.convert.disabledCycleFrozen}
-                      onToggleEnabled={handleToggleActivity}
-                      onEdit={handleEditActivity}
-                      onVersions={setVersionsTarget}
-                      onDuplicate={handleDuplicateActivity}
-                      onDelete={handleRequestDeleteActivity}
-                      onConvert={handleConvertAssumption}
-                    />
-                  ))}
-                </div>
+                  {isLoadingActivities ? (
+                    <div className="h-16 bg-surface border border-border rounded-card p-2.5 animate-pulse" />
+                  ) : filteredActivities.length === 0 ? (
+                    <div className="p-3 text-center text-xs text-text-secondary bg-bg-subtle border border-border rounded-card">
+                      No adjustments match filters.
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {filteredActivities.map((act) => (
+                        <ActivityCard
+                          key={act.id}
+                          activity={act}
+                          drivers={drivers}
+                          nodeById={nodeById}
+                          readOnly={!isBaselineView || isSnapshotReadOnly}
+                          actionsDisabled={isCycleFrozen}
+                          actionsDisabledTooltip={isSnapshotReadOnly ? snapshotDisabledTooltip : labels.activity.convert.disabledCycleFrozen}
+                          onToggleEnabled={handleToggleActivity}
+                          onEdit={handleEditActivity}
+                          onVersions={setVersionsTarget}
+                          onDuplicate={handleDuplicateActivity}
+                          onDelete={handleRequestDeleteActivity}
+                          onConvert={handleConvertAssumption}
+                          onViewLinked={handleViewLinkedActivity}
+                          highlighted={highlightedActivityId === act.id}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
             {/* 3. Assumptions (R/O) section */}
-            <div className="pt-4 border-t border-border space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-text-secondary">
-                Assumptions (R/O) ({filteredAdjustments.length})
-              </h3>
+            <div className="pt-3 border-t border-border space-y-2 min-w-0">
+              <button
+                type="button"
+                aria-expanded={sectionOpen.assumptions}
+                onClick={() => toggleSection('assumptions')}
+                className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+              >
+                {sectionOpen.assumptions ? (
+                  <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span>Assumptions (R/O) ({activeAssumptionsCount})</span>
+              </button>
 
-              <ActivityFilterBar
-                filters={adjFilters}
-                onChange={setAdjFilters}
-                hierarchyNodes={hierarchyNodes}
-                drivers={drivers}
-                placeholder="Search assumptions (R/O)…"
-              />
+              {sectionOpen.assumptions && (
+                <>
+                  <ActivityFilterBar
+                    filters={adjFilters}
+                    onChange={setAdjFilters}
+                    hierarchyNodes={hierarchyNodes}
+                    drivers={drivers}
+                    placeholder="Search assumptions (R/O)…"
+                    showConvertedOption
+                  />
 
-              {isLoadingActivities ? (
-                <div className="h-20 bg-surface border border-border rounded-card p-3 animate-pulse" />
-              ) : filteredAdjustments.length === 0 ? (
-                <div className="p-4 text-center text-xs text-text-secondary bg-bg-subtle border border-border rounded-card">
-                  No assumptions (R/O) match filters.
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {filteredAdjustments.map((adj) => (
-                    <ActivityCard
-                      key={adj.id}
-                      activity={adj}
-                      drivers={drivers}
-                      nodeById={nodeById}
-                      readOnly={!isBaselineView || isSnapshotReadOnly}
-                      actionsDisabled={isCycleFrozen}
-                      actionsDisabledTooltip={isSnapshotReadOnly ? snapshotDisabledTooltip : labels.activity.convert.disabledCycleFrozen}
-                      onToggleEnabled={handleToggleActivity}
-                      onEdit={handleEditActivity}
-                      onVersions={setVersionsTarget}
-                      onDuplicate={handleDuplicateActivity}
-                      onDelete={handleRequestDeleteActivity}
-                      onConvert={handleConvertAssumption}
-                    />
-                  ))}
-                </div>
+                  {isLoadingActivities ? (
+                    <div className="h-16 bg-surface border border-border rounded-card p-2.5 animate-pulse" />
+                  ) : visibleAssumptions.length === 0 ? (
+                    <div className="p-3 text-center text-xs text-text-secondary bg-bg-subtle border border-border rounded-card">
+                      No assumptions (R/O) match filters.
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {visibleAssumptions.map((adj) => (
+                        <ActivityCard
+                          key={adj.id}
+                          activity={adj}
+                          drivers={drivers}
+                          nodeById={nodeById}
+                          readOnly={!isBaselineView || isSnapshotReadOnly}
+                          actionsDisabled={isCycleFrozen}
+                          actionsDisabledTooltip={isSnapshotReadOnly ? snapshotDisabledTooltip : labels.activity.convert.disabledCycleFrozen}
+                          onToggleEnabled={handleToggleActivity}
+                          onEdit={handleEditActivity}
+                          onVersions={setVersionsTarget}
+                          onDuplicate={handleDuplicateActivity}
+                          onDelete={handleRequestDeleteActivity}
+                          onConvert={handleConvertAssumption}
+                          onViewLinked={handleViewLinkedActivity}
+                          highlighted={highlightedActivityId === adj.id}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>

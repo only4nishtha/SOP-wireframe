@@ -42,6 +42,7 @@ export interface ActivityFilterState {
   periodTo: string;
   driverId: string;
   status: string;
+  showConverted?: boolean;
 }
 
 export const DEFAULT_ACTIVITY_FILTERS: ActivityFilterState = {
@@ -52,6 +53,7 @@ export const DEFAULT_ACTIVITY_FILTERS: ActivityFilterState = {
   periodTo: '',
   driverId: 'all',
   status: 'all',
+  showConverted: false,
 };
 
 export function countActiveActivityFilters(f: ActivityFilterState): number {
@@ -61,6 +63,7 @@ export function countActiveActivityFilters(f: ActivityFilterState): number {
   if (f.periodFrom || f.periodTo) count += 1;
   if (f.driverId !== 'all') count += 1;
   if (f.status !== 'all') count += 1;
+  if (f.showConverted) count += 1;
   return count;
 }
 

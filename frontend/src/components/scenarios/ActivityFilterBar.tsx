@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react';
 import { DemandDriver, HierarchyNode } from '../../types';
 import { APG_OPTIONS } from '../../constants/hierarchy';
+import { labels } from '../../constants/labels';
 import { MONTHS, YEARS, isPeriodActualized } from '../../utils/dateRange';
 import { HierarchyTreePicker } from '../filters/HierarchyTreePicker';
 import { FilterSelect, SingleFilterSelect } from '../filters/FilterSelect';
@@ -18,6 +19,7 @@ interface ActivityFilterBarProps {
   hierarchyNodes: HierarchyNode[];
   drivers: DemandDriver[];
   placeholder?: string;
+  showConvertedOption?: boolean;
 }
 
 export const ActivityFilterBar: React.FC<ActivityFilterBarProps> = ({
@@ -26,6 +28,7 @@ export const ActivityFilterBar: React.FC<ActivityFilterBarProps> = ({
   hierarchyNodes,
   drivers,
   placeholder = 'Search…',
+  showConvertedOption = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [calendarYear, setCalendarYear] = useState<number>(() =>
@@ -277,6 +280,18 @@ export const ActivityFilterBar: React.FC<ActivityFilterBarProps> = ({
                   onChange={(status) => onChange({ ...filters, status })}
                 />
               </div>
+
+              {showConvertedOption && (
+                <label className="flex items-center gap-2 pt-2 border-t border-border text-xs text-text-primary cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(filters.showConverted)}
+                    onChange={(e) => onChange({ ...filters, showConverted: e.target.checked })}
+                    className="h-3.5 w-3.5 rounded border-border text-primary-700 focus:ring-primary-500 cursor-pointer"
+                  />
+                  <span>{labels.activity.convert.showConverted}</span>
+                </label>
+              )}
             </div>
           )}
         </div>
@@ -325,6 +340,12 @@ export const ActivityFilterBar: React.FC<ActivityFilterBarProps> = ({
             <FilterChip
               label={`Status: ${filters.status === 'enabled' ? 'Enabled' : 'Disabled'}`}
               onRemove={() => onChange({ ...filters, status: 'all' })}
+            />
+          )}
+          {showConvertedOption && filters.showConverted && (
+            <FilterChip
+              label={labels.activity.convert.showConverted}
+              onRemove={() => onChange({ ...filters, showConverted: false })}
             />
           )}
           <button

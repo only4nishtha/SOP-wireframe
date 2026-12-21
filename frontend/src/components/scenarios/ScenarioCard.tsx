@@ -63,7 +63,7 @@ export const ScenarioCard: React.FC<ScenarioCardProps> = ({
           onSelect(scenario);
         }
       }}
-      className={`relative p-3.5 bg-surface border rounded-card shadow-card transition-all cursor-pointer ${
+      className={`relative p-2.5 bg-surface border rounded-card shadow-card transition-all cursor-pointer ${
         isActive
           ? 'border-2 border-primary-700 bg-primary-50'
           : 'border-border hover:border-border-strong hover:shadow-md'
