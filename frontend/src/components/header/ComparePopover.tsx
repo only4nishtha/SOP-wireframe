@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { GitCompare, X, Check, ArrowLeftRight, Search, ChevronDown } from 'lucide-react';
+import { GitCompare, X, Check, ArrowLeftRight, Search, ChevronDown, Info } from 'lucide-react';
 import { useViewStore } from '../../store/viewStore';
 import { useScenarios } from '../../hooks/useScenarios';
 import { useSnapshots } from '../../hooks/useCycle';
@@ -11,10 +11,28 @@ import {
   BASELINE_COMPARE_TOKEN,
   SYSTEM_FORECAST_COMPARE_TOKEN,
   SCENARIO_TOKEN_PREFIX,
+  ACTUALS_TOKEN,
+  ACTUALS_LY_TOKEN,
+  ACTUALS_N1_TOKEN,
+  ACTUALS_N2_TOKEN,
+  ACTUALS_N3_TOKEN,
+  FORECAST_N1_TOKEN,
+  FORECAST_N2_TOKEN,
+  FORECAST_N3_TOKEN,
+  PLAN_TARGET_TOKEN,
+  isActualsCompareToken,
+  isForecastShiftedToken,
+  isPlanTargetToken,
   resolveCompareItemLabel,
 } from '../../utils/compareUtils';
 
-export type CompareTypeId = 'baseline' | 'cycle' | 'scenario';
+export type CompareTypeId =
+  | 'baseline'
+  | 'cycle'
+  | 'scenario'
+  | 'actuals'
+  | 'forecastShifted'
+  | 'planTarget';
 
 interface CompareTypeDef {
   id: CompareTypeId;
@@ -39,6 +57,15 @@ function inferCompareType(token: string): CompareTypeId {
   }
   if (token.startsWith(SCENARIO_TOKEN_PREFIX)) {
     return 'scenario';
+  }
+  if (isActualsCompareToken(token)) {
+    return 'actuals';
+  }
+  if (isForecastShiftedToken(token)) {
+    return 'forecastShifted';
+  }
+  if (isPlanTargetToken(token)) {
+    return 'planTarget';
   }
   return 'cycle';
 }
@@ -461,8 +488,20 @@ export const ComparePopover: React.FC = () => {
             : `${l.typeScenario} (${l.noOtherScenarios})`,
         disabled: uncommittedScenarios.length === 0,
       },
+      { id: 'actuals', label: l.typeActuals },
+      { id: 'forecastShifted', label: l.typeForecastShifted },
+      { id: 'planTarget', label: l.typePlanTarget },
     ],
-    [l.typeBaseline, l.typeForecastCycle, l.typeScenario, l.noOtherScenarios, uncommittedScenarios.length]
+    [
+      l.typeBaseline,
+      l.typeForecastCycle,
+      l.typeScenario,
+      l.typeActuals,
+      l.typeForecastShifted,
+      l.typePlanTarget,
+      l.noOtherScenarios,
+      uncommittedScenarios.length,
+    ]
   );
 
   const viewedCycleToken = useMemo(() => {
@@ -520,13 +559,50 @@ export const ComparePopover: React.FC = () => {
     }));
   }, [uncommittedScenarios]);
 
+  const actualsOptions = useMemo<CompareOption[]>(
+    () => [
+      { value: ACTUALS_TOKEN, label: l.actualsCurrent, type: 'actuals' },
+      { value: ACTUALS_LY_TOKEN, label: l.actualsLastYear, type: 'actuals' },
+      { value: ACTUALS_N1_TOKEN, label: l.actualsShift(1), type: 'actuals' },
+      { value: ACTUALS_N2_TOKEN, label: l.actualsShift(2), type: 'actuals' },
+      { value: ACTUALS_N3_TOKEN, label: l.actualsShift(3), type: 'actuals' },
+    ],
+    [l]
+  );
+
+  const forecastShiftedOptions = useMemo<CompareOption[]>(
+    () => [
+      { value: FORECAST_N1_TOKEN, label: l.forecastShift(1), type: 'forecastShifted' },
+      { value: FORECAST_N2_TOKEN, label: l.forecastShift(2), type: 'forecastShifted' },
+      { value: FORECAST_N3_TOKEN, label: l.forecastShift(3), type: 'forecastShifted' },
+    ],
+    [l]
+  );
+
+  const planTargetOptions = useMemo<CompareOption[]>(
+    () => [
+      { value: PLAN_TARGET_TOKEN, label: l.planTargetAop, type: 'planTarget' },
+    ],
+    [l]
+  );
+
   const optionsByType = useMemo<Record<CompareTypeId, CompareOption[]>>(
     () => ({
       baseline: baselineOptions,
       cycle: cycleOptions,
       scenario: scenarioOptions,
+      actuals: actualsOptions,
+      forecastShifted: forecastShiftedOptions,
+      planTarget: planTargetOptions,
     }),
-    [baselineOptions, cycleOptions, scenarioOptions]
+    [
+      baselineOptions,
+      cycleOptions,
+      scenarioOptions,
+      actualsOptions,
+      forecastShiftedOptions,
+      planTargetOptions,
+    ]
   );
 
   const [typeA, setTypeA] = useState<CompareTypeId>('cycle');
@@ -585,7 +661,15 @@ export const ComparePopover: React.FC = () => {
       )
     : l.button;
 
-  const canApply = Boolean(draftA && draftB && draftA !== draftB);
+  const disabledPairReason = useMemo(() => {
+    if (!draftA || !draftB) return null;
+    if (draftA === draftB) return l.impossibleSameSeries;
+    if (draftA === ACTUALS_TOKEN && draftB === ACTUALS_TOKEN) return l.impossibleActualsPair;
+    if (isPlanTargetToken(draftA) && isPlanTargetToken(draftB)) return l.impossiblePlanTargetPair;
+    return null;
+  }, [draftA, draftB, l.impossibleSameSeries, l.impossibleActualsPair, l.impossiblePlanTargetPair]);
+
+  const canApply = Boolean(draftA && draftB && !disabledPairReason);
 
   const handleTypeAChange = (nextType: CompareTypeId) => {
     setTypeA(nextType);
@@ -691,7 +775,18 @@ export const ComparePopover: React.FC = () => {
         >
           {/* Header */}
           <div className="px-4 py-3 border-b border-border flex items-center justify-between shrink-0">
-            <h2 className="text-sm font-bold text-text-primary">{l.title}</h2>
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-sm font-bold text-text-primary">{l.title}</h2>
+              <Tooltip content={l.shiftTooltip}>
+                <button
+                  type="button"
+                  aria-label={l.shiftTooltip}
+                  className="p-0.5 rounded-full text-text-secondary hover:text-text-primary transition-colors cursor-help"
+                >
+                  <Info className="w-3.5 h-3.5" />
+                </button>
+              </Tooltip>
+            </div>
             <button
               type="button"
               onClick={() => setCompareOpen(false)}
@@ -774,6 +869,11 @@ export const ComparePopover: React.FC = () => {
                 l={l}
               />
             </div>
+            {disabledPairReason && (
+              <p className="text-[11px] font-medium text-warning bg-warning-bg/60 border border-warning/30 rounded px-2.5 py-1.5">
+                {disabledPairReason}
+              </p>
+            )}
           </div>
 
           {/* Footer */}

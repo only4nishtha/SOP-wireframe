@@ -6,6 +6,49 @@ export const SCENARIO_TOKEN_PREFIX = 'scenario:';
 export const BASELINE_COMPARE_TOKEN = 'scenario:baseline';
 export const SYSTEM_FORECAST_COMPARE_TOKEN = 'scenario:system';
 
+export const ACTUALS_TOKEN = 'actuals:current';
+export const ACTUALS_LY_TOKEN = 'actuals:ly';
+export const ACTUALS_N1_TOKEN = 'actuals:n-1';
+export const ACTUALS_N2_TOKEN = 'actuals:n-2';
+export const ACTUALS_N3_TOKEN = 'actuals:n-3';
+
+export const FORECAST_N1_TOKEN = 'forecast:n-1';
+export const FORECAST_N2_TOKEN = 'forecast:n-2';
+export const FORECAST_N3_TOKEN = 'forecast:n-3';
+
+export const PLAN_TARGET_TOKEN = 'plan:aop';
+
+export function isActualsCompareToken(token?: string | null): boolean {
+  if (!token) return false;
+  const lower = token.trim().toLowerCase();
+  return lower.startsWith('actuals:') || lower === 'actuals';
+}
+
+export function isForecastShiftedToken(token?: string | null): boolean {
+  if (!token) return false;
+  return token.trim().toLowerCase().startsWith('forecast:n-');
+}
+
+export function isPlanTargetToken(token?: string | null): boolean {
+  if (!token) return false;
+  const lower = token.trim().toLowerCase();
+  return lower === PLAN_TARGET_TOKEN || lower === 'plan:target' || lower === 'aop';
+}
+
+export function isSpecialCompareToken(token?: string | null): boolean {
+  return (
+    isActualsCompareToken(token) ||
+    isForecastShiftedToken(token) ||
+    isPlanTargetToken(token)
+  );
+}
+
+export function isCycleCompareToken(token?: string | null): boolean {
+  if (!token) return false;
+  if (isScenarioCompareToken(token) || isSpecialCompareToken(token)) return false;
+  return token === labels.header.compare.defaultCycle || Boolean(getSnapshotById(token));
+}
+
 export function isScenarioCompareToken(token?: string | null): boolean {
   if (!token) return false;
   const lower = token.trim().toLowerCase();
@@ -44,6 +87,14 @@ export function resolveCompareBaseParams(
   }
 
   const baseToken = compare.a || viewedSnapshotId || labels.header.compare.defaultCycle;
+  if (isSpecialCompareToken(baseToken)) {
+    return {
+      snapshotId: viewedSnapshotId,
+      planningCycle: viewedSnapshotId || viewedPlanningCycle,
+      scenarioId: viewedScenarioId,
+    };
+  }
+
   if (isScenarioCompareToken(baseToken)) {
     return {
       snapshotId: undefined,
@@ -83,6 +134,33 @@ export function resolveCompareItemLabel(
     return snap.frozen
       ? snap.label
       : `${snap.label} (${labels.header.compare.currentBadge})`;
+  }
+  if (token === ACTUALS_TOKEN || token.toLowerCase() === 'actuals') {
+    return labels.header.compare.actualsCurrent;
+  }
+  if (token === ACTUALS_LY_TOKEN) {
+    return labels.header.compare.actualsLastYear;
+  }
+  if (token === ACTUALS_N1_TOKEN) {
+    return labels.header.compare.actualsShift(1);
+  }
+  if (token === ACTUALS_N2_TOKEN) {
+    return labels.header.compare.actualsShift(2);
+  }
+  if (token === ACTUALS_N3_TOKEN) {
+    return labels.header.compare.actualsShift(3);
+  }
+  if (token === FORECAST_N1_TOKEN) {
+    return labels.header.compare.forecastShift(1);
+  }
+  if (token === FORECAST_N2_TOKEN) {
+    return labels.header.compare.forecastShift(2);
+  }
+  if (token === FORECAST_N3_TOKEN) {
+    return labels.header.compare.forecastShift(3);
+  }
+  if (token === PLAN_TARGET_TOKEN || isPlanTargetToken(token)) {
+    return labels.header.compare.planTargetAop;
   }
   if (isScenarioCompareToken(token)) {
     const scenId = getScenarioIdFromCompareToken(token);
