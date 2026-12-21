@@ -114,7 +114,7 @@ export class KpiRepository {
             };
           }
           const delta = Math.round(sumB - sumA);
-          const pctChange = sumA !== 0 ? +(((sumB - sumA) / Math.abs(sumA)) * 100).toFixed(1) : 0;
+          const pctChange = sumA !== 0 ? +(((sumB - sumA) / Math.abs(sumA)) * 100).toFixed(1) : null;
           return {
             ...itemA,
             compareValue: sumB,
@@ -285,18 +285,23 @@ export class KpiRepository {
       return label;
     };
 
+    const getPeriodValue = (g: typeof groups[number], p: typeof activePeriods[number]) =>
+      p.isActual
+        ? (g.periodActuals[p.label] || g.periodForecast[p.label] || 0)
+        : (g.periodForecast[p.label] || 0);
+
     let growthPrev: number | null = null;
     let growthPrevRo: number | null = null;
     let prevPeriodBenchmark: string | undefined;
     if (activePeriods.length >= 2) {
       const currP = activePeriods[activePeriods.length - 1];
       const prevP = activePeriods[activePeriods.length - 2];
-      const currVal = groups.reduce((s, g) => s + (g.periodForecast[currP.label] || 0), 0);
-      const prevVal = groups.reduce((s, g) => s + (g.periodForecast[prevP.label] || 0), 0);
+      const currVal = groups.reduce((s, g) => s + getPeriodValue(g, currP), 0);
+      const prevVal = groups.reduce((s, g) => s + getPeriodValue(g, prevP), 0);
       const currOpp = groups.reduce((s, g) => s + (g.periodOpportunity[currP.label] || 0), 0);
       const currRisk = groups.reduce((s, g) => s + (g.periodRisk[currP.label] || 0), 0);
 
-      if (prevVal > 0) {
+      if (prevVal > 0 && currVal > 0) {
         growthPrev = +(((currVal - prevVal) / prevVal) * 100).toFixed(1);
         growthPrevRo = +((((currVal + currOpp + currRisk) - prevVal) / prevVal) * 100).toFixed(1);
         prevPeriodBenchmark = `vs ${formatBenchmarkPeriod(prevP.label)}`;
@@ -313,11 +318,11 @@ export class KpiRepository {
           planningCycle: params.planningCycle,
           snapshotId: params.snapshotId,
         });
-        const currVal = groups.reduce((s, g) => s + (g.periodForecast[currP.label] || 0), 0);
-        const prevVal = prevGroups.reduce((s, g) => s + (g.periodForecast[prevP.label] || 0), 0);
+        const currVal = groups.reduce((s, g) => s + getPeriodValue(g, currP), 0);
+        const prevVal = prevGroups.reduce((s, g) => s + getPeriodValue(g, prevP), 0);
         const currOpp = groups.reduce((s, g) => s + (g.periodOpportunity[currP.label] || 0), 0);
         const currRisk = groups.reduce((s, g) => s + (g.periodRisk[currP.label] || 0), 0);
-        if (prevVal > 0) {
+        if (prevVal > 0 && currVal > 0) {
           growthPrev = +(((currVal - prevVal) / prevVal) * 100).toFixed(1);
           growthPrevRo = +((((currVal + currOpp + currRisk) - prevVal) / prevVal) * 100).toFixed(1);
           prevPeriodBenchmark = `vs ${formatBenchmarkPeriod(prevP.label)}`;

@@ -101,6 +101,7 @@ export const labels = {
 
     compare: {
       button: 'Compare',
+      activeButton: 'Compare on',
       title: 'Compare',
       ariaLabel: 'Compare planning cycles or scenarios',
       exit: 'Exit compare mode',
@@ -109,6 +110,12 @@ export const labels = {
       compareWithColumn: 'Compare with',
       baseTag: 'A',
       compareWithTag: 'B',
+      typeLabel: 'Type',
+      itemLabel: 'Item',
+      typeForecastCycle: 'Forecast cycle',
+      typeScenario: 'Scenario',
+      selectItemPlaceholder: 'Select…',
+      searchItemPlaceholder: 'Search…',
       searchPlaceholder: 'Search cycles or scenarios…',
       forecastCyclesGroup: 'Forecast cycles',
       scenariosGroup: 'Scenarios',

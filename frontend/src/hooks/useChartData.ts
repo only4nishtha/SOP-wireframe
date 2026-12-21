@@ -401,7 +401,7 @@ export function useChartData(
             forecast,
             bestCase,
             worstCase,
-            seriesA: p.seriesA !== undefined ? p.seriesA + periodFcst : undefined,
+            seriesA: p.seriesA !== undefined && p.seriesA !== null ? p.seriesA + periodFcst : p.seriesA,
           };
         }),
       }
