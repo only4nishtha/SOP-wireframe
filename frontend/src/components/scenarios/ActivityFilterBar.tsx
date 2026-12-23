@@ -429,10 +429,18 @@ export const ActivityFilterBar: React.FC<ActivityFilterBarProps> = ({
     [drivers]
   );
 
+  const { drawerSection: dl } = labels.activity;
+
   const statusOptions = [
     { value: 'all', label: 'All statuses' },
     { value: 'enabled', label: 'Enabled' },
     { value: 'disabled', label: 'Disabled' },
+  ];
+
+  const typeOptions = [
+    { value: 'all', label: dl.filterTypeAll },
+    { value: 'risk', label: dl.typeRisk },
+    { value: 'opportunity', label: dl.typeOpportunity },
   ];
 
   const nodeById = useMemo(
@@ -539,8 +547,8 @@ export const ActivityFilterBar: React.FC<ActivityFilterBarProps> = ({
                 onChange={(periodFrom, periodTo) => onChange({ ...filters, periodFrom, periodTo })}
               />
 
-              {/* Demand driver & Status */}
-              <div className="grid grid-cols-2 gap-2">
+              {/* Demand driver, Status & Type */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <SingleFilterSelect
                   label="Demand driver"
                   options={driverOptions}
@@ -553,6 +561,14 @@ export const ActivityFilterBar: React.FC<ActivityFilterBarProps> = ({
                   value={filters.status}
                   onChange={(status) => onChange({ ...filters, status })}
                 />
+                <div className="sm:col-span-2">
+                  <SingleFilterSelect
+                    label={dl.filterTypeLabel}
+                    options={typeOptions}
+                    value={filters.roType}
+                    onChange={(roType) => onChange({ ...filters, roType })}
+                  />
+                </div>
               </div>
 
               {showConvertedOption && (
@@ -614,6 +630,12 @@ export const ActivityFilterBar: React.FC<ActivityFilterBarProps> = ({
             <FilterChip
               label={`Status: ${filters.status === 'enabled' ? 'Enabled' : 'Disabled'}`}
               onRemove={() => onChange({ ...filters, status: 'all' })}
+            />
+          )}
+          {filters.roType !== 'all' && (
+            <FilterChip
+              label={`${dl.filterTypeLabel}: ${filters.roType === 'risk' ? dl.typeRisk : dl.typeOpportunity}`}
+              onRemove={() => onChange({ ...filters, roType: 'all' })}
             />
           )}
           {showConvertedOption && filters.showConverted && (

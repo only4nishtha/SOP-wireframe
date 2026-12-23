@@ -34,6 +34,8 @@ export function getDriverIcon(driverId?: DemandDriverId) {
   }
 }
 
+export type ActivityRoType = 'risk' | 'opportunity' | 'mixed';
+
 export interface ActivityFilterState {
   search: string;
   nodeIds: string[];
@@ -42,6 +44,7 @@ export interface ActivityFilterState {
   periodTo: string;
   driverId: string;
   status: string;
+  roType: string;
   showConverted?: boolean;
 }
 
@@ -53,6 +56,7 @@ export const DEFAULT_ACTIVITY_FILTERS: ActivityFilterState = {
   periodTo: '',
   driverId: 'all',
   status: 'all',
+  roType: 'all',
   showConverted: false,
 };
 
@@ -63,8 +67,73 @@ export function countActiveActivityFilters(f: ActivityFilterState): number {
   if (f.periodFrom || f.periodTo) count += 1;
   if (f.driverId !== 'all') count += 1;
   if (f.status !== 'all') count += 1;
+  if (f.roType && f.roType !== 'all') count += 1;
   if (f.showConverted) count += 1;
   return count;
+}
+
+export function getActivityRoType(activity: Activity): ActivityRoType {
+  if (activity.leafDeltas && activity.leafDeltas.length > 0) {
+    let hasRisk = false;
+    let hasOpp = false;
+    for (const ld of activity.leafDeltas) {
+      if (ld.roType === 'risk') {
+        hasRisk = true;
+      } else if (ld.roType === 'opportunity') {
+        hasOpp = true;
+      } else if (ld.deltaUnits < 0) {
+        hasRisk = true;
+      } else if (ld.deltaUnits > 0) {
+        hasOpp = true;
+      }
+      if (hasRisk && hasOpp) return 'mixed';
+    }
+    if (hasRisk) return 'risk';
+    if (hasOpp) return 'opportunity';
+  }
+
+  if (activity.roType === 'risk' || activity.roType === 'opportunity') {
+    return activity.roType;
+  }
+
+  if (activity.uplift && activity.uplift.mode !== 'new_value') {
+    let hasRisk = false;
+    let hasOpp = false;
+    const inspect = (v: number) => {
+      if (v < 0) hasRisk = true;
+      else if (v > 0) hasOpp = true;
+    };
+    if (activity.uplift.byRow) {
+      for (const row of Object.values(activity.uplift.byRow)) {
+        if (row.sameInAllPeriods && row.uniformValue !== undefined) {
+          inspect(row.uniformValue);
+        } else if (row.byPeriod) {
+          for (const v of Object.values(row.byPeriod)) inspect(v);
+        }
+        if (hasRisk && hasOpp) return 'mixed';
+      }
+    }
+    if (!hasRisk && !hasOpp && activity.uplift.byPeriod) {
+      for (const v of Object.values(activity.uplift.byPeriod)) {
+        inspect(v);
+        if (hasRisk && hasOpp) return 'mixed';
+      }
+    }
+    if (hasRisk) return 'risk';
+    if (hasOpp) return 'opportunity';
+  }
+
+  const u = activity.totalUpliftUnits ?? 0;
+  const p = activity.totalUpliftPct ?? 0;
+  return u < 0 || (u === 0 && p < 0) ? 'risk' : 'opportunity';
+}
+
+export function getActivityLikelihood(activity: Activity): number {
+  const raw = activity.likelihood;
+  if (raw === undefined || raw === null || !Number.isFinite(Number(raw))) {
+    return 100;
+  }
+  return Math.round(Math.min(100, Math.max(0, Number(raw))));
 }
 
 /** Parse month label like "Apr 26" or "Apr 2026" to comparable YYYY*12+M integer. */
@@ -169,6 +238,7 @@ export function filterActivities(
     if (f.driverId !== 'all' && !a.driverIds.includes(f.driverId as any)) return false;
     if (f.status === 'enabled' && !a.enabled) return false;
     if (f.status === 'disabled' && a.enabled) return false;
+    if (f.roType && f.roType !== 'all' && getActivityRoType(a) !== f.roType) return false;
     if (!matchesHierarchyScope(a.scope?.nodeIds || [], f.nodeIds, nodeById)) return false;
     if (!matchesApgScope(a.scope?.apgs || [], f.apgs)) return false;
     if (!matchesPeriodScope(a.scope?.monthRange, f.periodFrom, f.periodTo)) return false;

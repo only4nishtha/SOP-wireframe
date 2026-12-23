@@ -7,6 +7,8 @@ import {
   formatImpact,
   formatPeriodRange,
   formatProductScope,
+  getActivityLikelihood,
+  getActivityRoType,
   getDriverIcon,
 } from './activityHelpers';
 
@@ -161,6 +163,15 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
     activity.scope?.monthRange?.to
   );
   const impact = formatImpact(activity.totalUpliftUnits, activity.totalUpliftPct);
+  const roType = getActivityRoType(activity);
+  const likelihood = getActivityLikelihood(activity);
+  const typeChip =
+    roType === 'risk'
+      ? { label: l.typeRisk, className: 'bg-negative-bg text-negative border-negative/30' }
+      : roType === 'mixed'
+        ? { label: l.typeMixed, className: 'bg-warning-bg text-warning border-warning/30' }
+        : { label: l.typeOpportunity, className: 'bg-positive-bg text-positive border-positive/30' };
+  const statusLabel = isAssumption ? l.statusOpen : l.statusApplied;
   const driverId = activity.driverIds?.[0];
   const driverLabel = driverId ? driverMap.get(driverId) || driverId : null;
   const DriverIcon = driverId ? getDriverIcon(driverId) : null;
@@ -235,9 +246,14 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
         </div>
       )}
 
-      {/* Row 3: Driver chip + amount on left (never truncate amount); Edit + overflow menu on right */}
-      <div className="flex items-center justify-between gap-2 min-w-0 pt-0.5">
+      {/* Row 3: Type chip, driver chip, amount, likelihood, status on left; Edit + overflow menu on right */}
+      <div className="flex items-end justify-between gap-2 min-w-0 pt-0.5">
         <div className="min-w-0 flex-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+          <span
+            className={`inline-flex items-center px-1.5 py-0.5 text-[10px] font-semibold leading-none rounded border whitespace-nowrap shrink-0 ${typeChip.className}`}
+          >
+            {typeChip.label}
+          </span>
           {driverLabel && DriverIcon && (
             <span
               className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-medium rounded bg-bg-subtle text-text-secondary border border-border min-w-0 max-w-full"
@@ -249,11 +265,17 @@ export const ActivityCard: React.FC<ActivityCardProps> = ({
           )}
           <span
             className={`text-[11px] font-semibold whitespace-nowrap shrink-0 ${
-              impact.isNegative ? 'text-negative' : 'text-emerald-700'
+              impact.isNegative ? 'text-negative' : 'text-positive'
             }`}
             title={impact.text}
           >
             {impact.text}
+          </span>
+          <span className="text-[10px] text-text-secondary whitespace-nowrap shrink-0 tabular-nums">
+            {l.likelihood(likelihood)}
+          </span>
+          <span className="text-[10px] font-medium text-text-secondary whitespace-nowrap shrink-0">
+            {statusLabel}
           </span>
         </div>
 
