@@ -44,6 +44,16 @@ export default {
           DEFAULT: 'var(--color-warning)',   // #A66A00
           bg:      'var(--color-warning-bg)', // #FFF3D6
         },
+        status: {
+          amber: {
+            DEFAULT: 'var(--color-status-amber)',
+            bg:      'var(--color-status-amber-bg)',
+          },
+          red: {
+            DEFAULT: 'var(--color-status-red)',
+            bg:      'var(--color-status-red-bg)',
+          },
+        },
 
         // ─── Legacy aliases kept so existing classnames still resolve ──
         // (components still use these; remove once fully migrated)

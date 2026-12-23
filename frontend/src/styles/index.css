@@ -57,6 +57,10 @@
     --color-negative-bg: #FCEBE9;
     --color-warning: #A66A00;
     --color-warning-bg: #FFF3D6;
+    --color-status-amber: var(--color-warning);
+    --color-status-amber-bg: var(--color-warning-bg);
+    --color-status-red: var(--color-negative);
+    --color-status-red-bg: var(--color-negative-bg);
 
     /* ── Chart palette (APG + semantic) ────────────────────── */
     /* Customer groups / APGs, in order: */

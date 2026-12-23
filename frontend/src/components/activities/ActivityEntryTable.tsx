@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertOctagon,
   AlertTriangle,
   Briefcase,
   Check,
@@ -33,6 +34,12 @@ import {
   ProductLevelNum,
 } from '../../types';
 import { LEVELS, LEVEL_MAP } from '../../constants/hierarchy';
+import {
+  ENTRY_CHANGE_RAG_THRESHOLDS,
+  EntryChangeRag,
+  formatEntryRagTooltip,
+  getEntryChangeRag,
+} from '../../constants/entryThresholds';
 import { labels } from '../../constants/labels';
 import { useViewStore } from '../../store/viewStore';
 import { useUiStore } from '../../store/uiStore';
@@ -80,7 +87,7 @@ interface InlineNumberCellProps {
   displayText: string;
   title?: string;
   disabled?: boolean;
-  highlight?: 'positive' | 'negative' | 'overridden' | 'none';
+  highlight?: 'overridden' | EntryChangeRag;
   hasIndicator?: boolean;
   onCommit: (nextVal: number) => void;
   onRevert?: () => void;
@@ -105,13 +112,33 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
     }
   }, [rawInputValue, focused]);
 
+  const ragCue =
+    highlight === 'red' ? (
+      <>
+        <AlertOctagon className="w-3 h-3 shrink-0" aria-hidden="true" />
+        <span className="sr-only"> (Red: over {ENTRY_CHANGE_RAG_THRESHOLDS.redPct}% change)</span>
+      </>
+    ) : highlight === 'amber' ? (
+      <>
+        <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
+        <span className="sr-only"> (Amber: over {ENTRY_CHANGE_RAG_THRESHOLDS.amberPct}% change)</span>
+      </>
+    ) : null;
+
   if (disabled) {
+    const disabledCls =
+      highlight === 'red'
+        ? 'bg-status-red-bg border border-status-red text-status-red font-semibold'
+        : highlight === 'amber'
+          ? 'bg-status-amber-bg border border-status-amber text-status-amber font-semibold'
+          : 'text-text-secondary';
     return (
       <span
         title={title}
-        className="block px-1.5 py-1 text-xs tabular-nums text-text-secondary text-right select-none"
+        className={`flex items-center justify-end gap-1 px-1.5 py-1 rounded text-xs tabular-nums text-right select-none ${disabledCls}`}
       >
-        {displayText}
+        {ragCue}
+        <span>{displayText}</span>
       </span>
     );
   }
@@ -135,12 +162,12 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
   };
 
   const bgCls =
-    highlight === 'overridden'
-      ? 'bg-primary-50 border-primary-500 text-primary-900 font-semibold'
-      : highlight === 'positive'
-        ? 'bg-[#F0FAF5] border-positive/40 text-positive font-semibold'
-        : highlight === 'negative'
-          ? 'bg-[#FDF3F2] border-negative/40 text-negative font-semibold'
+    highlight === 'red'
+      ? 'bg-status-red-bg border-status-red text-status-red font-semibold'
+      : highlight === 'amber'
+        ? 'bg-status-amber-bg border-status-amber text-status-amber font-semibold'
+        : highlight === 'overridden'
+          ? 'bg-primary-50 border-primary-500 text-primary-900 font-semibold'
           : 'bg-surface border-border text-text-primary';
 
   if (!focused) {
@@ -157,9 +184,10 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
           setDraft(String(Number(rawInputValue.toFixed(4))));
           setFocused(true);
         }}
-        className={`relative w-full min-w-[68px] h-8 px-1.5 flex items-center justify-end text-xs text-right tabular-nums rounded border cursor-text hover:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30 ${bgCls}`}
+        className={`relative w-full min-w-[76px] h-8 px-1.5 flex items-center justify-end gap-1 text-xs text-right tabular-nums rounded border cursor-text hover:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30 ${bgCls}`}
       >
-        {displayText}
+        {ragCue}
+        <span>{displayText}</span>
         {hasIndicator && (
           <span className="absolute top-0.5 left-0.5 w-1.5 h-1.5 rounded-full bg-primary-600 pointer-events-none" />
         )}
@@ -422,6 +450,22 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   }, [previewData, entryLevel]);
 
   const periods = useMemo(() => previewData?.periods || [], [previewData]);
+
+  const { totalPctChange, totalRag } = useMemo(() => {
+    let baseSum = 0;
+    let deltaSum = 0;
+    for (const r of rows) {
+      for (const p of periods) {
+        baseSum += r.baseByPeriod[p] || 0;
+        deltaSum += r.deltaByPeriod[p] || 0;
+      }
+    }
+    const pct = baseSum !== 0 && deltaSum !== 0 ? (deltaSum / baseSum) * 100 : null;
+    return {
+      totalPctChange: pct,
+      totalRag: deltaSum !== 0 ? getEntryChangeRag(pct) : ('none' as EntryChangeRag),
+    };
+  }, [rows, periods]);
 
   const tableScale: TableScale = useMemo(() => {
     let maxAbs = 0;
@@ -870,6 +914,28 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
           <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-surface text-text-secondary border border-border whitespace-nowrap">
             {labels.table.scaleChip.format(measure, tableScale.key)}
           </span>
+          {rows.length > 0 && (
+            <span
+              title={formatEntryRagTooltip(totalPctChange)}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap tabular-nums shrink-0 ${
+                totalRag === 'red'
+                  ? 'bg-status-red-bg text-status-red border-status-red'
+                  : totalRag === 'amber'
+                    ? 'bg-status-amber-bg text-status-amber border-status-amber'
+                    : 'bg-surface text-text-secondary border-border font-medium'
+              }`}
+            >
+              {totalRag === 'red' && <AlertOctagon className="w-3 h-3 shrink-0" aria-hidden="true" />}
+              {totalRag === 'amber' && <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />}
+              <span>
+                Total:{' '}
+                {totalPctChange === null
+                  ? '0.0%'
+                  : `${totalPctChange > 0 ? '+' : ''}${totalPctChange.toFixed(1)}%`}
+                {totalRag === 'red' ? ' · Red' : totalRag === 'amber' ? ' · Amber' : ''}
+              </span>
+            </span>
+          )}
           {isOverrideLevel && (
             <span className="px-2 py-0.5 rounded-full text-[11px] font-medium border bg-amber-50 text-amber-900 border-amber-300 whitespace-nowrap">
               Override: {LEVEL_MAP[productLevel]?.label}
@@ -1124,24 +1190,28 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                           </td>
                         )}
 
-                        {sameInAllPeriods && !isReadOnlyLevel && (
-                          <td className="py-1 px-2 bg-primary-50/40 border-r border-border text-right">
-                            <InlineNumberCell
-                              rawInputValue={scaleInputForCell(uniformRawVal, isUniformPct)}
-                              displayText={uniformDisplay}
-                              title={`Base avg: ${formatNum(avgBase)}`}
-                              highlight={
-                                avgDelta > 0 ? 'positive' : avgDelta < 0 ? 'negative' : 'none'
-                              }
-                              onCommit={(val) => {
-                                const nextVal = unscaleInputFromCell(val, isUniformPct);
-                                return isEntryLevel
-                                  ? handleEntryRowUniformChange(row, nextVal)
-                                  : handleOverrideUniformChange(row, nextVal);
-                              }}
-                            />
-                          </td>
-                        )}
+                        {sameInAllPeriods && !isReadOnlyLevel && (() => {
+                          const uniformPctChange =
+                            avgDelta !== 0 && avgBase !== 0 ? (avgDelta / avgBase) * 100 : null;
+                          const uniformRag =
+                            avgDelta !== 0 ? getEntryChangeRag(uniformPctChange) : 'none';
+                          return (
+                            <td className="py-1 px-2 bg-primary-50/40 border-r border-border text-right">
+                              <InlineNumberCell
+                                rawInputValue={scaleInputForCell(uniformRawVal, isUniformPct)}
+                                displayText={uniformDisplay}
+                                title={`Base avg: ${formatNum(avgBase)} | ${formatEntryRagTooltip(uniformPctChange)}`}
+                                highlight={uniformRag}
+                                onCommit={(val) => {
+                                  const nextVal = unscaleInputFromCell(val, isUniformPct);
+                                  return isEntryLevel
+                                    ? handleEntryRowUniformChange(row, nextVal)
+                                    : handleOverrideUniformChange(row, nextVal);
+                                }}
+                              />
+                            </td>
+                          );
+                        })()}
 
                         {(isEntryLevel || reconciliation.hasMismatch) && (
                           <td className="py-1 px-2 text-right whitespace-nowrap border-r border-border">
@@ -1210,12 +1280,15 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                                   isEntryLevel && inputMode === 'pct' ? storedCellVal : undefined
                                 );
 
-                          const highlight = isOverridden
-                            ? 'overridden'
-                            : delta > 0
-                              ? 'positive'
-                              : delta < 0
-                                ? 'negative'
+                          const cellPctChange =
+                            delta !== 0 && base !== 0 ? (delta / base) * 100 : null;
+                          const cellRag =
+                            delta !== 0 ? getEntryChangeRag(cellPctChange) : 'none';
+                          const highlight: 'overridden' | EntryChangeRag =
+                            cellRag !== 'none'
+                              ? cellRag
+                              : isOverridden
+                                ? 'overridden'
                                 : 'none';
 
                           return (
@@ -1227,7 +1300,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                                   disabled={cellDisabled}
                                   highlight={highlight}
                                   hasIndicator={isOverridden}
-                                  title={`Base: ${formatNum(base)} | Change: ${formatNum(delta, true)} | Result: ${formatNum(result)}`}
+                                  title={`Base: ${formatNum(base)} | Change: ${formatNum(delta, true)} | Result: ${formatNum(result)} | ${formatEntryRagTooltip(cellPctChange)}`}
                                   onCommit={(val) => {
                                     const nextVal = unscaleInputFromCell(val, isCellPct);
                                     return isEntryLevel
