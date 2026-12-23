@@ -727,53 +727,96 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
               )}
               {changePctError && <p className="text-xs text-negative mt-1">{changePctError}</p>}
 
-              {kind === 'adjustment' && (
-                <p className="mt-2 flex flex-wrap items-baseline gap-x-1.5 text-xs leading-5">
-                  <span className="text-text-secondary">{l.weightedImpactLabel}</span>
-                  <span
-                    className={`font-semibold tabular-nums ${
-                      weightedImpact === null
-                        ? 'text-text-secondary'
-                        : weightedImpact > 0
-                          ? 'text-positive'
-                          : weightedImpact < 0
-                            ? 'text-negative'
-                            : 'text-text-primary'
-                    }`}
-                  >
-                    {weightedImpact === null
-                      ? '—'
-                      : weightedImpact > 0
-                        ? `+${weightedImpact.toFixed(1)}%`
-                        : weightedImpact < 0
-                          ? `−${Math.abs(weightedImpact).toFixed(1)}%`
-                          : '0.0%'}
-                  </span>
-                </p>
-              )}
+              {kind === 'adjustment' && parsedSignedPct !== null && parsedSignedPct !== 0 && (() => {
+                const isPositive = parsedSignedPct > 0;
+                const isNegative = parsedSignedPct < 0;
+                const toneClass = isPositive
+                  ? 'text-positive'
+                  : isNegative
+                    ? 'text-negative'
+                    : 'text-text-primary';
+                const bgClass = isPositive
+                  ? 'bg-positive-bg'
+                  : isNegative
+                    ? 'bg-negative-bg'
+                    : 'bg-bg-subtle';
+                const formatSignedPct = (val: number) =>
+                  val > 0
+                    ? `+${val.toFixed(1)}%`
+                    : val < 0
+                      ? `−${Math.abs(val).toFixed(1)}%`
+                      : '0.0%';
+                const formatSignedVol = (val: number) => {
+                  const formatted = formatCompactNumber(val, { measure, currency, withSign: true }).replace(/^-/, '−');
+                  return `${formatted}${measure !== 'value' ? ` ${measureUnitLabel}` : ''}`;
+                };
+                const weightedDelta =
+                  previewDelta !== null && parsedLikelihood !== null
+                    ? previewDelta * (parsedLikelihood / 100)
+                    : null;
 
-              {parsedSignedPct !== null && parsedSignedPct !== 0 && effectiveScopePeriods.length > 0 && (
-                <div className="mt-1.5 flex items-center justify-between px-2.5 py-1.5 rounded-card bg-bg-subtle border border-border text-xs">
-                  <span className="text-text-secondary">{l.previewLabel}</span>
-                  <span
-                    className={`font-semibold tabular-nums ${
-                      previewLoading
-                        ? 'text-text-secondary'
-                        : previewDelta !== null && previewDelta > 0
-                          ? 'text-positive'
-                          : previewDelta !== null && previewDelta < 0
-                            ? 'text-negative'
-                            : 'text-text-primary'
-                    }`}
-                  >
-                    {previewLoading
-                      ? l.previewLoading
-                      : previewDelta !== null
-                        ? `${formatCompactNumber(previewDelta, { measure, currency, withSign: true })}${measure !== 'value' ? ` ${measureUnitLabel}` : ''}`
-                        : '—'}
-                  </span>
-                </div>
-              )}
+                return (
+                  <div className={`mt-2 px-3 py-2 rounded-card ${bgClass} space-y-1 text-xs leading-5`}>
+                    <p className="flex flex-wrap items-baseline gap-x-1">
+                      <span className="text-text-secondary">{l.impactIfHappensLabel}</span>
+                      <span className={`font-semibold tabular-nums ${previewLoading ? 'text-text-secondary' : toneClass}`}>
+                        {previewLoading
+                          ? `${l.previewLoading} (${formatSignedPct(parsedSignedPct)})`
+                          : previewDelta !== null
+                            ? `${formatSignedVol(previewDelta)} (${formatSignedPct(parsedSignedPct)})`
+                            : formatSignedPct(parsedSignedPct)}
+                      </span>
+                    </p>
+                    {parsedLikelihood !== null && weightedImpact !== null && (
+                      <p className="flex flex-wrap items-baseline gap-x-1">
+                        <span className="text-text-secondary">{l.weightedAtLikelihoodLabel(parsedLikelihood)}</span>
+                        <span
+                          className={`font-semibold tabular-nums ${
+                            previewLoading
+                              ? 'text-text-secondary'
+                              : weightedImpact > 0
+                                ? 'text-positive'
+                                : weightedImpact < 0
+                                  ? 'text-negative'
+                                  : 'text-text-primary'
+                          }`}
+                        >
+                          {previewLoading
+                            ? `${l.previewLoading} (${formatSignedPct(weightedImpact)})`
+                            : weightedDelta !== null
+                              ? `${formatSignedVol(weightedDelta)} (${formatSignedPct(weightedImpact)})`
+                              : formatSignedPct(weightedImpact)}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {kind === 'activity' &&
+                parsedSignedPct !== null &&
+                parsedSignedPct !== 0 &&
+                effectiveScopePeriods.length > 0 &&
+                (previewLoading || previewDelta !== null) && (
+                  <p className="mt-2 flex flex-wrap items-baseline gap-x-1 text-xs leading-5">
+                    <span className="text-text-secondary">{l.previewLabel}</span>
+                    <span
+                      className={`font-semibold tabular-nums ${
+                        previewLoading
+                          ? 'text-text-secondary'
+                          : previewDelta !== null && previewDelta > 0
+                            ? 'text-positive'
+                            : previewDelta !== null && previewDelta < 0
+                              ? 'text-negative'
+                              : 'text-text-primary'
+                      }`}
+                    >
+                      {previewLoading
+                        ? l.previewLoading
+                        : `${formatCompactNumber(previewDelta!, { measure, currency, withSign: true }).replace(/^-/, '−')}${measure !== 'value' ? ` ${measureUnitLabel}` : ''}`}
+                    </span>
+                  </p>
+                )}
             </div>
 
             {/* Notes */}

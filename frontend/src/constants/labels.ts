@@ -693,8 +693,9 @@ export const labels = {
       changePctNonZeroError: 'Change % cannot be 0.',
       changePctPositiveError: 'Enter a positive percentage.',
       changePctInvalidError: 'Enter a valid percentage.',
-      weightedImpactLabel: 'Weighted impact',
-      previewLabel: 'Est. total volume change',
+      impactIfHappensLabel: 'Impact if it happens:',
+      weightedAtLikelihoodLabel: (likelihood: number) => `Weighted at ${likelihood}% likelihood:`,
+      previewLabel: 'Est. total volume change:',
       previewLoading: 'Calculating…',
       measureUnits: {
         units: 'units',
