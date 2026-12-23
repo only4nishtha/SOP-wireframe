@@ -125,8 +125,14 @@ export function loadActivityIntoEditor(
       )
     : {};
 
-  const roType = target.roType ?? activity.roType;
-  const likelihood = target.likelihood;
+  const legacyRoType = target.leafDeltas?.find(
+    (d) => d.roType === 'opportunity' || d.roType === 'risk'
+  )?.roType;
+  const legacyLikelihood = target.leafDeltas?.find(
+    (d) => d.likelihood !== undefined && Number.isFinite(Number(d.likelihood))
+  )?.likelihood;
+  const roType = target.roType ?? activity.roType ?? legacyRoType;
+  const likelihood = target.likelihood ?? activity.likelihood ?? legacyLikelihood;
 
   view.setActivityDraft({
     editingActivityId: activity.id,

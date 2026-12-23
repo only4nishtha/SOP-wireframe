@@ -63,25 +63,16 @@ export interface EntryDeltaSnapshot {
   deltaByCell: Record<string, number>;
   overriddenCells: Record<string, true>;
   defaultRoType: EntryRowType;
-  defaultLikelihood: number | null;
-  roTypeByCell: Record<string, EntryRowType>;
-  likelihoodByCell: Record<string, number>;
-  initialRoTypeByCell: Record<string, EntryRowType>;
-  initialLikelihoodByCell: Record<string, number>;
+  roType: EntryRowType;
+  likelihood: number;
+  initialRoType: EntryRowType;
+  initialLikelihood: number;
   initialDeltaByCell: Record<string, number>;
 }
 
-export interface EntryRowMetaChange {
-  rowKey: string;
-  name: string;
-  apg: string;
-  typeBefore: EntryRowType | 'mixed';
-  typeAfter: EntryRowType | 'mixed';
-  typeChanged: boolean;
-  likelihoodBefore: number | null | undefined;
-  likelihoodAfter: number | null | undefined;
-  likelihoodChanged: boolean;
-  signFlipped: boolean;
+export interface ItemLikelihoodChange {
+  before: number;
+  after: number;
 }
 
 export interface EntryPeriodSpec {
@@ -594,10 +585,6 @@ export function aggregateEntryRows(
       }
     }
 
-    const rowKeys = getRowEditableCellKeys(state, leaves);
-    const rowType = rollupTypes(rowKeys, state.roTypeByCell, state.defaultRoType);
-    const likelihood = rollupLikelihoods(rowKeys, state.likelihoodByCell, state.defaultLikelihood);
-
     rows.push({
       rowKey: rKey,
       nodeId: sample[idKey],
@@ -622,8 +609,6 @@ export function aggregateEntryRows(
       diffByPeriod,
       hasMismatch: false,
       overriddenPeriods,
-      rowType,
-      likelihood,
     });
   }
 
@@ -700,132 +685,10 @@ export function buildPreviewFuLines(
   return lines;
 }
 
-function getRowEditableCellKeys(state: EntryDeltaSnapshot, leaves: EntryLeafMeta[]): string[] {
-  const keys: string[] = [];
-  for (const leaf of leaves) {
-    for (const m of state.months) {
-      if (state.isActualByMonth[m]) continue;
-      keys.push(cellKey(leaf.fuId, leaf.apg, m));
-    }
-  }
-  return keys;
-}
-
-function rollupTypes(
-  keys: string[],
-  roTypeByCell: Record<string, EntryRowType>,
-  fallback: EntryRowType
-): EntryRowType | 'mixed' {
-  if (keys.length === 0) return fallback;
-  let seen: EntryRowType | null = null;
-  for (const k of keys) {
-    const t = roTypeByCell[k] ?? fallback;
-    if (seen === null) seen = t;
-    else if (seen !== t) return 'mixed';
-  }
-  return seen ?? fallback;
-}
-
-function rollupLikelihoods(
-  keys: string[],
-  likelihoodByCell: Record<string, number>,
-  fallback: number | null
-): number | null | undefined {
-  if (keys.length === 0) return fallback ?? undefined;
-  let seen: number | undefined;
-  let anyUnset = false;
-  for (const k of keys) {
-    const v = likelihoodByCell[k] !== undefined ? likelihoodByCell[k] : (fallback ?? undefined);
-    if (v === undefined) {
-      anyUnset = true;
-      if (seen !== undefined) return null;
-      continue;
-    }
-    if (anyUnset) return null;
-    if (seen === undefined) seen = v;
-    else if (Math.abs(seen - v) > 1e-6) return null;
-  }
-  return seen;
-}
-
-/** Pure helper: derive before → after type/likelihood changes and sign flips per row. */
-export function computeRowMetaChanges(
-  state: EntryDeltaSnapshot,
-  level: ProductLevelNum
-): EntryRowMetaChange[] {
-  const idKey = levelIdField(level);
-  const nameKey =
-    level === 1
-      ? 'category'
-      : level === 2
-        ? 'sop'
-        : level === 3
-          ? 'brand'
-          : level === 4
-            ? 'forecastGroup'
-            : 'forecastUnit';
-
-  const grouped = new Map<string, EntryLeafMeta[]>();
-  for (const leaf of state.leaves) {
-    const key = rowKey(leaf[idKey], leaf.apg);
-    let arr = grouped.get(key);
-    if (!arr) {
-      arr = [];
-      grouped.set(key, arr);
-    }
-    arr.push(leaf);
-  }
-
-  const changes: EntryRowMetaChange[] = [];
-  for (const [rKey, leaves] of grouped.entries()) {
-    const keys = getRowEditableCellKeys(state, leaves);
-    if (keys.length === 0) continue;
-
-    let initDelta = 0;
-    let currDelta = 0;
-    for (const k of keys) {
-      initDelta += state.initialDeltaByCell[k] || 0;
-      currDelta += state.deltaByCell[k] || 0;
-    }
-
-    const storedBefore = rollupTypes(keys, state.initialRoTypeByCell, state.defaultRoType);
-    const storedAfter = rollupTypes(keys, state.roTypeByCell, state.defaultRoType);
-    const typeBefore: EntryRowType | 'mixed' =
-      state.mode === 'new_value'
-        ? (initDelta > EPS ? 'opportunity' : initDelta < -EPS ? 'risk' : storedBefore)
-        : storedBefore;
-    const typeAfter: EntryRowType | 'mixed' =
-      state.mode === 'new_value'
-        ? (currDelta > EPS ? 'opportunity' : currDelta < -EPS ? 'risk' : storedAfter)
-        : storedAfter;
-
-    const likelihoodBefore = rollupLikelihoods(keys, state.initialLikelihoodByCell, state.defaultLikelihood);
-    const likelihoodAfter = rollupLikelihoods(keys, state.likelihoodByCell, state.defaultLikelihood);
-
-    const typeChanged = typeBefore !== typeAfter;
-    const likelihoodChanged =
-      likelihoodBefore !== likelihoodAfter &&
-      !(likelihoodBefore == null && likelihoodAfter == null);
-    const signFlipped =
-      (initDelta > EPS && currDelta < -EPS) || (initDelta < -EPS && currDelta > EPS);
-
-    if (typeChanged || likelihoodChanged || signFlipped) {
-      const sample = leaves[0];
-      changes.push({
-        rowKey: rKey,
-        name: sample[nameKey],
-        apg: sample.apg,
-        typeBefore,
-        typeAfter,
-        typeChanged,
-        likelihoodBefore,
-        likelihoodAfter,
-        likelihoodChanged,
-        signFlipped,
-      });
-    }
-  }
-  return changes;
+/** Return before -> after item-level likelihood if it changed from session start. */
+export function getItemLikelihoodChange(state: EntryDeltaSnapshot): ItemLikelihoodChange | null {
+  if (Math.abs(state.initialLikelihood - state.likelihood) <= 1e-6) return null;
+  return { before: state.initialLikelihood, after: state.likelihood };
 }
 
 /** Build canonical monthly base-unit delta payload for Save / API. */
@@ -836,21 +699,13 @@ export function buildLeafDeltasPayload(state: EntryDeltaSnapshot): ActivityLeafD
       if (state.isActualByMonth[m]) continue;
       const k = cellKey(leaf.fuId, leaf.apg, m);
       const d = state.deltaByCell[k] || 0;
-      const roType = state.roTypeByCell[k] ?? state.defaultRoType;
-      const likelihood = state.likelihoodByCell[k];
-      const hasCustomType = roType !== state.defaultRoType;
-      const hasCustomLikelihood =
-        likelihood !== undefined &&
-        (state.defaultLikelihood === null || Math.abs(likelihood - state.defaultLikelihood) > 1e-6);
-      if (Math.abs(d) > EPS || hasCustomType || hasCustomLikelihood) {
+      if (Math.abs(d) > EPS) {
         out.push({
           fuId: leaf.fuId,
           apg: leaf.apg,
           period: m,
           grain: 'month',
-          deltaUnits: Math.abs(d) > EPS ? d : 0,
-          roType,
-          ...(likelihood !== undefined ? { likelihood } : {}),
+          deltaUnits: d,
         });
       }
     }
@@ -943,13 +798,9 @@ export function snapshotFromLeafSeed(params: {
     seed,
     mode,
     sameInAllPeriods,
-    defaultRoType = 'opportunity',
+    defaultRoType,
     defaultLikelihood,
   } = params;
-  const resolvedDefaultLikelihood =
-    defaultLikelihood !== undefined && Number.isFinite(defaultLikelihood)
-      ? Math.min(100, Math.max(0, defaultLikelihood))
-      : null;
   const leaves: EntryLeafMeta[] = seed.items.map((it) => ({
     fuId: it.fuId,
     forecastUnit: it.forecastUnit,
@@ -968,9 +819,12 @@ export function snapshotFromLeafSeed(params: {
   }));
   const baseByCell: Record<string, number> = {};
   const deltaByCell: Record<string, number> = {};
-  const roTypeByCell: Record<string, EntryRowType> = {};
-  const likelihoodByCell: Record<string, number> = {};
   const isActualByMonth: Record<string, boolean> = { ...seed.isActualByMonth };
+
+  // Migrate old items with per-row Type / Likelihood by picking the first row's value
+  let firstRowRoType: EntryRowType | undefined;
+  let firstRowLikelihood: number | undefined;
+  let firstNonZeroDelta: number | undefined;
 
   for (const it of seed.items) {
     for (const m of seed.months) {
@@ -979,23 +833,32 @@ export function snapshotFromLeafSeed(params: {
       // Actualized months are strictly 0
       const d = isActualByMonth[m] ? 0 : Number(it.deltaByMonth[m]) || 0;
       deltaByCell[k] = d;
-      const savedType = it.roTypeByMonth?.[m];
-      roTypeByCell[k] =
-        savedType === 'opportunity' || savedType === 'risk'
-          ? savedType
-          : Math.abs(d) > EPS
-            ? d < 0
-              ? 'risk'
-              : 'opportunity'
-            : defaultRoType;
-      const savedLik = it.likelihoodByMonth?.[m];
-      if (savedLik !== undefined && Number.isFinite(Number(savedLik))) {
-        likelihoodByCell[k] = Math.min(100, Math.max(0, Number(savedLik)));
-      } else if (resolvedDefaultLikelihood !== null) {
-        likelihoodByCell[k] = resolvedDefaultLikelihood;
+      if (firstNonZeroDelta === undefined && Math.abs(d) > EPS) {
+        firstNonZeroDelta = d;
+      }
+      if (firstRowRoType === undefined) {
+        const savedType = it.roTypeByMonth?.[m];
+        if (savedType === 'opportunity' || savedType === 'risk') {
+          firstRowRoType = savedType;
+        }
+      }
+      if (firstRowLikelihood === undefined) {
+        const savedLik = it.likelihoodByMonth?.[m];
+        if (savedLik !== undefined && Number.isFinite(Number(savedLik))) {
+          firstRowLikelihood = Math.min(100, Math.max(0, Number(savedLik)));
+        }
       }
     }
   }
+
+  const roType: EntryRowType =
+    defaultRoType === 'risk' || defaultRoType === 'opportunity'
+      ? defaultRoType
+      : firstRowRoType ?? (firstNonZeroDelta !== undefined && firstNonZeroDelta < 0 ? 'risk' : 'opportunity');
+  const likelihood =
+    defaultLikelihood !== undefined && Number.isFinite(defaultLikelihood)
+      ? Math.min(100, Math.max(0, defaultLikelihood))
+      : firstRowLikelihood ?? 100;
 
   return {
     sessionKey,
@@ -1008,12 +871,11 @@ export function snapshotFromLeafSeed(params: {
     isActualByMonth,
     deltaByCell,
     overriddenCells: {},
-    defaultRoType,
-    defaultLikelihood: resolvedDefaultLikelihood,
-    roTypeByCell,
-    likelihoodByCell,
-    initialRoTypeByCell: { ...roTypeByCell },
-    initialLikelihoodByCell: { ...likelihoodByCell },
+    defaultRoType: roType,
+    roType,
+    likelihood,
+    initialRoType: roType,
+    initialLikelihood: likelihood,
     initialDeltaByCell: { ...deltaByCell },
   };
 }
@@ -1033,18 +895,7 @@ interface EntryDeltaStore extends EntryDeltaSnapshot {
   }) => void;
   setMode: (mode: EntryMode) => void;
   setSameInAllPeriods: (sameInAllPeriods: boolean) => void;
-  setRowType: (params: {
-    level: ProductLevelNum;
-    nodeId: string;
-    apg?: string;
-    roType: EntryRowType;
-  }) => void;
-  setRowLikelihood: (params: {
-    level: ProductLevelNum;
-    nodeId: string;
-    apg?: string;
-    likelihood: number | null;
-  }) => void;
+  setLikelihood: (likelihood: number) => void;
   commitCell: (params: {
     level: ProductLevelNum;
     nodeId: string;
@@ -1086,11 +937,10 @@ const EMPTY_SNAPSHOT: EntryDeltaSnapshot = {
   deltaByCell: {},
   overriddenCells: {},
   defaultRoType: 'opportunity',
-  defaultLikelihood: null,
-  roTypeByCell: {},
-  likelihoodByCell: {},
-  initialRoTypeByCell: {},
-  initialLikelihoodByCell: {},
+  roType: 'opportunity',
+  likelihood: 100,
+  initialRoType: 'opportunity',
+  initialLikelihood: 100,
   initialDeltaByCell: {},
 };
 
@@ -1123,52 +973,12 @@ export const useEntryDeltaStore = create<EntryDeltaStore>((set) => ({
   // Toggle is strictly a display/entry switch — NEVER touches deltaByCell
   setSameInAllPeriods: (sameInAllPeriods) => set({ sameInAllPeriods }),
 
-  setRowType: ({ level, nodeId, apg, roType }) =>
+  setLikelihood: (likelihood) =>
     set((state) => {
-      if (!state.sessionKey) return state;
-      const idKey = levelIdField(level);
-      const nextRoType = { ...state.roTypeByCell };
-      const nextDelta = { ...state.deltaByCell };
-      const sign = roType === 'risk' ? -1 : 1;
-      for (const leaf of state.leaves) {
-        if (leaf[idKey] !== nodeId) continue;
-        if (apg && leaf.apg !== apg) continue;
-        for (const m of state.months) {
-          if (state.isActualByMonth[m]) continue;
-          const k = cellKey(leaf.fuId, leaf.apg, m);
-          nextRoType[k] = roType;
-          const d = nextDelta[k] || 0;
-          if (Math.abs(d) > EPS) {
-            nextDelta[k] = Math.abs(d) * sign;
-          }
-        }
-      }
-      return { roTypeByCell: nextRoType, deltaByCell: nextDelta, hasChanges: true };
-    }),
-
-  setRowLikelihood: ({ level, nodeId, apg, likelihood }) =>
-    set((state) => {
-      if (!state.sessionKey) return state;
-      const idKey = levelIdField(level);
-      const nextLik = { ...state.likelihoodByCell };
-      const clamped =
-        likelihood !== null && Number.isFinite(likelihood)
-          ? Math.min(100, Math.max(0, likelihood))
-          : null;
-      for (const leaf of state.leaves) {
-        if (leaf[idKey] !== nodeId) continue;
-        if (apg && leaf.apg !== apg) continue;
-        for (const m of state.months) {
-          if (state.isActualByMonth[m]) continue;
-          const k = cellKey(leaf.fuId, leaf.apg, m);
-          if (clamped === null) {
-            delete nextLik[k];
-          } else {
-            nextLik[k] = clamped;
-          }
-        }
-      }
-      return { likelihoodByCell: nextLik, hasChanges: true };
+      if (!state.sessionKey || !Number.isFinite(likelihood)) return state;
+      const clamped = Math.min(100, Math.max(0, likelihood));
+      if (Math.abs(state.likelihood - clamped) <= 1e-6) return state;
+      return { likelihood: clamped, hasChanges: true };
     }),
 
   commitCell: (params) =>

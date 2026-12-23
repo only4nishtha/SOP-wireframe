@@ -33,11 +33,10 @@ export function useLiveDraftOverlay(): {
       deltaByCell,
       overriddenCells: {},
       defaultRoType: 'opportunity',
-      defaultLikelihood: null,
-      roTypeByCell: {},
-      likelihoodByCell: {},
-      initialRoTypeByCell: {},
-      initialLikelihoodByCell: {},
+      roType: 'opportunity',
+      likelihood: 100,
+      initialRoType: 'opportunity',
+      initialLikelihood: 100,
       initialDeltaByCell: {},
     });
     if (leafDeltas.length === 0) {

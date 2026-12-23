@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertOctagon,
   AlertTriangle,
-  ArrowLeftRight,
   Briefcase,
   Check,
   ChevronDown,
@@ -10,16 +9,14 @@ import {
   CircleDot,
   DollarSign,
   Megaphone,
-  MoreVertical,
-  Pencil,
+  Minus,
+  Plus,
   Rocket,
   RotateCcw,
   Sliders,
   Sparkles,
   Tag,
   Target,
-  TrendingDown,
-  TrendingUp,
 } from 'lucide-react';
 import {
   ActivityEntryTableRow,
@@ -54,7 +51,7 @@ import {
   aggregateEntryRows,
   buildLeafDeltasPayload,
   buildPreviewFuLines,
-  computeRowMetaChanges,
+  getItemLikelihoodChange,
   useEntryDeltaStore,
 } from '../../store/entryDeltaStore';
 import { useActivities } from '../../hooks/useActivities';
@@ -100,12 +97,34 @@ function getRowLevelValue(row: ActivityEntryTableRow, levelId: number): string {
   }
 }
 
+function formatPeriodSpan(periodList: string[]): string {
+  if (periodList.length === 0) return '';
+  if (periodList.length === 1) return periodList[0];
+  const first = periodList[0].trim();
+  const last = periodList[periodList.length - 1].trim();
+  const fm = first.match(/^([A-Za-z]{3})\s+(\d{2,4})$/);
+  const lm = last.match(/^([A-Za-z]{3})\s+(\d{2,4})$/);
+  if (fm && lm) {
+    const fYr = fm[2].length === 4 ? fm[2].slice(-2) : fm[2];
+    const lYr = lm[2].length === 4 ? lm[2].slice(-2) : lm[2];
+    if (fYr === lYr) return `${fm[1]}–${lm[1]} ${lYr}`;
+    return `${fm[1]} ${fYr}–${lm[1]} ${lYr}`;
+  }
+  return `${first}–${last}`;
+}
+
+function isNewValueViolation(roType: EntryRowType, delta: number): boolean {
+  const tol = 1e-6;
+  return roType === 'opportunity' ? delta < -tol : delta > tol;
+}
+
 interface InlineNumberCellProps {
   rawInputValue: number;
   displayText: string;
   tooltip?: string;
   disabled?: boolean;
   highlight?: 'overridden' | EntryChangeRag;
+  hasError?: boolean;
   signTextClass?: string;
   hasIndicator?: boolean;
   onCommit: (nextVal: number) => void;
@@ -118,6 +137,7 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
   tooltip,
   disabled = false,
   highlight = 'none',
+  hasError = false,
   signTextClass,
   hasIndicator = false,
   onCommit,
@@ -157,9 +177,9 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
     );
     const disabledCls =
       highlight === 'red'
-        ? `bg-status-red-bg border border-status-red font-semibold ${textCls}`
+        ? `bg-status-red-bg font-semibold ${textCls}`
         : highlight === 'amber'
-          ? `bg-status-amber-bg border border-status-amber font-semibold ${textCls}`
+          ? `bg-status-amber-bg font-semibold ${textCls}`
           : textCls;
     const node = (
       <span
@@ -198,14 +218,15 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
     onCommit(num);
   };
 
-  const bgCls =
-    highlight === 'red'
-      ? `bg-status-red-bg border-status-red font-semibold ${signTextClass || 'text-status-red'}`
+  const bgCls = hasError
+    ? 'bg-negative-bg border-negative font-semibold text-negative'
+    : highlight === 'red'
+      ? `bg-status-red-bg border-border font-semibold ${signTextClass || 'text-status-red'}`
       : highlight === 'amber'
-        ? `bg-status-amber-bg border-status-amber font-semibold ${signTextClass || 'text-status-amber'}`
+        ? `bg-status-amber-bg border-border font-semibold ${signTextClass || 'text-status-amber'}`
         : highlight === 'overridden'
           ? `bg-primary-50 border-primary-500 font-semibold ${signTextClass || 'text-primary-900'}`
-          : `bg-surface border-border ${signTextClass || 'text-text-primary'}`;
+          : `bg-surface border-border-strong ${signTextClass || 'text-text-primary'}`;
 
   if (!focused) {
     const box = (
@@ -271,31 +292,30 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
   );
 };
 
-interface RowLikelihoodInputProps {
-  value: number | null | undefined;
-  ariaLabel: string;
-  onCommit: (next: number | null) => void;
+interface HeaderLikelihoodInputProps {
+  value: number;
+  onCommit: (next: number) => void;
 }
 
-const RowLikelihoodInput: React.FC<RowLikelihoodInputProps> = ({ value, ariaLabel, onCommit }) => {
-  const [draft, setDraft] = useState(() => (value != null ? String(Number(value.toFixed(1))) : ''));
+const HeaderLikelihoodInput: React.FC<HeaderLikelihoodInputProps> = ({ value, onCommit }) => {
+  const [draft, setDraft] = useState(() => String(Number(value.toFixed(1))));
   const [focused, setFocused] = useState(false);
 
   useEffect(() => {
     if (!focused) {
-      setDraft(value != null ? String(Number(value.toFixed(1))) : '');
+      setDraft(String(Number(value.toFixed(1))));
     }
   }, [value, focused]);
 
   const commit = () => {
     const trimmed = draft.trim();
     if (trimmed === '') {
-      onCommit(null);
+      setDraft(String(Number(value.toFixed(1))));
       return;
     }
     const num = Number(trimmed);
     if (!Number.isFinite(num)) {
-      setDraft(value != null ? String(Number(value.toFixed(1))) : '');
+      setDraft(String(Number(value.toFixed(1))));
       return;
     }
     const clamped = Math.min(100, Math.max(0, num));
@@ -304,106 +324,37 @@ const RowLikelihoodInput: React.FC<RowLikelihoodInputProps> = ({ value, ariaLabe
   };
 
   return (
-    <div className="relative inline-flex items-center w-full max-w-[74px]">
-      <input
-        type="number"
-        min={0}
-        max={100}
-        step="any"
-        aria-label={ariaLabel}
-        placeholder={value === null ? labels.activity.editBar.likelihoodMixedPlaceholder : '—'}
-        value={draft}
-        onFocus={() => setFocused(true)}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          setFocused(false);
-          commit();
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            (e.target as HTMLInputElement).blur();
-          } else if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            setDraft(value != null ? String(Number(value.toFixed(1))) : '');
+    <label className="inline-flex items-center gap-1 text-[11px] text-text-secondary shrink-0">
+      <span className="font-medium">{labels.activity.editBar.likelihoodHeaderLabel}</span>
+      <span className="relative inline-flex items-center w-[58px]">
+        <input
+          type="number"
+          min={0}
+          max={100}
+          step="any"
+          aria-label={labels.activity.editBar.likelihoodHeaderAria}
+          value={draft}
+          onFocus={() => setFocused(true)}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => {
             setFocused(false);
-          }
-        }}
-        className="w-full h-7 pl-1.5 pr-4 text-xs text-right tabular-nums rounded border border-border bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500/30"
-      />
-      <span className="absolute right-1.5 text-[10px] text-text-secondary pointer-events-none">%</span>
-    </div>
-  );
-};
-
-interface RowTypeChipProps {
-  rowType: EntryRowType | 'mixed';
-  readOnly: boolean;
-  ariaLabel: string;
-  onChange: (next: EntryRowType) => void;
-}
-
-const RowTypeChip: React.FC<RowTypeChipProps> = ({ rowType, readOnly, ariaLabel, onChange }) => {
-  const el = labels.activity.editBar;
-  const Icon =
-    rowType === 'risk' ? TrendingDown : rowType === 'mixed' ? ArrowLeftRight : TrendingUp;
-  const labelText =
-    rowType === 'risk' ? el.typeRisk : rowType === 'mixed' ? el.typeMixed : el.typeOpportunity;
-  const cls =
-    rowType === 'risk'
-      ? 'bg-negative-bg text-negative border-negative/40'
-      : rowType === 'mixed'
-        ? 'bg-primary-100 text-text-primary border-border-strong'
-        : 'bg-positive-bg text-positive border-positive/40';
-
-  if (readOnly) {
-    return (
-      <Tooltip content={el.typeDerivedTooltip} wrap>
-        <span
-          aria-label={ariaLabel}
-          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap select-none ${cls}`}
-        >
-          <Icon className="w-3 h-3 shrink-0" aria-hidden="true" />
-          <span>{labelText}</span>
-        </span>
-      </Tooltip>
-    );
-  }
-
-  return (
-    <div className="relative inline-flex items-center">
-      <Icon
-        className={`w-3 h-3 shrink-0 absolute left-2 pointer-events-none ${
-          rowType === 'risk'
-            ? 'text-negative'
-            : rowType === 'mixed'
-              ? 'text-text-primary'
-              : 'text-positive'
-        }`}
-        aria-hidden="true"
-      />
-      <select
-        aria-label={ariaLabel}
-        value={rowType === 'mixed' ? '' : rowType}
-        onChange={(e) => {
-          const val = e.target.value;
-          if (val === 'opportunity' || val === 'risk') onChange(val);
-        }}
-        className={`h-7 pl-6 pr-5 rounded-full border text-[11px] font-semibold cursor-pointer appearance-none focus:outline-none focus:ring-2 focus:ring-primary-500/30 ${cls}`}
-      >
-        {rowType === 'mixed' && (
-          <option value="" disabled>
-            {el.typeMixed}
-          </option>
-        )}
-        <option value="opportunity">{el.typeOpportunity}</option>
-        <option value="risk">{el.typeRisk}</option>
-      </select>
-      <ChevronDown
-        className="w-3 h-3 shrink-0 absolute right-1.5 pointer-events-none opacity-70"
-        aria-hidden="true"
-      />
-    </div>
+            commit();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              (e.target as HTMLInputElement).blur();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              setDraft(String(Number(value.toFixed(1))));
+              setFocused(false);
+            }
+          }}
+          className="w-full h-6 pl-1.5 pr-4 text-[11px] font-semibold text-right tabular-nums rounded border border-border-strong bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500/30"
+        />
+        <span className="absolute right-1.5 text-[10px] text-text-secondary pointer-events-none">%</span>
+      </span>
+    </label>
   );
 };
 
@@ -477,7 +428,8 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const [maxDragHeight, setMaxDragHeight] = useState<number>(() => getMaxDragHeight());
   const [panelProductLevel, setPanelProductLevel] = useState<ProductLevelNum>(productLevel);
   const [panelTimeGrain, setPanelTimeGrain] = useState<TimeGrain>(timeGrain);
-  const [openRowMenuKey, setOpenRowMenuKey] = useState<string | null>(null);
+  const [isViewMenuOpen, setIsViewMenuOpen] = useState(false);
+  const viewMenuRef = useRef<HTMLDivElement | null>(null);
   const sectionRef = useRef<HTMLElement | null>(null);
   const reqSeqRef = useRef(0);
   const draftSessionKeyRef = useRef<string | null>(null);
@@ -585,12 +537,24 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, isWarningsOpen, isSaveConfirmOpen, isDiscardOpen, handleRequestClose]);
 
+  useEffect(() => {
+    if (!isViewMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (viewMenuRef.current && !viewMenuRef.current.contains(e.target as Node)) {
+        setIsViewMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, [isViewMenuOpen]);
+
   const scope = activityDraft?.scope ?? null;
   const entryLevel: ProductLevelNum =
     activityDraft?.inputLevel || scope?.productLevel || 3;
   // Panel grains are strictly decoupled from header productLevel/timeGrain after open
   const effectiveGrain: TimeGrain = panelTimeGrain || scope?.timeGrain || 'month';
   const pluralPeriods = periodPluralLabel(effectiveGrain);
+  const singularPeriod = effectiveGrain === 'half' ? 'half-year' : effectiveGrain;
   const isStoreReady = Boolean(activeSessionKey && entryStore.sessionKey === activeSessionKey && entryStore.leaves.length > 0);
   const inputMode: EntryMode = isStoreReady ? entryStore.mode : (activityDraft?.uplift.mode || 'pct');
   const sameInAllPeriods = isStoreReady ? entryStore.sameInAllPeriods : (activityDraft?.uplift.sameInAllPeriods ?? true);
@@ -622,22 +586,12 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         if (seq === reqSeqRef.current) {
           setPreviewData(res);
           if (seedKey && res.leafSeed) {
-            const draftPctSum = Object.values(target.uplift.byPeriod || {}).reduce(
-              (s, v) => s + (Number(v) || 0),
-              0
-            );
-            const defaultRoType: EntryRowType =
-              target.roType === 'risk' || target.roType === 'opportunity'
-                ? target.roType
-                : draftPctSum < 0
-                  ? 'risk'
-                  : 'opportunity';
             useEntryDeltaStore.getState().initSession({
               sessionKey: seedKey,
               seed: res.leafSeed,
               mode: target.uplift.mode || 'pct',
               sameInAllPeriods: target.uplift.sameInAllPeriods ?? true,
-              defaultRoType,
+              defaultRoType: target.roType,
               defaultLikelihood: target.likelihood,
             });
           }
@@ -695,10 +649,8 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     entryStore.isActualByMonth,
     entryStore.deltaByCell,
     entryStore.overriddenCells,
-    entryStore.roTypeByCell,
-    entryStore.likelihoodByCell,
-    entryStore.defaultRoType,
-    entryStore.defaultLikelihood,
+    entryStore.roType,
+    entryStore.likelihood,
     panelProductLevel,
     effectiveGrain,
     measure,
@@ -733,37 +685,42 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const periods = aggregated.periods;
   const isActualByPeriod = aggregated.isActualByPeriod;
 
-  const getEffectiveRowType = useCallback(
-    (row: ActivityEntryTableRow): EntryRowType | 'mixed' => {
-      if (inputMode === 'new_value') {
-        const editable = periods.filter((p) => !isActualByPeriod[p]);
-        const dSum = editable.reduce((s, p) => s + (row.deltaByPeriod[p] || 0), 0);
-        if (dSum > 1e-12) return 'opportunity';
-        if (dSum < -1e-12) return 'risk';
-      }
-      return row.rowType ?? entryStore.defaultRoType;
-    },
-    [inputMode, periods, isActualByPeriod, entryStore.defaultRoType]
-  );
+  const itemRoType: EntryRowType = isStoreReady
+    ? entryStore.roType
+    : activityDraft?.roType === 'risk'
+      ? 'risk'
+      : 'opportunity';
+  const itemLikelihood: number = isStoreReady
+    ? entryStore.likelihood
+    : activityDraft?.likelihood !== undefined && Number.isFinite(activityDraft.likelihood)
+      ? Math.min(100, Math.max(0, activityDraft.likelihood))
+      : 100;
 
-  const headerRoType: EntryRowType | 'mixed' = useMemo(() => {
-    if (rows.length === 0) {
-      return activityDraft?.roType === 'risk' ? 'risk' : 'opportunity';
-    }
-    let seen: EntryRowType | null = null;
+  const likelihoodChange = useMemo(() => {
+    if (!isStoreReady || !isSaveConfirmOpen) return null;
+    return getItemLikelihoodChange(entryStore);
+  }, [isStoreReady, isSaveConfirmOpen, entryStore.initialLikelihood, entryStore.likelihood]);
+
+  const invalidRowKeys = useMemo(() => {
+    const bad = new Set<string>();
+    if (inputMode !== 'new_value') return bad;
+    const editable = periods.filter((p) => !isActualByPeriod[p]);
     for (const r of rows) {
-      const rt = getEffectiveRowType(r);
-      if (rt === 'mixed') return 'mixed';
-      if (seen === null) seen = rt;
-      else if (seen !== rt) return 'mixed';
+      let rowDelta = 0;
+      let cellBad = false;
+      for (const p of editable) {
+        const d = r.deltaByPeriod[p] || 0;
+        rowDelta += d;
+        if (isNewValueViolation(itemRoType, d)) {
+          cellBad = true;
+        }
+      }
+      if (cellBad || isNewValueViolation(itemRoType, rowDelta)) {
+        bad.add(r.rowKey);
+      }
     }
-    return seen ?? 'opportunity';
-  }, [rows, getEffectiveRowType, activityDraft?.roType]);
-
-  const rowMetaChanges = useMemo(() => {
-    if (!isStoreReady || !isSaveConfirmOpen) return [];
-    return computeRowMetaChanges(entryStore, panelProductLevel);
-  }, [isStoreReady, isSaveConfirmOpen, entryStore, panelProductLevel]);
+    return bad;
+  }, [inputMode, rows, periods, isActualByPeriod, itemRoType]);
 
   const tableScale: TableScale = useMemo(() => {
     let maxAbs = 0;
@@ -827,27 +784,6 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       ? customMixIds.join(',')
       : undefined;
   const effectiveExcludeCommitted = Boolean(reviewContext);
-
-  const previewStripData = useMemo(() => {
-    const editable = periods.some((p) => !isActualByPeriod[p])
-      ? periods.filter((p) => !isActualByPeriod[p])
-      : periods;
-    const bars = editable.map((p) => {
-      let before = 0;
-      let delta = 0;
-      for (const r of rows) {
-        before += r.baseByPeriod[p] || 0;
-        delta += r.deltaByPeriod[p] || 0;
-      }
-      const after = before + delta;
-      return { period: p, before, after, delta };
-    });
-    const maxVal = Math.max(
-      1,
-      ...bars.flatMap((b) => [Math.abs(b.before), Math.abs(b.after)])
-    );
-    return { bars, maxVal };
-  }, [rows, periods, isActualByPeriod]);
 
   const scopeChips = useMemo(() => {
     if (!scope) return { product: '', customer: '', time: '' };
@@ -954,10 +890,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     if (!isStoreReady) return;
     let signedVal = rawVal;
     if (inputMode !== 'new_value') {
-      const rt = getEffectiveRowType(row);
-      const editable = periods.filter((p) => !isActualByPeriod[p]);
-      const dSum = editable.reduce((s, p) => s + (row.deltaByPeriod[p] || 0), 0);
-      const sign = rt === 'risk' ? -1 : rt === 'mixed' ? (dSum < 0 ? -1 : 1) : 1;
+      const sign = itemRoType === 'risk' ? -1 : 1;
       signedVal = Math.abs(rawVal) * sign;
     }
     entryStore.commitRowUniform({
@@ -975,9 +908,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     if (!isStoreReady || isActualByPeriod[period]) return;
     let signedVal = rawVal;
     if (inputMode !== 'new_value') {
-      const rt = getEffectiveRowType(row);
-      const pDelta = row.deltaByPeriod[period] || 0;
-      const sign = rt === 'risk' ? -1 : rt === 'mixed' ? (pDelta < 0 ? -1 : 1) : 1;
+      const sign = itemRoType === 'risk' ? -1 : 1;
       signedVal = Math.abs(rawVal) * sign;
     }
     entryStore.commitCell({
@@ -992,24 +923,11 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     });
   };
 
-  const handleRowTypeChange = (row: ActivityEntryTableRow, nextType: EntryRowType) => {
-    if (!isStoreReady || inputMode === 'new_value') return;
-    entryStore.setRowType({
-      level: panelProductLevel,
-      nodeId: row.nodeId,
-      apg: row.apg,
-      roType: nextType,
-    });
-  };
-
-  const handleRowLikelihoodChange = (row: ActivityEntryTableRow, nextLikelihood: number | null) => {
-    if (!isStoreReady) return;
-    entryStore.setRowLikelihood({
-      level: panelProductLevel,
-      nodeId: row.nodeId,
-      apg: row.apg,
-      likelihood: nextLikelihood,
-    });
+  const handleLikelihoodChange = (nextLikelihood: number) => {
+    if (isStoreReady) {
+      entryStore.setLikelihood(nextLikelihood);
+    }
+    updateActivityDraft({ likelihood: nextLikelihood });
   };
 
   const handleRevertCell = (row: ActivityEntryTableRow, period: string) => {
@@ -1062,8 +980,8 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       planningCycle: effectivePlanningCycle,
       acknowledgeWarnings,
       note: '',
-      ...(headerRoType !== 'mixed' ? { roType: headerRoType } : activityDraft.roType ? { roType: activityDraft.roType } : {}),
-      ...(activityDraft.likelihood !== undefined ? { likelihood: activityDraft.likelihood } : {}),
+      roType: itemRoType,
+      likelihood: itemLikelihood,
     };
     try {
       if (activityDraft.convertingFromAssumptionId) {
@@ -1102,16 +1020,14 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const isPctMode = inputMode === 'pct';
   const formatCellDisplay = (math: ReturnType<typeof computeEntryMath>) => {
     if (isPctMode) {
-      return math.deltaPct === null && math.delta === 0 ? '0.0%' : math.display.deltaPctText;
+      const raw = math.deltaPct === null && math.delta === 0 ? '0.0%' : math.display.deltaPctText;
+      return raw.replace(/^[+-]/, '');
     }
     if (inputMode === 'new_value') {
       return math.display.newValueText;
     }
-    return math.display.deltaText;
+    return math.display.deltaText.replace(/^[+-]/, '');
   };
-
-  const currentColLeft = visibleLevels.length * 130 + (showApg ? 110 : 0);
-  const newColLeft = currentColLeft + 84;
 
   const HeaderIcon = activityDraft.kind === 'adjustment' ? Sliders : Megaphone;
   const primaryDriverId = activityDraft.driverIds?.[0];
@@ -1121,13 +1037,22 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const DriverIcon = getDriverIcon(primaryDriverId);
   const hardError = previewData?.errors?.[0]?.message || previewError || saveError;
   const editableSessionPeriods = periods.filter((p) => !isActualByPeriod[p]);
+  const totalSpanText = formatPeriodSpan(editableSessionPeriods.length > 0 ? editableSessionPeriods : periods);
+  const totalSpanLabel = totalSpanText ? labels.activity.editBar.totalSpan(totalSpanText) : '';
+  const hasNewValueErrors = invalidRowKeys.size > 0;
   const saveBlocked =
     isSaving ||
     isBalancing ||
     Boolean(previewData?.errors?.length) ||
     rows.length === 0 ||
+    hasNewValueErrors ||
     (isStoreReady && editableSessionPeriods.length === 0);
   const currentDockHeight = manualHeight ?? measuredHeight;
+  const totalPctDisplay =
+    totalMath.deltaPct === null && totalMath.delta === 0
+      ? '0.0%'
+      : totalMath.display.deltaPctText;
+  const showUniformOnly = sameInAllPeriods && !isReadOnlyLevel;
 
   return (
     <section
@@ -1150,296 +1075,292 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         />
       )}
 
-      {/* Panel header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-primary-50 border-b border-border shrink-0">
-        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-          <HeaderIcon className="w-4 h-4 text-primary-700 shrink-0" />
-          <span
-            className="inline-flex items-center gap-1 min-w-0 max-w-[15.75rem]"
-            title={activityDraft.name}
-          >
-            <span className="text-xs font-semibold text-primary-900 truncate">
+      {/* Panel header: Row 1 (identity, Type, Likelihood, Version, Total, View mode, Collapse) + Row 2 (Controls) */}
+      <div className="bg-primary-50 border-b border-border shrink-0">
+        {/* Row 1 */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 border-b border-border/60">
+          <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
+            <HeaderIcon className="w-4 h-4 text-primary-700 shrink-0" />
+            <span
+              className="text-xs font-semibold text-primary-900 truncate max-w-[14rem] sm:max-w-[18rem]"
+              title={activityDraft.name}
+            >
               {activityDraft.name}
             </span>
-            <Pencil className="w-3 h-3 text-text-secondary shrink-0" />
-          </span>
-          {driverLabel && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-surface text-text-primary border border-border whitespace-nowrap shrink-0">
-              <DriverIcon className="w-3 h-3 text-primary-700 shrink-0" />
-              <span>{driverLabel}</span>
-            </span>
-          )}
-          {activityDraft.kind === 'adjustment' && activityDraft.likelihood !== undefined && (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-surface text-text-primary border border-border whitespace-nowrap tabular-nums shrink-0">
-              {labels.activity.editBar.likelihoodBadge(activityDraft.likelihood)}
-            </span>
-          )}
-          <span
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 ${
-              headerRoType === 'risk'
-                ? 'bg-negative-bg text-negative border-negative/40'
-                : headerRoType === 'mixed'
-                  ? 'bg-primary-100 text-text-primary border-border-strong'
-                  : 'bg-positive-bg text-positive border-positive/40'
-            }`}
-          >
-            {headerRoType === 'risk' ? (
-              <TrendingDown className="w-3 h-3 shrink-0" aria-hidden="true" />
-            ) : headerRoType === 'mixed' ? (
-              <ArrowLeftRight className="w-3 h-3 shrink-0" aria-hidden="true" />
-            ) : (
-              <TrendingUp className="w-3 h-3 shrink-0" aria-hidden="true" />
+            {driverLabel && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-surface text-text-primary border border-border whitespace-nowrap shrink-0">
+                <DriverIcon className="w-3 h-3 text-primary-700 shrink-0" />
+                <span>{driverLabel}</span>
+              </span>
             )}
-            <span>
-              {headerRoType === 'risk'
-                ? labels.activity.editBar.typeRisk
-                : headerRoType === 'mixed'
-                  ? labels.activity.editBar.typeMixed
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 ${
+                itemRoType === 'risk'
+                  ? 'bg-negative-bg text-negative border-negative/40'
+                  : 'bg-positive-bg text-positive border-positive/40'
+              }`}
+            >
+              {itemRoType === 'risk' ? (
+                <Minus className="w-3 h-3 shrink-0" aria-hidden="true" />
+              ) : (
+                <Plus className="w-3 h-3 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {itemRoType === 'risk'
+                  ? labels.activity.editBar.typeRisk
                   : labels.activity.editBar.typeOpportunity}
+              </span>
             </span>
-          </span>
-          {activityDraft.editingActivityId && (
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-primary-100 text-primary-900 border border-primary-700/20 whitespace-nowrap tabular-nums shrink-0">
-              {labels.activity.editBar.editingBadge(
-                activityDraft.baseVersion ?? activityDraft.editingVersion ?? 1,
-                (activityDraft.editingVersion ?? 1) + 1
-              )}
-            </span>
-          )}
-          <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-surface text-text-secondary border border-border whitespace-nowrap">
-            {labels.table.scaleChip.format(measure, tableScale.key)}
-          </span>
-          {/* Decoupled panel Product level & Time view selectors */}
-          <label className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-card bg-surface border border-border text-[11px] text-text-secondary shrink-0">
-            <span className="font-medium">{labels.activity.editBar.panelProductLevel}</span>
-            <select
-              aria-label={labels.activity.editBar.panelProductLevel}
-              value={panelProductLevel}
-              onChange={(e) => setPanelProductLevel(Number(e.target.value) as ProductLevelNum)}
-              className="bg-transparent text-text-primary font-semibold focus:outline-none cursor-pointer"
-            >
-              {LEVELS.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-card bg-surface border border-border text-[11px] text-text-secondary shrink-0">
-            <span className="font-medium">{labels.activity.editBar.panelTimeView}</span>
-            <select
-              aria-label={labels.activity.editBar.panelTimeView}
-              value={panelTimeGrain}
-              onChange={(e) => setPanelTimeGrain(e.target.value as TimeGrain)}
-              className="bg-transparent text-text-primary font-semibold focus:outline-none cursor-pointer"
-            >
-              {PANEL_TIME_GRAIN_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {rows.length > 0 && (
-            <div className="inline-flex items-center gap-2 px-2 py-0.5 rounded-card bg-surface border border-border max-w-full overflow-x-auto no-scrollbar shrink-0">
-              {previewStripData.bars.length > 0 && (
-                <div
-                  className="inline-flex items-end gap-1 h-5 shrink-0"
-                  aria-label={labels.activity.editBar.previewStripLabel}
-                >
-                  {previewStripData.bars.map((b) => {
-                    const beforeH = Math.max(2, Math.round((Math.abs(b.before) / previewStripData.maxVal) * 18));
-                    const afterH = Math.max(2, Math.round((Math.abs(b.after) / previewStripData.maxVal) * 18));
-                    const bMath = computeEntryMath({
-                      mode: inputMode,
-                      base: b.before,
-                      delta: b.delta,
-                      divisor: tableScale.divisor,
-                      decimals: tableScale.decimals,
-                    });
-                    return (
-                      <Tooltip
-                        key={b.period}
-                        content={formatEntryMathTooltip(bMath, b.period)}
-                        wrap
-                      >
-                        <div className="inline-flex items-end gap-[1px] h-5">
-                          <span
-                            className="w-1.5 rounded-t-[1px]"
-                            style={{
-                              height: `${beforeH}px`,
-                              backgroundColor: 'var(--color-chart-muted-accent)',
-                            }}
-                          />
-                          <span
-                            className="w-1.5 rounded-t-[1px]"
-                            style={{
-                              height: `${afterH}px`,
-                              backgroundColor:
-                                b.delta !== 0
-                                  ? 'var(--color-chart-draft)'
-                                  : 'var(--color-primary-700)',
-                            }}
-                          />
-                        </div>
-                      </Tooltip>
-                    );
-                  })}
-                </div>
-              )}
+            <HeaderLikelihoodInput
+              value={itemLikelihood}
+              onCommit={handleLikelihoodChange}
+            />
+            {activityDraft.editingActivityId && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-primary-100 text-primary-900 whitespace-nowrap tabular-nums shrink-0">
+                {labels.activity.editBar.editingBadge(
+                  activityDraft.baseVersion ?? activityDraft.editingVersion ?? 1,
+                  (activityDraft.editingVersion ?? 1) + 1
+                )}
+              </span>
+            )}
+            {rows.length > 0 && (
               <Tooltip content={formatEntryMathTooltip(totalMath, labels.activity.saveDialog.totalRow)} wrap>
                 <span
-                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap tabular-nums shrink-0 ${
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap tabular-nums shrink-0 ${
                     totalMath.rag === 'red'
-                      ? 'bg-status-red-bg text-status-red border-status-red'
+                      ? 'bg-status-red-bg text-status-red'
                       : totalMath.rag === 'amber'
-                        ? 'bg-status-amber-bg text-status-amber border-status-amber'
-                        : 'bg-surface text-text-secondary border-border font-medium'
+                        ? 'bg-status-amber-bg text-status-amber'
+                        : 'bg-surface text-text-primary'
                   }`}
                 >
                   {totalMath.rag === 'red' && <AlertOctagon className="w-3 h-3 shrink-0" aria-hidden="true" />}
                   {totalMath.rag === 'amber' && <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />}
                   <span>
-                    {labels.activity.saveDialog.totalRow}: {totalMath.display.deltaText} (
-                    {totalMath.deltaPct === null && totalMath.delta === 0
-                      ? '0.0%'
-                      : totalMath.display.deltaPctText}
-                    )
-                    {totalMath.rag === 'red'
-                      ? ` · ${labels.activity.editBar.ragRed}`
-                      : totalMath.rag === 'amber'
-                        ? ` · ${labels.activity.editBar.ragAmber}`
-                        : ''}
+                    {labels.activity.editBar.totalChip(totalMath.display.deltaText, totalPctDisplay)}
                   </span>
                 </span>
               </Tooltip>
+            )}
+            <span className="hidden md:inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium bg-surface text-text-secondary whitespace-nowrap">
+              {labels.table.scaleChip.format(measure, tableScale.key)}
+            </span>
+            {isOverrideLevel && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-warning-bg text-warning whitespace-nowrap">
+                Override: {LEVEL_MAP[panelProductLevel]?.label}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div
+              role="group"
+              aria-label={labels.activity.editBar.viewToggleAria}
+              className="inline-flex rounded-card border border-border overflow-hidden bg-surface"
+            >
+              {(
+                [
+                  { id: 'composition' as const, label: labels.activity.editBar.viewComposition },
+                  { id: 'override' as const, label: labels.activity.editBar.viewOverride },
+                ]
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={panelView === opt.id}
+                  onClick={() => setPanelView(opt.id)}
+                  className={`px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    panelView === opt.id
+                      ? 'bg-primary-700 text-white'
+                      : 'text-text-secondary hover:bg-primary-50'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
-          )}
-          {isOverrideLevel && (
-            <span className="px-2 py-0.5 rounded-full text-[11px] font-medium border bg-amber-50 text-amber-900 border-amber-300 whitespace-nowrap">
-              Override: {LEVEL_MAP[panelProductLevel]?.label}
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap min-w-0">
-          {/* Composition | Override view toggle */}
-          <div
-            role="group"
-            aria-label={labels.activity.editBar.viewToggleAria}
-            className="inline-flex rounded-card border border-border overflow-hidden bg-surface max-w-full"
-          >
-            {(
-              [
-                { id: 'composition' as const, label: labels.activity.editBar.viewComposition },
-                { id: 'override' as const, label: labels.activity.editBar.viewOverride },
-              ]
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                aria-pressed={panelView === opt.id}
-                onClick={() => setPanelView(opt.id)}
-                className={`px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  panelView === opt.id
-                    ? 'bg-primary-700 text-white'
-                    : 'text-text-secondary hover:bg-primary-50'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          {/* 3-mode selector: Change % | Change (abs) | New value (abs) */}
-          <div
-            role="group"
-            aria-label="Entry mode"
-            className="inline-flex rounded-card border border-border overflow-hidden bg-surface max-w-full"
-          >
-            {(
-              [
-                { id: 'pct' as const, label: labels.activity.editBar.modeChangePct },
-                { id: 'abs' as const, label: labels.activity.editBar.modeChangeAbs },
-                { id: 'new_value' as const, label: labels.activity.editBar.modeNewValue },
-              ]
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => handleSwitchMode(opt.id)}
-                className={`px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
-                  inputMode === opt.id
-                    ? 'bg-primary-700 text-white'
-                    : 'text-text-secondary hover:bg-bg-subtle'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Same value in all {periods} */}
-          {panelView === 'override' && (
-            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-text-primary cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={sameInAllPeriods}
-                onChange={(e) => handleToggleSameInAll(e.target.checked)}
-                className="rounded border-border text-primary-700 focus:ring-primary-500"
-              />
-              <span>{labels.activity.editBar.sameInAll(pluralPeriods)}</span>
-            </label>
-          )}
-
-          {isPreviewing && (
-            <span className="text-[11px] text-text-secondary italic">
-              {labels.activity.editBar.previewing}
-            </span>
-          )}
-
-          {!isReadOnlyLevel && reconciliation.hasMismatch && (
             <button
               type="button"
-              onClick={() => handleAutoBalance()}
-              disabled={isBalancing}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-card bg-status-amber-bg text-status-amber border border-status-amber hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              onClick={() => setIsCollapsed((c) => !c)}
+              aria-label={isCollapsed ? 'Expand entry panel' : 'Collapse entry panel'}
+              title={isCollapsed ? 'Expand panel' : 'Collapse panel'}
+              className="p-1 text-text-secondary hover:text-text-primary hover:bg-surface rounded border border-transparent hover:border-border cursor-pointer"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{labels.activity.editBar.autoBalance}</span>
+              {isCollapsed ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </button>
-          )}
+          </div>
+        </div>
 
-          <button
-            type="button"
-            onClick={handleRequestClose}
-            disabled={isSaving}
-            className="px-3 py-1 text-xs font-medium text-text-secondary bg-surface border border-border rounded-card hover:bg-bg-subtle disabled:opacity-50 cursor-pointer"
-          >
-            {labels.activity.editBar.footerCancel}
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsSaveConfirmOpen(true)}
-            disabled={saveBlocked}
-            className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-white bg-primary-700 rounded-card hover:bg-primary-900 disabled:opacity-50 cursor-pointer"
-          >
-            <Check className="w-3.5 h-3.5" />
-            <span>
-              {isSaving
-                ? labels.activity.editBar.saving
-                : labels.activity.editBar.footerSaveByKind(activityDraft.kind)}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsCollapsed((c) => !c)}
-            aria-label={isCollapsed ? 'Expand entry panel' : 'Collapse entry panel'}
-            title={isCollapsed ? 'Expand panel' : 'Collapse panel'}
-            className="p-1 text-text-secondary hover:text-text-primary hover:bg-surface rounded border border-transparent hover:border-border cursor-pointer"
-          >
-            {isCollapsed ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </button>
+        {/* Row 2: Mode toggle | View group (Level, Time) | Same value in all months | Cancel | Save */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-1.5">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            {/* 3-mode selector: Change % | Change (abs) | New value (abs) */}
+            <div
+              role="group"
+              aria-label="Entry mode"
+              className="inline-flex rounded-card border border-border overflow-hidden bg-surface max-w-full"
+            >
+              {(
+                [
+                  { id: 'pct' as const, label: labels.activity.editBar.modeChangePct },
+                  { id: 'abs' as const, label: labels.activity.editBar.modeChangeAbs },
+                  { id: 'new_value' as const, label: labels.activity.editBar.modeNewValue },
+                ]
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleSwitchMode(opt.id)}
+                  className={`px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    inputMode === opt.id
+                      ? 'bg-primary-700 text-white'
+                      : 'text-text-secondary hover:bg-primary-50'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Labelled "View" group (Level, Time) — inline on sm+, behind menu on phone */}
+            <div className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-card bg-surface border border-border shrink-0">
+              <span className="text-[11px] font-semibold text-text-secondary pr-1 border-r border-border">
+                {labels.activity.editBar.viewGroupLabel}
+              </span>
+              <label className="inline-flex items-center gap-1 text-[11px] text-text-secondary">
+                <span>{labels.activity.editBar.panelProductLevel}</span>
+                <select
+                  aria-label={labels.activity.editBar.panelProductLevel}
+                  value={panelProductLevel}
+                  onChange={(e) => setPanelProductLevel(Number(e.target.value) as ProductLevelNum)}
+                  className="bg-transparent text-text-primary font-semibold focus:outline-none cursor-pointer"
+                >
+                  {LEVELS.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span className="h-3 w-px bg-border" aria-hidden="true" />
+              <label className="inline-flex items-center gap-1 text-[11px] text-text-secondary">
+                <span>{labels.activity.editBar.panelTimeView}</span>
+                <select
+                  aria-label={labels.activity.editBar.panelTimeView}
+                  value={panelTimeGrain}
+                  onChange={(e) => setPanelTimeGrain(e.target.value as TimeGrain)}
+                  className="bg-transparent text-text-primary font-semibold focus:outline-none cursor-pointer"
+                >
+                  {PANEL_TIME_GRAIN_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {/* Phone View menu */}
+            <div ref={viewMenuRef} className="relative sm:hidden shrink-0">
+              <button
+                type="button"
+                aria-label={labels.activity.editBar.viewMenuAria}
+                aria-expanded={isViewMenuOpen}
+                onClick={() => setIsViewMenuOpen((v) => !v)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-card bg-surface border border-border text-[11px] font-semibold text-text-primary cursor-pointer"
+              >
+                <span>{labels.activity.editBar.viewGroupLabel}</span>
+                <ChevronDown className="w-3 h-3 text-text-secondary" />
+              </button>
+              {isViewMenuOpen && (
+                <div className="absolute left-0 top-8 z-50 w-44 p-2.5 rounded-card border border-border bg-surface shadow-lg space-y-2 text-xs">
+                  <label className="flex flex-col gap-1 text-[11px] text-text-secondary">
+                    <span className="font-medium">{labels.activity.editBar.panelProductLevel}</span>
+                    <select
+                      aria-label={labels.activity.editBar.panelProductLevel}
+                      value={panelProductLevel}
+                      onChange={(e) => setPanelProductLevel(Number(e.target.value) as ProductLevelNum)}
+                      className="w-full h-7 px-1.5 rounded border border-border bg-surface text-text-primary font-semibold"
+                    >
+                      {LEVELS.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-[11px] text-text-secondary">
+                    <span className="font-medium">{labels.activity.editBar.panelTimeView}</span>
+                    <select
+                      aria-label={labels.activity.editBar.panelTimeView}
+                      value={panelTimeGrain}
+                      onChange={(e) => setPanelTimeGrain(e.target.value as TimeGrain)}
+                      className="w-full h-7 px-1.5 rounded border border-border bg-surface text-text-primary font-semibold"
+                    >
+                      {PANEL_TIME_GRAIN_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
+            </div>
+
+            {panelView === 'override' && (
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-text-primary cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={sameInAllPeriods}
+                  onChange={(e) => handleToggleSameInAll(e.target.checked)}
+                  className="rounded border-border text-primary-700 focus:ring-primary-500"
+                />
+                <span>{labels.activity.editBar.sameInAll(pluralPeriods)}</span>
+              </label>
+            )}
+
+            {isPreviewing && (
+              <span className="text-[11px] text-text-secondary italic">
+                {labels.activity.editBar.previewing}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!isReadOnlyLevel && reconciliation.hasMismatch && (
+              <button
+                type="button"
+                onClick={() => handleAutoBalance()}
+                disabled={isBalancing}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-card bg-status-amber-bg text-status-amber hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{labels.activity.editBar.autoBalance}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleRequestClose}
+              disabled={isSaving}
+              className="px-3 py-1 text-xs font-medium text-text-secondary bg-surface border border-border rounded-card hover:bg-primary-50 disabled:opacity-50 cursor-pointer"
+            >
+              {labels.activity.editBar.footerCancel}
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsSaveConfirmOpen(true)}
+              disabled={saveBlocked}
+              className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-white bg-primary-700 rounded-card hover:bg-primary-900 disabled:opacity-50 cursor-pointer"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>
+                {isSaving
+                  ? labels.activity.editBar.saving
+                  : labels.activity.editBar.footerSaveByKind(activityDraft.kind)}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1499,77 +1420,70 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
             </div>
           )}
 
-          {/* Entry matrix table */}
-          <div className="flex-1 min-h-0 overflow-auto p-2 sm:p-4">
+          {hasNewValueErrors && (
+            <div className="bg-negative-bg border-b border-negative/30 px-4 py-1.5 text-xs font-medium text-negative shrink-0 flex items-center gap-1.5">
+              <AlertOctagon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{labels.activity.editBar.newValueInvalidBanner(invalidRowKeys.size)}</span>
+            </div>
+          )}
+
+          {/* Entry matrix table: Row name | Current | Change | New | period inputs */}
+          <div className="flex-1 min-h-0 overflow-auto p-2 sm:p-3">
             <table className="w-full text-left border-collapse text-xs">
               <thead className="sticky top-0 z-20 bg-primary-700 text-white text-[11px] font-semibold">
                 <tr>
-                  {visibleLevels.map((lvl, idx) => {
-                    const isLastLevel = idx === visibleLevels.length - 1;
-                    return (
-                      <th
-                        key={lvl.id}
-                        style={{ '--sticky-left': `${idx * 130}px` } as React.CSSProperties}
-                        className={`${
-                          isLastLevel
-                            ? 'sticky z-30 left-0 sm:left-[var(--sticky-left)] w-[104px] min-w-[104px] sm:w-[130px] sm:min-w-[130px]'
-                            : 'hidden sm:table-cell sticky z-30 sm:left-[var(--sticky-left)] w-[130px] min-w-[130px]'
-                        } bg-primary-700 py-2 px-2 sm:px-3 whitespace-nowrap border-r border-primary-900/40`}
-                      >
-                        {lvl.label}
+                  <th className="sticky left-0 z-30 bg-primary-700 py-2 px-2.5 sm:px-3 min-w-[140px] sm:min-w-[190px] whitespace-nowrap border-r border-white/15">
+                    {labels.activity.editBar.rowNameCol}
+                  </th>
+                  <th className="py-2 px-2.5 text-right whitespace-nowrap min-w-[96px]">
+                    <div className="flex flex-col items-end leading-tight">
+                      <span>{labels.activity.editBar.currentCol}</span>
+                      {totalSpanLabel && (
+                        <span className="text-[9px] font-normal opacity-80">{totalSpanLabel}</span>
+                      )}
+                    </div>
+                  </th>
+                  <th className="py-2 px-2.5 text-right whitespace-nowrap min-w-[126px]">
+                    <div className="flex flex-col items-end leading-tight">
+                      <span>{labels.activity.editBar.changeCol}</span>
+                      {totalSpanLabel && (
+                        <span className="text-[9px] font-normal opacity-80">{totalSpanLabel}</span>
+                      )}
+                    </div>
+                  </th>
+                  <th className="py-2 px-2.5 text-right whitespace-nowrap min-w-[96px] border-r border-white/15">
+                    <div className="flex flex-col items-end leading-tight">
+                      <span>{labels.activity.editBar.newCol}</span>
+                      {totalSpanLabel && (
+                        <span className="text-[9px] font-normal opacity-80">{totalSpanLabel}</span>
+                      )}
+                    </div>
+                  </th>
+                  {showUniformOnly ? (
+                    <th className="py-2 px-2.5 text-right whitespace-nowrap bg-primary-900 min-w-[110px]">
+                      {labels.activity.editBar.everyPeriod(singularPeriod)}
+                    </th>
+                  ) : (
+                    periods.map((p) => (
+                      <th key={p} className="py-2 px-2 text-right whitespace-nowrap min-w-[90px]">
+                        <div className="flex flex-col items-end leading-tight">
+                          <span>{p}</span>
+                          {isActualByPeriod[p] && (
+                            <span className="text-[9px] font-normal opacity-80">
+                              {labels.activity.editBar.actualizedBadge}
+                            </span>
+                          )}
+                        </div>
                       </th>
-                    );
-                  })}
-                  {showApg && (
-                    <th
-                      style={{ '--sticky-left': `${visibleLevels.length * 130}px` } as React.CSSProperties}
-                      className="hidden sm:table-cell sticky z-30 sm:left-[var(--sticky-left)] bg-primary-700 py-2 px-3 w-[110px] min-w-[110px] whitespace-nowrap border-r border-primary-900/40"
-                    >
-                      APG
-                    </th>
+                    ))
                   )}
-                  <th
-                    style={{ '--sticky-left': `${currentColLeft}px` } as React.CSSProperties}
-                    className="hidden sm:table-cell sticky z-30 sm:left-[var(--sticky-left)] bg-primary-700 py-2 px-2.5 w-[84px] min-w-[84px] text-right whitespace-nowrap border-r border-primary-900/40"
-                  >
-                    {labels.activity.editBar.currentCol}
-                  </th>
-                  <th
-                    style={{ '--sticky-left': `${newColLeft}px` } as React.CSSProperties}
-                    className="sticky z-30 left-[104px] sm:left-[var(--sticky-left)] bg-primary-700 py-2 px-2 sm:px-2.5 w-[72px] min-w-[72px] sm:w-[84px] sm:min-w-[84px] text-right whitespace-nowrap border-r border-primary-900/40"
-                  >
-                    {labels.activity.editBar.newCol}
-                  </th>
-                  <th className="hidden sm:table-cell py-2 px-2 text-left whitespace-nowrap border-r border-primary-900/40 min-w-[118px]">
-                    {labels.activity.editBar.typeCol}
-                  </th>
-                  <th className="hidden sm:table-cell py-2 px-2 text-right whitespace-nowrap border-r border-primary-900/40 min-w-[84px]">
-                    {labels.activity.editBar.likelihoodCol}
-                  </th>
-                  {sameInAllPeriods && !isReadOnlyLevel && (
-                    <th className="py-2 px-2.5 text-right whitespace-nowrap bg-primary-900 border-r border-primary-900/40 min-w-[84px]">
-                      All {pluralPeriods}
-                    </th>
-                  )}
-                  {periods.map((p) => (
-                    <th key={p} className="py-2 px-2 text-right whitespace-nowrap min-w-[84px]">
-                      <div className="flex flex-col items-end leading-tight">
-                        <span>{p}</span>
-                        {isActualByPeriod[p] && (
-                          <span className="text-[9px] font-normal opacity-80">
-                            {labels.activity.editBar.actualizedBadge}
-                          </span>
-                        )}
-                      </div>
-                    </th>
-                  ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
+              <tbody className="divide-y divide-border/60">
                 {rows.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={visibleLevels.length + (showApg ? 1 : 0) + 4 + (sameInAllPeriods && !isReadOnlyLevel ? 1 : 0) + periods.length}
+                      colSpan={4 + (showUniformOnly ? 1 : periods.length)}
                       className="py-6 text-center text-xs text-text-secondary"
                     >
                       {isPreviewing ? labels.activity.editBar.previewing : labels.generic.noData}
@@ -1609,6 +1523,13 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                       decimals: tableScale.decimals,
                     });
 
+                    const primaryName = getRowLevelValue(row, panelProductLevel);
+                    const extraParts = [
+                      ...visibleLevels
+                        .filter((lvl) => lvl.id !== panelProductLevel)
+                        .map((lvl) => getRowLevelValue(row, lvl.id)),
+                      ...(showApg && row.apg ? [row.apg] : []),
+                    ].filter((v) => v && v !== '—');
                     const fullRowName = [
                       row.category,
                       row.sop,
@@ -1630,145 +1551,101 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                       : inputMode === 'new_value'
                         ? rowMath.display.newValueText
                         : rowMath.display.deltaText;
-                    const effRowType = getEffectiveRowType(row);
                     const rowSignTextCls =
-                      effRowType === 'risk'
-                        ? 'text-negative'
-                        : effRowType === 'opportunity'
-                          ? 'text-positive'
-                          : 'text-text-primary';
-                    const isRowMenuOpen = openRowMenuKey === row.rowKey;
-                    const RowTypeIconSmall =
-                      effRowType === 'risk'
-                        ? TrendingDown
-                        : effRowType === 'mixed'
-                          ? ArrowLeftRight
-                          : TrendingUp;
+                      rowMath.delta > 0
+                        ? 'text-positive'
+                        : rowMath.delta < 0
+                          ? 'text-negative'
+                          : 'text-text-secondary';
+                    const rowPctText =
+                      rowMath.deltaPct === null && rowMath.delta === 0
+                        ? '0.0%'
+                        : rowMath.display.deltaPctText;
+                    const isRowInvalid = invalidRowKeys.has(row.rowKey);
+                    const rowErrorMsg =
+                      itemRoType === 'opportunity'
+                        ? labels.activity.editBar.newValueOppError
+                        : labels.activity.editBar.newValueRiskError;
+                    const uniformInvalid =
+                      inputMode === 'new_value' &&
+                      isNewValueViolation(itemRoType, uniformMath.delta);
 
                     return (
-                      <tr key={row.rowKey} className="h-10 group hover:bg-[#F7F7FD] transition-colors">
-                        {visibleLevels.map((lvl, idx) => {
-                          const isLastLevel = idx === visibleLevels.length - 1;
-                          return (
-                            <td
-                              key={lvl.id}
-                              style={{ '--sticky-left': `${idx * 130}px` } as React.CSSProperties}
-                              title={fullRowTooltip}
-                              className={`${
-                                isLastLevel
-                                  ? 'sticky z-10 left-0 sm:left-[var(--sticky-left)] w-[104px] min-w-[104px] sm:w-[130px] sm:min-w-[130px]'
-                                  : 'hidden sm:table-cell sticky z-10 sm:left-[var(--sticky-left)] w-[130px] min-w-[130px]'
-                              } bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-2 sm:px-3 font-medium text-text-primary whitespace-nowrap border-r border-border max-w-[160px]`}
-                            >
-                              <div className="flex items-center justify-between gap-1 min-w-0">
-                                <span className="inline-flex items-center gap-1 min-w-0">
-                                  {isLastLevel && (
-                                    <RowTypeIconSmall
-                                      className={`sm:hidden w-3 h-3 shrink-0 ${rowSignTextCls}`}
-                                      aria-hidden="true"
-                                    />
-                                  )}
-                                  <span className="truncate">{getRowLevelValue(row, lvl.id)}</span>
-                                </span>
-                                {isLastLevel && (
-                                  <div className="relative sm:hidden shrink-0">
-                                    <button
-                                      type="button"
-                                      aria-label={labels.activity.editBar.rowMenuAria(row.name)}
-                                      onClick={() =>
-                                        setOpenRowMenuKey((prev) =>
-                                          prev === row.rowKey ? null : row.rowKey
-                                        )
-                                      }
-                                      className="p-0.5 rounded hover:bg-bg-subtle text-text-secondary cursor-pointer"
-                                    >
-                                      <MoreVertical className="w-3.5 h-3.5" />
-                                    </button>
-                                    {isRowMenuOpen && (
-                                      <div className="absolute left-0 top-6 z-50 w-48 p-2.5 rounded-card border border-border bg-surface shadow-lg space-y-2 text-xs">
-                                        <div className="flex items-center justify-between text-[11px] font-semibold text-text-secondary">
-                                          <span>{labels.activity.editBar.rowMenuTitle}</span>
-                                          <button
-                                            type="button"
-                                            onClick={() => setOpenRowMenuKey(null)}
-                                            className="text-text-secondary hover:text-text-primary cursor-pointer"
-                                          >
-                                            ×
-                                          </button>
-                                        </div>
-                                        <div className="space-y-1">
-                                          <div className="text-[10px] font-medium text-text-secondary">
-                                            {labels.activity.editBar.typeCol}
-                                          </div>
-                                          <RowTypeChip
-                                            rowType={effRowType}
-                                            readOnly={inputMode === 'new_value'}
-                                            ariaLabel={labels.activity.editBar.typeToggleAria(row.name)}
-                                            onChange={(next) => handleRowTypeChange(row, next)}
-                                          />
-                                        </div>
-                                        <div className="space-y-1">
-                                          <div className="text-[10px] font-medium text-text-secondary">
-                                            {labels.activity.editBar.likelihoodCol}
-                                          </div>
-                                          <RowLikelihoodInput
-                                            value={row.likelihood}
-                                            ariaLabel={labels.activity.editBar.likelihoodAria(row.name)}
-                                            onCommit={(next) => handleRowLikelihoodChange(row, next)}
-                                          />
-                                        </div>
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-                              </div>
-                              {isLastLevel && row.hasMismatch && (
-                                <div
-                                  className="text-[10px] font-normal text-status-amber truncate flex items-center gap-1"
-                                  title={labels.activity.editBar.diffFromParent}
-                                >
-                                  <span className="truncate">
-                                    {labels.activity.editBar.wasNow(wasText, nowText)}
-                                  </span>
-                                  {!isReadOnlyLevel && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleAutoBalance({ nodeId: row.nodeId, apg: row.apg })}
-                                      disabled={isBalancing}
-                                      className="shrink-0 underline font-semibold hover:opacity-80 cursor-pointer"
-                                    >
-                                      {labels.activity.editBar.autoBalance}
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </td>
-                          );
-                        })}
-                        {showApg && (
-                          <td
-                            style={{ '--sticky-left': `${visibleLevels.length * 130}px` } as React.CSSProperties}
-                            title={fullRowTooltip}
-                            className="hidden sm:table-cell sticky z-10 sm:left-[var(--sticky-left)] bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-3 w-[110px] min-w-[110px] text-text-secondary whitespace-nowrap border-r border-border"
-                          >
-                            {row.apg}
-                          </td>
-                        )}
-
-                        {/* Read-only Current column (hidden on phone widths) */}
+                      <tr key={row.rowKey} className="group hover:bg-primary-50/40 transition-colors">
+                        {/* Sticky first column: Row name */}
                         <td
-                          style={{ '--sticky-left': `${currentColLeft}px` } as React.CSSProperties}
-                          className="hidden sm:table-cell sticky z-10 sm:left-[var(--sticky-left)] bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-2.5 w-[84px] min-w-[84px] text-right tabular-nums text-text-secondary whitespace-nowrap border-r border-border"
+                          title={fullRowTooltip}
+                          className="sticky left-0 z-10 bg-surface group-hover:bg-primary-50/40 py-2 px-2.5 sm:px-3 min-w-[140px] max-w-[240px] border-r border-border/60"
                         >
+                          <div className="font-medium text-text-primary truncate">{primaryName}</div>
+                          {extraParts.length > 0 && (
+                            <div className="text-[10px] text-text-secondary truncate">
+                              {extraParts.join(' · ')}
+                            </div>
+                          )}
+                          {isRowInvalid && (
+                            <div className="text-[10px] font-medium text-negative flex items-center gap-1 mt-0.5">
+                              <AlertOctagon className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              <span className="truncate">{rowErrorMsg}</span>
+                            </div>
+                          )}
+                          {row.hasMismatch && (
+                            <div
+                              className="text-[10px] font-normal text-status-amber truncate flex items-center gap-1 mt-0.5"
+                              title={labels.activity.editBar.diffFromParent}
+                            >
+                              <span className="truncate">
+                                {labels.activity.editBar.wasNow(wasText, nowText)}
+                              </span>
+                              {!isReadOnlyLevel && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleAutoBalance({ nodeId: row.nodeId, apg: row.apg })}
+                                  disabled={isBalancing}
+                                  className="shrink-0 underline font-semibold hover:opacity-80 cursor-pointer"
+                                >
+                                  {labels.activity.editBar.autoBalance}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Read-only Current */}
+                        <td className="py-2 px-2.5 text-right tabular-nums text-text-secondary whitespace-nowrap">
                           <Tooltip content={formatEntryMathTooltip(rowMath, fullRowTooltip)} align="right" wrap className="w-full justify-end">
                             <span className="select-none">{rowMath.display.baseText}</span>
                           </Tooltip>
                         </td>
 
-                        {/* Read-only New column (always visible while scrolling) */}
+                        {/* Read-only Change (abs and %, soft RAG tint + icon) */}
+                        <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap">
+                          <Tooltip content={formatEntryMathTooltip(rowMath, fullRowTooltip)} align="right" wrap className="w-full justify-end">
+                            <span
+                              className={`inline-flex items-center justify-end gap-1 px-1.5 py-0.5 rounded-full text-[11px] font-semibold select-none ${
+                                rowMath.rag === 'red'
+                                  ? 'bg-status-red-bg text-status-red'
+                                  : rowMath.rag === 'amber'
+                                    ? 'bg-status-amber-bg text-status-amber'
+                                    : rowSignTextCls
+                              }`}
+                            >
+                              {rowMath.rag === 'red' && (
+                                <AlertOctagon className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              )}
+                              {rowMath.rag === 'amber' && (
+                                <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              )}
+                              <span>
+                                {rowMath.display.deltaText} ({rowPctText})
+                              </span>
+                            </span>
+                          </Tooltip>
+                        </td>
+
+                        {/* Read-only New */}
                         <td
-                          style={{ '--sticky-left': `${newColLeft}px` } as React.CSSProperties}
-                          className={`sticky z-10 left-[104px] sm:left-[var(--sticky-left)] bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-2 sm:px-2.5 w-[72px] min-w-[72px] sm:w-[84px] sm:min-w-[84px] text-right tabular-nums font-medium whitespace-nowrap border-r border-border ${
+                          className={`py-2 px-2.5 text-right tabular-nums font-medium whitespace-nowrap border-r border-border/60 ${
                             totalDelta !== 0 ? rowSignTextCls : 'text-text-primary'
                           }`}
                         >
@@ -1777,27 +1654,9 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                           </Tooltip>
                         </td>
 
-                        {/* Per-row Type dropdown chip (hidden on phone; moved to row menu) */}
-                        <td className="hidden sm:table-cell py-1 px-2 border-r border-border whitespace-nowrap">
-                          <RowTypeChip
-                            rowType={effRowType}
-                            readOnly={inputMode === 'new_value'}
-                            ariaLabel={labels.activity.editBar.typeToggleAria(row.name)}
-                            onChange={(next) => handleRowTypeChange(row, next)}
-                          />
-                        </td>
-
-                        {/* Per-row Likelihood % input (hidden on phone; moved to row menu) */}
-                        <td className="hidden sm:table-cell py-1 px-2 border-r border-border text-right whitespace-nowrap">
-                          <RowLikelihoodInput
-                            value={row.likelihood}
-                            ariaLabel={labels.activity.editBar.likelihoodAria(row.name)}
-                            onCommit={(next) => handleRowLikelihoodChange(row, next)}
-                          />
-                        </td>
-
-                        {sameInAllPeriods && !isReadOnlyLevel && (
-                          <td className="py-1 px-2 bg-primary-50/40 border-r border-border text-right">
+                        {/* Input column(s): ONE "Every month" column when sameInAllPeriods is on, else per-period columns */}
+                        {showUniformOnly ? (
+                          <td className="py-1.5 px-2 bg-primary-50/25 text-right">
                             <InlineNumberCell
                               rawInputValue={
                                 inputMode === 'new_value'
@@ -1805,8 +1664,12 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                                   : Math.abs(scaleInputForCell(uniformMath.inputValue, isPctMode))
                               }
                               displayText={formatCellDisplay(uniformMath)}
-                              tooltip={formatEntryMathTooltip(uniformMath, `Avg per ${effectiveGrain}`)}
+                              tooltip={formatEntryMathTooltip(
+                                uniformMath,
+                                labels.activity.editBar.everyPeriod(singularPeriod)
+                              )}
                               highlight={uniformMath.rag}
+                              hasError={uniformInvalid}
                               signTextClass={uniformMath.delta !== 0 ? rowSignTextCls : undefined}
                               disabled={editablePeriods.length === 0}
                               onCommit={(val) => {
@@ -1815,77 +1678,82 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                               }}
                             />
                           </td>
+                        ) : (
+                          periods.map((p) => {
+                            const base = row.baseByPeriod[p] || 0;
+                            const delta = row.deltaByPeriod[p] || 0;
+                            const isPeriodActual = Boolean(isActualByPeriod[p]);
+                            const isOverridden = !isPeriodActual && row.overriddenPeriods.includes(p);
+                            const cellDisabled = isReadOnlyLevel || isPeriodActual;
+                            const cellMath = computeEntryMath({
+                              mode: inputMode,
+                              base,
+                              delta,
+                              divisor: tableScale.divisor,
+                              decimals: tableScale.decimals,
+                            });
+                            const cellInvalid =
+                              !isPeriodActual &&
+                              inputMode === 'new_value' &&
+                              isNewValueViolation(itemRoType, delta);
+                            const highlight: 'overridden' | EntryChangeRag =
+                              cellMath.rag !== 'none'
+                                ? cellMath.rag
+                                : isOverridden
+                                  ? 'overridden'
+                                  : 'none';
+                            const cellSignTextCls =
+                              delta > 0
+                                ? 'text-positive'
+                                : delta < 0
+                                  ? 'text-negative'
+                                  : undefined;
+
+                            return (
+                              <td key={p} className="py-1.5 px-1.5 text-right">
+                                <div className="flex items-center gap-0.5 justify-end">
+                                  <InlineNumberCell
+                                    rawInputValue={
+                                      inputMode === 'new_value'
+                                        ? scaleInputForCell(cellMath.inputValue, false)
+                                        : Math.abs(scaleInputForCell(cellMath.inputValue, isPctMode))
+                                    }
+                                    displayText={formatCellDisplay(cellMath)}
+                                    disabled={cellDisabled}
+                                    highlight={highlight}
+                                    hasError={cellInvalid}
+                                    signTextClass={cellSignTextCls}
+                                    hasIndicator={isOverridden}
+                                    tooltip={
+                                      isPeriodActual
+                                        ? labels.activity.editBar.actualizedCellTooltip
+                                        : formatEntryMathTooltip(cellMath, p)
+                                    }
+                                    onCommit={(val) => {
+                                      const nextVal = unscaleInputFromCell(val, isPctMode);
+                                      handleCellChange(row, p, nextVal);
+                                    }}
+                                    onRevert={
+                                      isOverridden && !isPeriodActual
+                                        ? () => handleRevertCell(row, p)
+                                        : undefined
+                                    }
+                                  />
+                                  {isOverridden && !isPeriodActual && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRevertCell(row, p)}
+                                      title="Revert override"
+                                      className="p-0.5 text-text-secondary hover:text-negative cursor-pointer"
+                                    >
+                                      <RotateCcw className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            );
+                          })
                         )}
-
-                        {periods.map((p) => {
-                          const base = row.baseByPeriod[p] || 0;
-                          const delta = row.deltaByPeriod[p] || 0;
-                          const isPeriodActual = Boolean(isActualByPeriod[p]);
-                          const isOverridden = !isPeriodActual && row.overriddenPeriods.includes(p);
-                          const cellDisabled = isReadOnlyLevel || sameInAllPeriods || isPeriodActual;
-                          const cellMath = computeEntryMath({
-                            mode: inputMode,
-                            base,
-                            delta,
-                            divisor: tableScale.divisor,
-                            decimals: tableScale.decimals,
-                          });
-                          const highlight: 'overridden' | EntryChangeRag =
-                            cellMath.rag !== 'none'
-                              ? cellMath.rag
-                              : isOverridden
-                                ? 'overridden'
-                                : 'none';
-                          const cellSignTextCls =
-                            delta > 0
-                              ? 'text-positive'
-                              : delta < 0
-                                ? 'text-negative'
-                                : undefined;
-
-                          return (
-                            <td key={p} className="py-1 px-1.5 text-right">
-                              <div className="flex items-center gap-0.5 justify-end">
-                                <InlineNumberCell
-                                  rawInputValue={
-                                    inputMode === 'new_value'
-                                      ? scaleInputForCell(cellMath.inputValue, false)
-                                      : Math.abs(scaleInputForCell(cellMath.inputValue, isPctMode))
-                                  }
-                                  displayText={formatCellDisplay(cellMath)}
-                                  disabled={cellDisabled}
-                                  highlight={highlight}
-                                  signTextClass={cellSignTextCls}
-                                  hasIndicator={isOverridden}
-                                  tooltip={
-                                    isPeriodActual
-                                      ? labels.activity.editBar.actualizedCellTooltip
-                                      : formatEntryMathTooltip(cellMath, p)
-                                  }
-                                  onCommit={(val) => {
-                                    const nextVal = unscaleInputFromCell(val, isPctMode);
-                                    handleCellChange(row, p, nextVal);
-                                  }}
-                                  onRevert={
-                                    isOverridden && !isPeriodActual
-                                      ? () => handleRevertCell(row, p)
-                                      : undefined
-                                  }
-                                />
-                                {isOverridden && !sameInAllPeriods && !isPeriodActual && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRevertCell(row, p)}
-                                    title="Revert override"
-                                    className="p-0.5 text-text-secondary hover:text-negative cursor-pointer"
-                                  >
-                                    <RotateCcw className="w-3 h-3" />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          );
-                        })}
                       </tr>
                     );
                   })
@@ -1913,7 +1781,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         }
         reconciliation={reconciliation}
         tableScale={tableScale}
-        rowMetaChanges={rowMetaChanges}
+        likelihoodChange={likelihoodChange}
       />
 
       <ActivityWarningsDialog

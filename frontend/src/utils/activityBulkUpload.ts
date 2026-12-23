@@ -134,15 +134,15 @@ export async function downloadActivityBulkTemplateXlsx(
 
   const instrRows: string[][] = [
     ['Field', 'Rule / Allowed values'],
-    ['Type', 'Required. Choose "Adjustment" or "Assumption".'],
-    ['Name', 'Required. Rows with the same Name + Type are grouped into one item.'],
+    ['Type', 'Required. Choose "Adjustment" or "Assumption". Must match across rows sharing a Name.'],
+    ['Name', 'Required. Rows sharing a Name are grouped into one item and must have matching Type, Risk/Opportunity, and Likelihood %.'],
     ['Demand driver', `Required. Choose from dropdown: ${driverLabels.join(', ')}.`],
-    ['Product', 'Required. Forecast unit or Brand name (or ID). Same product level per Name + Type.'],
+    ['Product', 'Required. Forecast unit or Brand name (or ID). Same product level per Name.'],
     ['Customer', `Required. APG from dropdown: ${apgList.join(', ')}.`],
     ['Period', `Required. Forecast month (e.g. ${samplePeriod}). Actualized or out-of-horizon months are rejected.`],
-    ['Value', `Required. Signed number in the current measure/unit (${options.measureLabel}).`],
-    ['Risk/Opportunity', 'Assumptions only. "Opportunity" (+ value) or "Risk" (− value).'],
-    ['Likelihood %', 'Assumptions only. Required number from 0 to 100.'],
+    ['Value', `Required. Number in the current measure/unit (${options.measureLabel}).`],
+    ['Risk/Opportunity', 'One per item. "Opportunity" (+ value) or "Risk" (− value). Rows sharing a Name must match.'],
+    ['Likelihood %', 'One per item (0–100, default 100). Rows sharing a Name must match.'],
   ];
   const instrWs = XLSX.utils.aoa_to_sheet(instrRows);
   instrWs['!cols'] = [{ wch: 24 }, { wch: 76 }];

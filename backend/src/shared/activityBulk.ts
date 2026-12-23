@@ -94,6 +94,7 @@ export interface BulkActivityItemPayload {
   overrides: [];
   enabled: true;
   measure?: string;
+  roType?: 'opportunity' | 'risk';
   likelihood?: number;
   rowCount: number;
   totalValue: number;
@@ -255,6 +256,7 @@ export function validateBulkActivityRows(
     apg: string;
     period: ParsedBulkPeriod;
     signedValue: number;
+    roType?: 'opportunity' | 'risk';
     likelihood?: number;
     rawRow: Array<string | number>;
   }
@@ -327,24 +329,43 @@ export function validateBulkActivityRows(
     }
 
     let signedValue = rawNum ?? 0;
+    let roType: 'opportunity' | 'risk' | undefined;
     let likelihood: number | undefined;
 
-    if (kind === 'adjustment') {
-      const roRaw = row.riskOpportunity.trim();
-      if (roRaw) {
-        const ro = normalizeRo(roRaw);
-        if (!ro) {
-          errs.push(`Invalid Risk/Opportunity "${roRaw}" (use Opportunity or Risk)`);
-        } else if (rawNum !== null) {
-          signedValue = ro === 'risk' ? -Math.abs(rawNum) : Math.abs(rawNum);
+    const roRaw = row.riskOpportunity.trim();
+    if (roRaw) {
+      const parsedRo = normalizeRo(roRaw);
+      if (!parsedRo) {
+        errs.push(`Invalid Risk/Opportunity "${roRaw}" (use Opportunity or Risk)`);
+      } else {
+        roType = parsedRo;
+        if (kind === 'adjustment' && rawNum !== null) {
+          signedValue = parsedRo === 'risk' ? -Math.abs(rawNum) : Math.abs(rawNum);
         }
       }
+    }
 
+    if (kind === 'adjustment') {
+      if (roType === undefined && rawNum !== null) {
+        roType = rawNum < 0 ? 'risk' : 'opportunity';
+      }
+      const lkRaw = String(row.likelihood ?? '').trim();
+      if (!lkRaw) {
+        likelihood = 100;
+      } else {
+        const lkNum = parseFiniteNumber(row.likelihood);
+        if (lkNum === null) {
+          errs.push(`Invalid Likelihood % "${lkRaw}" (use 0–100)`);
+        } else if (lkNum < 0 || lkNum > 100) {
+          errs.push(`Likelihood % "${lkNum}" must be between 0 and 100`);
+        } else {
+          likelihood = lkNum;
+        }
+      }
+    } else if (String(row.likelihood ?? '').trim()) {
       const lkNum = parseFiniteNumber(row.likelihood);
-      if (lkNum === null) {
-        errs.push('Likelihood % is required for assumptions (0–100)');
-      } else if (lkNum < 0 || lkNum > 100) {
-        errs.push(`Likelihood % "${lkNum}" must be between 0 and 100`);
+      if (lkNum === null || lkNum < 0 || lkNum > 100) {
+        errs.push(`Likelihood % "${String(row.likelihood).trim()}" must be between 0 and 100`);
       } else {
         likelihood = lkNum;
       }
@@ -364,15 +385,16 @@ export function validateBulkActivityRows(
       apg: apg!,
       period: parsedPeriod!,
       signedValue,
+      roType,
       likelihood,
       rawRow: row.rawRow,
     });
   }
 
-  // Group valid rows by Name + Type
+  // Group valid rows by Name (one Type and one Likelihood per item)
   const groups = new Map<string, ValidRow[]>();
   for (const r of validRows) {
-    const key = `${r.kind}||${r.name.toLowerCase()}`;
+    const key = r.name.toLowerCase();
     const arr = groups.get(key);
     if (arr) {
       arr.push(r);
@@ -390,12 +412,36 @@ export function validateBulkActivityRows(
     const consistentRows: ValidRow[] = [];
 
     for (const r of grpRows) {
+      const grpErrs: string[] = [];
+      if (r.kind !== first.kind) {
+        grpErrs.push(
+          `Mixed Type for "${first.name}": expected "${first.kind === 'adjustment' ? 'Assumption' : 'Adjustment'}"`
+        );
+      }
       if (r.node.level !== baseLevel) {
+        grpErrs.push(
+          `Mixed product levels for "${first.name}": expected level ${baseLevel} (${first.node.name})`
+        );
+      }
+      if (r.roType !== first.roType) {
+        grpErrs.push(
+          `Mixed Risk/Opportunity for "${first.name}": expected "${first.roType ?? 'blank'}" (one per item)`
+        );
+      }
+      const likA = first.likelihood;
+      const likB = r.likelihood;
+      const likDiff =
+        (likA === undefined) !== (likB === undefined) ||
+        (likA !== undefined && likB !== undefined && Math.abs(likA - likB) > 1e-6);
+      if (likDiff) {
+        grpErrs.push(
+          `Mixed Likelihood % for "${first.name}": expected "${first.likelihood ?? 'blank'}" (one per item)`
+        );
+      }
+      if (grpErrs.length > 0) {
         errorRows.push({
           rowNumber: r.rowNumber,
-          errors: [
-            `Mixed product levels for "${first.name}": expected level ${baseLevel} (${first.node.name})`,
-          ],
+          errors: grpErrs,
           rawRow: r.rawRow,
         });
       } else {
@@ -462,9 +508,8 @@ export function validateBulkActivityRows(
       overrides: [],
       enabled: true,
       ...(context.measure ? { measure: context.measure } : {}),
-      ...(first.kind === 'adjustment' && first.likelihood !== undefined
-        ? { likelihood: first.likelihood }
-        : {}),
+      ...(first.roType !== undefined ? { roType: first.roType } : {}),
+      ...(first.likelihood !== undefined ? { likelihood: first.likelihood } : {}),
       rowCount: consistentRows.length,
       totalValue,
       periods: sortedPeriods.map((p) => p.displayLabel),

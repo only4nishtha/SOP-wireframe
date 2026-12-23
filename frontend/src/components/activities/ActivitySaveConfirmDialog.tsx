@@ -1,13 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertOctagon, AlertTriangle, ArrowLeftRight, Check, TrendingDown, TrendingUp, X } from 'lucide-react';
+import { AlertOctagon, AlertTriangle, Check, X } from 'lucide-react';
 import {
   ActivityEntryTableRow,
   ActivityReconciliationSummary,
   EntryMode,
-  EntryRowType,
   computeEntryMath,
 } from '@shared/activityDisaggregation';
-import { EntryRowMetaChange } from '../../store/entryDeltaStore';
+import { ItemLikelihoodChange } from '../../store/entryDeltaStore';
 import { ProductLevelNum } from '../../types';
 import { LEVEL_MAP } from '../../constants/hierarchy';
 import {
@@ -35,7 +34,7 @@ interface ActivitySaveConfirmDialogProps {
   periods: string[];
   reconciliation: ActivityReconciliationSummary;
   tableScale: TableScale;
-  rowMetaChanges?: EntryRowMetaChange[];
+  likelihoodChange?: ItemLikelihoodChange | null;
 }
 
 function getMismatchSeverity(enteredDelta: number, diff: number): EntryChangeRag {
@@ -75,7 +74,7 @@ export const ActivitySaveConfirmDialog: React.FC<ActivitySaveConfirmDialogProps>
   periods,
   reconciliation,
   tableScale,
-  rowMetaChanges = [],
+  likelihoodChange = null,
 }) => {
   const [selectedScope, setSelectedScope] = useState<string>('all');
   const l = labels.activity.saveDialog;
@@ -198,56 +197,21 @@ export const ActivitySaveConfirmDialog: React.FC<ActivitySaveConfirmDialogProps>
   }, [rows, periods, reconciliation, selectedScope, mode, tableScale]);
 
   const levelLabel = LEVEL_MAP[productLevel]?.label || 'Brand';
-  const signFlipCount = useMemo(
-    () => rowMetaChanges.filter((c) => c.signFlipped).length,
-    [rowMetaChanges]
-  );
-
-  const renderTypePill = (t: EntryRowType | 'mixed') => {
-    if (t === 'opportunity') {
-      return (
-        <span className="inline-flex items-center gap-0.5 text-positive font-semibold whitespace-nowrap">
-          <TrendingUp className="w-3 h-3 shrink-0" aria-hidden="true" />
-          <span>{el.typeOpportunity}</span>
-        </span>
-      );
-    }
-    if (t === 'risk') {
-      return (
-        <span className="inline-flex items-center gap-0.5 text-negative font-semibold whitespace-nowrap">
-          <TrendingDown className="w-3 h-3 shrink-0" aria-hidden="true" />
-          <span>{el.typeRisk}</span>
-        </span>
-      );
-    }
-    return (
-      <span className="inline-flex items-center gap-0.5 text-text-primary font-semibold whitespace-nowrap">
-        <ArrowLeftRight className="w-3 h-3 shrink-0" aria-hidden="true" />
-        <span>{el.typeMixed}</span>
-      </span>
-    );
-  };
-
-  const formatLikelihood = (v: number | null | undefined) => {
-    if (v === null) return el.typeMixed;
-    if (v === undefined) return l.unsetLikelihood;
-    return `${Number(v.toFixed(1))}%`;
-  };
 
   const ragBadge = (rag: EntryChangeRag, tooltip?: string) => {
     const badge =
       rag === 'red' ? (
-        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-status-red-bg text-status-red border border-status-red whitespace-nowrap">
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-status-red-bg text-status-red whitespace-nowrap">
           <AlertOctagon className="w-3 h-3 shrink-0" aria-hidden="true" />
           {el.ragRed}
         </span>
       ) : rag === 'amber' ? (
-        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-status-amber-bg text-status-amber border border-status-amber whitespace-nowrap">
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-status-amber-bg text-status-amber whitespace-nowrap">
           <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
           {el.ragAmber}
         </span>
       ) : (
-        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-surface text-text-secondary border border-border whitespace-nowrap">
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-surface text-text-secondary whitespace-nowrap">
           {el.ragOk}
         </span>
       );
@@ -292,14 +256,6 @@ export const ActivitySaveConfirmDialog: React.FC<ActivitySaveConfirmDialogProps>
             {l.breakdownLevel(levelLabel)}
           </span>
         </div>
-
-        {/* Sign-flip warning banner */}
-        {signFlipCount > 0 && (
-          <div className="flex items-start gap-2 px-3 py-2 rounded-card border text-xs bg-status-amber-bg border-status-amber text-status-amber">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <span>{l.signFlipWarning(signFlipCount)}</span>
-          </div>
-        )}
 
         {/* Parent / child difference notice */}
         {mismatchCount > 0 && (
@@ -414,53 +370,13 @@ export const ActivitySaveConfirmDialog: React.FC<ActivitySaveConfirmDialogProps>
           </table>
         </div>
 
-        {/* Per-row Type & Likelihood changes */}
-        {rowMetaChanges.length > 0 && (
-          <div className="border border-border rounded-card overflow-hidden">
-            <div className="px-3 py-1.5 bg-primary-50 border-b border-border text-[11px] font-semibold text-text-secondary">
-              {l.changesHeading}
-            </div>
-            <ul className="divide-y divide-border max-h-40 overflow-y-auto text-xs">
-              {rowMetaChanges.map((ch) => (
-                <li
-                  key={ch.rowKey}
-                  className="px-3 py-2 flex flex-wrap items-center justify-between gap-2"
-                >
-                  <span className="font-medium text-text-primary truncate max-w-[200px]" title={`${ch.name} (${ch.apg})`}>
-                    {ch.name}
-                    {apgOptions.length > 1 && ch.apg ? (
-                      <span className="ml-1 text-[11px] font-normal text-text-secondary">
-                        ({ch.apg})
-                      </span>
-                    ) : null}
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    {ch.typeChanged && (
-                      <span className="inline-flex items-center gap-1">
-                        <span className="text-text-secondary">{l.typeChangeLabel}:</span>
-                        {renderTypePill(ch.typeBefore)}
-                        <span className="text-text-secondary">{l.arrow}</span>
-                        {renderTypePill(ch.typeAfter)}
-                      </span>
-                    )}
-                    {ch.likelihoodChanged && (
-                      <span className="inline-flex items-center gap-1 tabular-nums">
-                        <span className="text-text-secondary">{l.likelihoodChangeLabel}:</span>
-                        <span className="text-text-secondary">{formatLikelihood(ch.likelihoodBefore)}</span>
-                        <span className="text-text-secondary">{l.arrow}</span>
-                        <span className="font-semibold text-text-primary">{formatLikelihood(ch.likelihoodAfter)}</span>
-                      </span>
-                    )}
-                    {ch.signFlipped && (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-status-amber-bg text-status-amber border border-status-amber whitespace-nowrap">
-                        <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        {l.signFlipBadge}
-                      </span>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
+        {/* Item-level Likelihood change */}
+        {likelihoodChange && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-card border border-border bg-primary-50/50 text-xs">
+            <span className="font-medium text-text-secondary">{l.likelihoodChangeLabel}</span>
+            <span className="font-semibold text-text-primary tabular-nums">
+              {l.likelihoodChangeText(likelihoodChange.before, likelihoodChange.after)}
+            </span>
           </div>
         )}
 
