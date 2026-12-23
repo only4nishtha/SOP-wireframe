@@ -21,31 +21,43 @@ function parseItemIds(raw: unknown): string[] | undefined {
   return list;
 }
 
+function parseActivityOverlay(raw: unknown): DataQueryParams['activityOverlay'] {
+  if (!raw) return undefined;
+  const parsed = typeof raw === 'string'
+    ? (() => { try { return JSON.parse(raw); } catch { return undefined; } })()
+    : raw;
+  return Array.isArray(parsed) ? parsed : undefined;
+}
+
 function extractParams(req: AuthenticatedRequest): DataQueryParams {
+  const src = { ...req.query, ...(req.body && typeof req.body === 'object' ? req.body : {}) } as Record<string, any>;
   return {
-    productLevel: req.query.productLevel ? Number(req.query.productLevel) as any : undefined,
-    scope: req.query.scope as string | undefined,
-    apg: req.query.apg as string | undefined,
-    timeGrain: req.query.timeGrain as string | undefined,
-    measure: (req.query.measure || req.query.uom) as string | undefined,
-    currency: req.query.currency as string | undefined,
-    from: req.query.from as string | undefined,
-    to: req.query.to as string | undefined,
-    planningCycle: req.query.planningCycle as string | undefined,
-    snapshotId: req.query.snapshotId as string | undefined,
-    compareTo: req.query.compareTo as string | undefined,
-    activity: req.query.activity as string | undefined,
-    scenarioId: req.query.scenarioId as string | undefined,
-    itemIds: parseItemIds(req.query.itemIds),
-    excludeCommitted: req.query.excludeCommitted === 'true' || req.query.excludeCommitted === '1',
+    productLevel: src.productLevel ? Number(src.productLevel) as any : undefined,
+    scope: src.scope as string | undefined,
+    apg: src.apg as string | undefined,
+    timeGrain: src.timeGrain as string | undefined,
+    measure: (src.measure || src.uom) as string | undefined,
+    currency: src.currency as string | undefined,
+    from: src.from as string | undefined,
+    to: src.to as string | undefined,
+    planningCycle: src.planningCycle as string | undefined,
+    snapshotId: src.snapshotId as string | undefined,
+    compareTo: src.compareTo as string | undefined,
+    activity: src.activity as string | undefined,
+    scenarioId: src.scenarioId as string | undefined,
+    itemIds: parseItemIds(src.itemIds),
+    excludeCommitted: src.excludeCommitted === true || src.excludeCommitted === 'true' || src.excludeCommitted === '1',
     // TODO: apply salesBasis & packView when backend data supports it
-    salesBasis: req.query.salesBasis as string | undefined,
-    packView: req.query.packView as string | undefined,
-    promo: req.query.promo as string | undefined,
-    abcd: req.query.abcd as string | undefined,
-    layerScope: req.query.layerScope as string | undefined,
+    salesBasis: src.salesBasis as string | undefined,
+    packView: src.packView as string | undefined,
+    promo: src.promo as string | undefined,
+    abcd: src.abcd as string | undefined,
+    layerScope: src.layerScope as string | undefined,
     userId: req.user?.id,
     edits: parseEdits(req.query.edits ?? req.body?.edits),
+    activityOverlay: parseActivityOverlay(req.body?.activityOverlay ?? req.query.activityOverlay),
+    overlayKind: (req.body?.overlayKind ?? req.query.overlayKind) as 'activity' | 'adjustment' | undefined,
+    excludeActivityId: (req.body?.excludeActivityId ?? req.query.excludeActivityId) as string | undefined,
   };
 }
 

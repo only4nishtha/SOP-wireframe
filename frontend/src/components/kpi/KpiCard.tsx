@@ -65,7 +65,7 @@ const TOKEN = {
 // ─── Shared title block ───────────────────────────────────────────────────────
 // Fixed single-line height so values align across all cards.
 const TitleBlock: React.FC<{ label: string; tooltip: React.ReactNode }> = ({ label, tooltip }) => (
-  <div className="flex items-center justify-between gap-1 shrink-0 min-w-0" style={{ height: '1.25em' }}>
+  <div className="flex items-center justify-between gap-1 shrink-0 min-w-0" style={{ minHeight: '1.25em' }}>
     <span
       className="font-medium text-text-secondary leading-tight truncate min-w-0"
       style={{ fontSize: TOKEN.lblSize }}
@@ -222,6 +222,28 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
           >
             {measureCaption}
           </div>
+          {((kpi.draftOpportunityDelta !== undefined && kpi.draftOpportunityDelta !== null && kpi.draftOpportunityDelta !== 0) ||
+            (kpi.draftRiskDelta !== undefined && kpi.draftRiskDelta !== null && kpi.draftRiskDelta !== 0)) && (() => {
+            const dOpp = kpi.draftOpportunityDelta ?? 0;
+            const dRisk = kpi.draftRiskDelta ?? 0;
+            const fOpp = formatCompactNumber(dOpp, { format: isValue ? 'currency' : 'number', isNeutral: false, measure, currency });
+            const fRisk = formatCompactNumber(dRisk, { format: isValue ? 'currency' : 'number', isNeutral: false, measure, currency });
+            const sOpp = dOpp > 0 && !fOpp.startsWith('+') ? `+${fOpp}` : fOpp;
+            const sRisk = dRisk < 0 && !fRisk.startsWith('-') ? `-${fRisk}` : fRisk;
+            const chipText = labels.kpi.withDraftOppRisk(sOpp, sRisk);
+            return (
+              <span
+                className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold leading-none tabular-nums whitespace-nowrap max-w-full truncate"
+                style={{
+                  color: 'var(--color-chart-draft)',
+                  backgroundColor: 'var(--color-chart-draft-bg)',
+                }}
+                title={chipText}
+              >
+                {chipText}
+              </span>
+            );
+          })()}
         </div>
       </div>
     );
@@ -355,6 +377,31 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
             {bottomCaption}
           </div>
         )}
+        {(kpi.key === 'total_forecast' || kpi.key === 'gap_to_target') &&
+          kpi.draftDelta !== undefined &&
+          kpi.draftDelta !== null &&
+          kpi.draftDelta !== 0 && (() => {
+            const formatted = formatCompactNumber(kpi.draftDelta, {
+              format: isValue ? 'currency' : 'number',
+              isNeutral: false,
+              measure,
+              currency,
+            });
+            const signed = kpi.draftDelta > 0 && !formatted.startsWith('+') ? `+${formatted}` : formatted;
+            const chipText = labels.kpi.withDraftDelta(signed);
+            return (
+              <span
+                className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold leading-none tabular-nums whitespace-nowrap max-w-full truncate"
+                style={{
+                  color: 'var(--color-chart-draft)',
+                  backgroundColor: 'var(--color-chart-draft-bg)',
+                }}
+                title={chipText}
+              >
+                {chipText}
+              </span>
+            );
+          })()}
       </div>
     </div>
   );

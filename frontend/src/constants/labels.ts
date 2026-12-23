@@ -201,6 +201,8 @@ export const labels = {
     vsPlanTarget: (year: number | string) => `vs ${year} plan target`,
     vsCompareDelta: (series: string, delta: string, pct: string) => `${delta} (${pct}) vs ${series}`,
     vsCompareNoData: (series: string) => `– vs ${series}`,
+    withDraftDelta: (delta: string) => `${delta} with draft`,
+    withDraftOppRisk: (opp: string, risk: string) => `${opp} / ${risk} draft`,
     noData: '–',
 
     /** Tooltip definitions explaining formula and period */
@@ -233,6 +235,11 @@ export const labels = {
     compositionDisabledInCompare: "Composition isn't available in Compare mode",
     compositionNeedsCycle: 'Composition needs two forecast cycles',
     forecastBridge: 'Forecast bridge',
+    draftSeries: 'With draft',
+    draftLayer: 'Draft',
+    draftStep: 'Draft',
+    draftOutsideTitle: 'Draft is outside this view',
+    showDraftScope: 'Show draft scope',
     bridgePeriodLabel: 'Period:',
     bridgePeriodAria: 'Forecast bridge period',
     bridgePeriods: {
@@ -749,6 +756,11 @@ export const labels = {
       ragOk: 'OK',
       actualizedCellTooltip: 'Actualized period (read-only)',
       actualizedBadge: 'Actual',
+      panelProductLevel: 'Level',
+      panelTimeView: 'Time',
+      previewStripLabel: 'Before vs after',
+      previewBefore: 'Before',
+      previewAfter: 'After',
       upliftHint: 'Monthly uplift:',
       previewing: 'Updating preview…',
       overriddenCount: (count: number) => `${count} overridden`,

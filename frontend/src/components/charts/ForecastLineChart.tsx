@@ -56,6 +56,7 @@ const SERIES_COLORS: Record<string, string> = {
   totalAhead: 'var(--color-line-total-ahead)',
   cd: 'var(--color-line-cd)',
   actualsPY2: 'var(--color-line-actuals-py2)',
+  withDraft: 'var(--color-chart-draft)',
 };
 
 export const getSeriesColor = (id: string): string => SERIES_COLORS[id] ?? 'var(--color-line-baseline)';
@@ -65,6 +66,7 @@ export const getTrendSeriesLabel = (
   overlayMode?: boolean,
   anchorYear?: number
 ): string => {
+  if (s.id === 'withDraft') return labels.charts.draftSeries;
   if (overlayMode && anchorYear) {
     return labels.charts.trendSeries(anchorYear)[s.id] ?? s.label;
   }
@@ -89,12 +91,13 @@ const SERIES_LINE_STYLES: Record<string, { strokeWidth: number; strokeDasharray?
   totalAhead: { strokeWidth: 2, strokeDasharray: '7 3 2 3' },
   cd: { strokeWidth: 2, strokeDasharray: '5 4' },
   actualsPY2: { strokeWidth: 1.5 },
+  withDraft: { strokeWidth: 2.5, strokeDasharray: '6 4' },
 };
 
 export const getSeriesLineStyle = (id: string) =>
   SERIES_LINE_STYLES[id] ?? { strokeWidth: 2, strokeDasharray: '5 4' };
 
-const DEFAULT_TREND_SERIES = new Set(['af', 'actualsPY1', 'selected', 'selectedNY']);
+const DEFAULT_TREND_SERIES = new Set(['af', 'actualsPY1', 'selected', 'selectedNY', 'withDraft']);
 const isTrendDefaultVisible = (id: string): boolean => DEFAULT_TREND_SERIES.has(id);
 
 const VISIBILITY_STORAGE_KEY = 'forecast-line-visibility:v5';
@@ -763,15 +766,20 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
     plotContainerWidth
   );
 
+  const visibleCompactLines = hasApiSeries
+    ? apiSeries.filter((s) => isSeriesVisible(s.id, isTrendDefaultVisible(s.id)))
+    : [];
+  const withDraftItem = visibleCompactLines.find((s) => s.id === 'withDraft');
+  const orderedCompactLines = withDraftItem
+    ? [withDraftItem, ...visibleCompactLines.filter((s) => s.id !== 'withDraft')]
+    : visibleCompactLines;
   const compactLineItemsAll: CompactLegendItem[] = isComparing
     ? [
       { id: 'compareA', label: nameA, color: 'var(--color-compare-a)', kind: 'line' },
       { id: 'compareB', label: nameB, color: 'var(--color-compare-b)', kind: 'line' },
     ]
     : hasApiSeries
-      ? apiSeries
-          .filter((s) => isSeriesVisible(s.id, isTrendDefaultVisible(s.id)))
-          .map((s) => ({
+      ? orderedCompactLines.map((s) => ({
             id: s.id,
             label: getTrendSeriesLabel(s, overlayMode, anchorYear),
             color: getSeriesColor(s.id),
@@ -1354,7 +1362,7 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
                           const markerR = isHero ? (isHovered ? 3.5 : 2.8) : (isHovered ? 3.2 : 2.6);
                           const isAlwaysActual = s.id === 'actualsPY1' || s.id === 'actualsPY2';
                           const isAlwaysForecast =
-                            s.id === 'selectedNY' || s.id === 'totalAheadNY' || s.id === 'selected';
+                            s.id === 'selectedNY' || s.id === 'totalAheadNY' || s.id === 'selected' || s.id === 'withDraft';
                           const seriesLabel = getTrendSeriesLabel(s, overlayMode, anchorYear);
 
                           const renderActualDot = (dotProps: any) => {

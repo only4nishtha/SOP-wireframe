@@ -170,6 +170,10 @@
     --color-chart-muted-header: #DFE2EC;
     --color-chart-muted-accent: #9AA0B4;
 
+    /* Live draft preview tokens */
+    --color-chart-draft: #E67700;
+    --color-chart-draft-bg: #FFF4E6;
+
     /* ── Focus ring ─────────────────────────────────────────── */
     --focus-ring-color: var(--color-primary-500);
     --focus-ring: 0 0 0 2px var(--focus-ring-color);
@@ -277,7 +281,7 @@
 .dashboard-page [id^="section-"],
 .dashboard-page [id^="chart-"],
 .dashboard-page .dashboard-scroll-target {
-  scroll-margin-top: 96px;
+  scroll-margin-top: 160px;
 }
 
 /* Thin white halo on chart lines so they read cleanly over bars */

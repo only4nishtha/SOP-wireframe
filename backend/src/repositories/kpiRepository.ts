@@ -7,7 +7,7 @@ import {
   parseScenarioCompareToken,
   resolveCompareSnapshot,
 } from '../shared/snapshots';
-import { KpiItem, Uom } from '../types';
+import { KpiItem, Uom, ActivityLeafDeltaDto } from '../types';
 
 export class KpiRepository {
   async getKpis(params: {
@@ -32,6 +32,9 @@ export class KpiRepository {
     layerScope?: string;
     pastPeriodsOnly?: boolean;
     userId?: string;
+    activityOverlay?: ActivityLeafDeltaDto[];
+    overlayKind?: 'activity' | 'adjustment';
+    excludeActivityId?: string;
   }): Promise<KpiItem[]> {
     if (params.compareTo) {
       const cycleA = params.snapshotId || params.planningCycle || 'Current cycle';
@@ -181,6 +184,7 @@ export class KpiRepository {
       layerScope: params.layerScope,
     };
 
+    const hasOverlay = Boolean(params.activityOverlay && params.activityOverlay.length > 0);
     const groups = aggregate({
       ...baseParams,
       planningCycle: params.planningCycle,
@@ -190,11 +194,33 @@ export class KpiRepository {
       scenarioId: params.scenarioId,
       itemIds: params.itemIds,
       excludeCommitted: params.excludeCommitted,
+      excludeActivityId: params.excludeActivityId,
     });
+    const draftGroups = hasOverlay
+      ? aggregate({
+          ...baseParams,
+          planningCycle: params.planningCycle,
+          snapshotId: params.snapshotId,
+          pastPeriodsOnly: params.pastPeriodsOnly,
+          userId: params.userId,
+          scenarioId: params.scenarioId,
+          itemIds: params.itemIds,
+          excludeCommitted: params.excludeCommitted,
+          excludeActivityId: params.excludeActivityId,
+          activityOverlay: params.activityOverlay,
+          overlayKind: params.overlayKind,
+        })
+      : null;
 
     const totalOpportunity = Math.round(groups.reduce((s, g) => s + g.totalOpportunity, 0));
     const totalRisk = Math.round(groups.reduce((s, g) => s + g.totalRisk, 0));
     const totalTarget = Math.round(groups.reduce((s, g) => s + g.totalTarget, 0));
+    const draftOppDelta = draftGroups
+      ? Math.round(draftGroups.reduce((s, g) => s + g.totalOpportunity, 0) - totalOpportunity)
+      : 0;
+    const draftRiskDelta = draftGroups
+      ? Math.round(draftGroups.reduce((s, g) => s + g.totalRisk, 0) - totalRisk)
+      : 0;
 
     const { activePeriods, allPeriods } = getPeriodsForGrain(params.timeGrain, params.from, params.to, params.snapshotId);
     const actualPeriods = activePeriods.filter(p => p.isActual);
@@ -218,6 +244,13 @@ export class KpiRepository {
     const totalForecast: number | null = activePeriods.length > 0
       ? (actualsYtd ?? 0) + (forecastYtg ?? 0)
       : null;
+    const draftForecastDelta =
+      draftGroups && ytgPeriods.length > 0
+        ? Math.round(
+            draftGroups.reduce((s, g) => s + g.ytgForecast, 0) -
+              groups.reduce((s, g) => s + g.ytgForecast, 0)
+          )
+        : 0;
 
     const priorYtdForecast = groups.reduce((s, g) => s + g.priorYtdForecast, 0);
     const priorYtgForecast = groups.reduce((s, g) => s + g.priorYtgForecast, 0);
@@ -360,6 +393,7 @@ export class KpiRepository {
         isNeutral: true,
         subValue: growthFy,
         subLabel: growthFy !== null ? priorBenchmarkLabel : undefined,
+        ...(draftForecastDelta !== 0 ? { draftDelta: draftForecastDelta } : {}),
       },
       {
         key: 'actuals_ytd',
@@ -396,6 +430,7 @@ export class KpiRepository {
         growthType: gapToTarget === null ? 'neutral' : gapToTarget >= 0 ? 'positive' : 'negative',
         subValue: gapToTargetPct,
         subLabel: gapToTargetPct !== null ? planBenchmarkLabel : undefined,
+        ...(draftForecastDelta !== 0 ? { draftDelta: draftForecastDelta } : {}),
       },
       {
         key: 'baseline',
@@ -411,6 +446,8 @@ export class KpiRepository {
         format: numFormat,
         opportunityValue: totalOpportunity,
         riskValue: totalRisk,
+        ...(draftOppDelta !== 0 ? { draftOpportunityDelta: draftOppDelta } : {}),
+        ...(draftRiskDelta !== 0 ? { draftRiskDelta: draftRiskDelta } : {}),
       },
       {
         key: 'growth_prev',

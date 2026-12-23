@@ -45,6 +45,7 @@ interface AppShellProps {
   onResetHeaderOnly?: () => void;
 
   isTableActive?: boolean;
+  bottomDockPadding?: number;
   activeFilterCount?: number;
 
   isFilterOpen?: boolean;
@@ -95,6 +96,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onApgChange = () => {},
   onResetHeaderOnly = () => {},
   isTableActive = false,
+  bottomDockPadding = 0,
   activeFilterCount = 0,
   isFilterOpen = false,
   onCloseFilter = () => {},
@@ -193,7 +195,10 @@ export const AppShell: React.FC<AppShellProps> = ({
 
         <div className="flex flex-1 min-h-app-body pb-14 md:pb-0 overflow-hidden min-w-0">
           <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-            <ScrollRegion hasBottomDock={isTableActive && !fullscreenChartId}>
+            <ScrollRegion
+              hasBottomDock={isTableActive && !fullscreenChartId}
+              bottomDockPadding={!fullscreenChartId ? bottomDockPadding : 0}
+            >
               {children}
             </ScrollRegion>
           </div>

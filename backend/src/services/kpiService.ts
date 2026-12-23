@@ -1,5 +1,5 @@
 import { kpiRepository } from '../repositories/kpiRepository';
-import { KpiItem, Uom } from '../types';
+import { KpiItem, Uom, ActivityLeafDeltaDto } from '../types';
 
 export class KpiService {
   async getKpis(params: {
@@ -23,6 +23,9 @@ export class KpiService {
     abcd?: string;
     layerScope?: string;
     userId?: string;
+    activityOverlay?: ActivityLeafDeltaDto[];
+    overlayKind?: 'activity' | 'adjustment';
+    excludeActivityId?: string;
   }): Promise<KpiItem[]> {
     return kpiRepository.getKpis(params);
   }

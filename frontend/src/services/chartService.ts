@@ -11,6 +11,7 @@ import {
   ForecastHealthResponse,
   SalesBasis,
   PackView,
+  ActivityLeafDeltaDto,
 } from '../types';
 
 export interface DataParams {
@@ -34,6 +35,9 @@ export interface DataParams {
   promo?: string;
   abcd?: string;
   layerScope?: string;
+  activityOverlay?: ActivityLeafDeltaDto[];
+  overlayKind?: 'activity' | 'adjustment';
+  excludeActivityId?: string;
 }
 
 function toQs(params: DataParams): string {
@@ -62,13 +66,27 @@ function toQs(params: DataParams): string {
   return s ? `?${s}` : '';
 }
 
+function fetchChart<T>(path: string, params: DataParams): Promise<T> {
+  if (params.activityOverlay && params.activityOverlay.length > 0) {
+    return request<T>(`${path}${toQs(params)}`, {
+      method: 'POST',
+      body: JSON.stringify({
+        activityOverlay: params.activityOverlay,
+        overlayKind: params.overlayKind,
+        excludeActivityId: params.excludeActivityId,
+      }),
+    });
+  }
+  return request<T>(`${path}${toQs(params)}`);
+}
+
 export const chartService = {
   async getForecastLine(params: DataParams = {}): Promise<ForecastLineResponse> {
-    return request<ForecastLineResponse>(`/charts/forecast-line${toQs(params)}`);
+    return fetchChart<ForecastLineResponse>('/charts/forecast-line', params);
   },
 
   async getForecastLines(params: DataParams = {}): Promise<ForecastLinesResponse> {
-    return request<ForecastLinesResponse>(`/charts/forecast-lines${toQs(params)}`);
+    return fetchChart<ForecastLinesResponse>('/charts/forecast-lines', params);
   },
 
   async getStackedBar(params: DataParams = {}): Promise<StackedBarResponse> {
@@ -80,7 +98,7 @@ export const chartService = {
   },
 
   async getForecastBridge(params: DataParams = {}): Promise<ForecastBridgeResponse> {
-    return request<ForecastBridgeResponse>(`/charts/forecast-bridge${toQs(params)}`);
+    return fetchChart<ForecastBridgeResponse>('/charts/forecast-bridge', params);
   },
 
   async getTreemap(params: DataParams = {}): Promise<TreemapResponse> {
@@ -88,7 +106,7 @@ export const chartService = {
   },
 
   async getBuildup(params: DataParams = {}): Promise<BuildupResponse> {
-    return request<BuildupResponse>(`/charts/buildup${toQs(params)}`);
+    return fetchChart<BuildupResponse>('/charts/buildup', params);
   },
 
   async getBuildupComposition(params: DataParams = {}): Promise<BuildupCompositionResponse> {

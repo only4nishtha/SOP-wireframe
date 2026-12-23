@@ -118,6 +118,9 @@ export interface KpiItem {
   riskCompareValue?: number | null;
   opportunityPctChange?: number | null;
   riskPctChange?: number | null;
+  draftDelta?: number | null;
+  draftOpportunityDelta?: number | null;
+  draftRiskDelta?: number | null;
 }
 
 export interface ForecastLinePoint {
@@ -167,6 +170,7 @@ export interface BuildupBarItem {
 export interface BuildupResponse {
   x: string[];
   bars: BuildupBarItem[];
+  draftValues?: number[];
   lines: ForecastLineSeriesItem[];
   currentPeriodIndex?: number;
   overlayMode?: boolean;
@@ -263,6 +267,7 @@ export interface ForecastBridgeStep extends WaterfallStep {
   lastYearValue?: number;
   thisYearValue?: number;
   isReference?: boolean;
+  isDraft?: boolean;
 }
 
 export interface ForecastBridgeDriverItem {
@@ -526,6 +531,9 @@ export interface DataQueryParams {
   layerScope?: string;
   userId?: string;
   edits?: DraftEditOverlay[] | Record<string, DraftEditOverlay>;
+  activityOverlay?: ActivityLeafDeltaDto[];
+  overlayKind?: 'activity' | 'adjustment';
+  excludeActivityId?: string;
 }
 
 export type FeedType = 'master' | 'transactional';

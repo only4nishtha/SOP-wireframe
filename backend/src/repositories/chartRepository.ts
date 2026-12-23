@@ -912,6 +912,7 @@ export class ChartRepository {
       params.to,
       params.snapshotId
     );
+    const hasOverlay = Boolean(params.activityOverlay && params.activityOverlay.length > 0);
     const baseAggParams = {
       scope: params.scope,
       apg: params.apg,
@@ -930,8 +931,18 @@ export class ChartRepository {
       scenarioId: params.scenarioId,
       itemIds: params.itemIds,
       excludeCommitted: params.excludeCommitted,
+      excludeActivityId: params.excludeActivityId,
     };
     const groups = aggregate({ ...baseAggParams, planningCycle: params.planningCycle, snapshotId: params.snapshotId });
+    const draftGroups = hasOverlay
+      ? aggregate({
+          ...baseAggParams,
+          planningCycle: params.planningCycle,
+          snapshotId: params.snapshotId,
+          activityOverlay: params.activityOverlay,
+          overlayKind: params.overlayKind,
+        })
+      : null;
     const priorCycleGroups = aggregate({ ...baseAggParams, planningCycle: 'Prior cycle snapshot' });
     const mrfGroups = aggregate({ ...baseAggParams, planningCycle: 'MRF' });
     const x = activePeriods.map(p => p.label);
@@ -950,28 +961,46 @@ export class ChartRepository {
         return Math.round(sum);
       });
 
+    const baseSeries = this.buildForecastLineSeries(
+      x,
+      groups,
+      priorCycleGroups,
+      mrfGroups,
+      dynamicLabels,
+      'forecast-lines',
+      overlay.nyInfo
+    );
+    const bandGroups = draftGroups && params.overlayKind === 'adjustment' ? draftGroups : groups;
+    if (draftGroups && params.overlayKind !== 'adjustment') {
+      const anchorIdx = Math.max(0, currentPeriodIndex - 1);
+      const baseAf = sumPeriods(groups, x, (g, lbl) => g.periodAf[lbl]);
+      const draftAf = sumPeriods(draftGroups, x, (g, lbl) => g.periodAf[lbl]);
+      const hasDiff = draftAf.some((v, i) => v !== baseAf[i]);
+      if (hasDiff) {
+        baseSeries.push({
+          id: 'withDraft',
+          label: 'With draft',
+          kind: 'forecast',
+          defaultVisible: true,
+          values: x.map((_lbl, idx) => (idx < anchorIdx ? null : draftAf[idx])),
+        });
+      }
+    }
+
     return {
       x,
       currentPeriodIndex,
       overlayMode: overlay.overlayMode,
       anchorYear: overlay.anchorYear,
-      opportunity: sumPeriods(groups, x, (g, lbl) => g.periodOpportunity[lbl]),
-      risk: sumPeriods(groups, x, (g, lbl) => g.periodRisk[lbl]),
+      opportunity: sumPeriods(bandGroups, x, (g, lbl) => g.periodOpportunity[lbl]),
+      risk: sumPeriods(bandGroups, x, (g, lbl) => g.periodRisk[lbl]),
       ...(overlay.nyInfo
         ? {
             nyOpportunity: sumPeriods(overlay.nyInfo.groups, overlay.nyInfo.labels, (g, lbl) => g.periodOpportunity[lbl]),
             nyRisk: sumPeriods(overlay.nyInfo.groups, overlay.nyInfo.labels, (g, lbl) => g.periodRisk[lbl]),
           }
         : {}),
-      series: this.buildForecastLineSeries(
-        x,
-        groups,
-        priorCycleGroups,
-        mrfGroups,
-        dynamicLabels,
-        'forecast-lines',
-        overlay.nyInfo
-      ),
+      series: baseSeries,
     };
   }
 
@@ -983,6 +1012,7 @@ export class ChartRepository {
       params.to,
       params.snapshotId
     );
+    const hasOverlay = Boolean(params.activityOverlay && params.activityOverlay.length > 0);
     const baseAggParams = {
       scope: params.scope,
       apg: params.apg,
@@ -1001,8 +1031,19 @@ export class ChartRepository {
       scenarioId: params.scenarioId,
       itemIds: params.itemIds,
       excludeCommitted: params.excludeCommitted,
+      excludeActivityId: params.excludeActivityId,
     };
     const groups = aggregate({ ...baseAggParams, planningCycle: params.planningCycle, snapshotId: params.snapshotId });
+    const draftGroups =
+      hasOverlay && params.overlayKind !== 'adjustment'
+        ? aggregate({
+            ...baseAggParams,
+            planningCycle: params.planningCycle,
+            snapshotId: params.snapshotId,
+            activityOverlay: params.activityOverlay,
+            overlayKind: params.overlayKind,
+          })
+        : null;
     const priorCycleGroups = aggregate({ ...baseAggParams, planningCycle: 'Prior cycle snapshot' });
     const mrfGroups = aggregate({ ...baseAggParams, planningCycle: 'MRF' });
     const x = activePeriods.map(p => p.label);
@@ -1017,9 +1058,20 @@ export class ChartRepository {
       ),
     }));
 
+    const draftValues = draftGroups
+      ? x.map(p =>
+          Math.round(
+            draftGroups.reduce((s, g) => s + (g.periodTotalAhead[p] ?? 0), 0) -
+              groups.reduce((s, g) => s + (g.periodTotalAhead[p] ?? 0), 0)
+          )
+        )
+      : undefined;
+    const hasDraftValues = Boolean(draftValues && draftValues.some(v => v !== 0));
+
     return {
       x,
       bars,
+      ...(hasDraftValues ? { draftValues } : {}),
       lines: this.buildForecastLineSeries(
         x,
         groups,
@@ -1432,7 +1484,8 @@ export class ChartRepository {
       params.snapshotId
     );
 
-    const groups = aggregate({
+    const hasOverlay = Boolean(params.activityOverlay && params.activityOverlay.length > 0);
+    const bridgeAggParams = {
       scope: params.scope,
       apg: params.apg,
       level,
@@ -1452,7 +1505,17 @@ export class ChartRepository {
       scenarioId: params.scenarioId,
       itemIds: params.itemIds,
       excludeCommitted: params.excludeCommitted,
-    });
+      excludeActivityId: params.excludeActivityId,
+    };
+    const groups = aggregate(bridgeAggParams);
+    const draftGroups =
+      hasOverlay && params.overlayKind !== 'adjustment'
+        ? aggregate({
+            ...bridgeAggParams,
+            activityOverlay: params.activityOverlay,
+            overlayKind: params.overlayKind,
+          })
+        : null;
 
     const nodeById = new Map(DEMAND_LAYER_TREE.map((n) => [n.id, n]));
 
@@ -1494,7 +1557,19 @@ export class ChartRepository {
         }
       }
 
-      const thisYearTotal = L1_DEMAND_LAYER_IDS.reduce((s, id) => s + layerSums[id], 0);
+      const baseTotal = L1_DEMAND_LAYER_IDS.reduce((s, id) => s + layerSums[id], 0);
+      const draftDelta = draftGroups
+        ? Math.round(
+            periods.reduce(
+              (s, p) =>
+                s +
+                draftGroups.reduce((gs, g) => gs + (g.periodTotalAhead[p.label] ?? 0), 0) -
+                groups.reduce((gs, g) => gs + (g.periodTotalAhead[p.label] ?? 0), 0),
+              0
+            )
+          )
+        : 0;
+      const thisYearTotal = baseTotal + draftDelta;
 
       const stepLayerIds = L1_DEMAND_LAYER_IDS.filter((id) => id !== 'ml_baseline');
       const buildTopDrivers = (id: DemandLayerId) => {
@@ -1535,6 +1610,17 @@ export class ChartRepository {
             topDrivers: buildTopDrivers(id),
           };
         }),
+        ...(draftDelta !== 0
+          ? [
+              {
+                name: 'Draft',
+                value: draftDelta,
+                type: (draftDelta >= 0 ? 'increase' : 'decrease') as 'increase' | 'decrease',
+                isDraft: true,
+                thisYearValue: draftDelta,
+              },
+            ]
+          : []),
         {
           name: `${forecastYear} Total header forecast`,
           value: thisYearTotal,

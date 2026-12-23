@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { chartService } from '../services/chartService';
 import { useViewStore } from '../store/viewStore';
 import { useFilterStore } from '../store/filterStore';
 import { useTableStore } from '../store/tableStore';
 import { useScenarioStore } from '../store/scenarioStore';
 import { useActivities } from './useActivities';
+import { useLiveDraftOverlay } from './useLiveDraftOverlay';
 import { getSnapshotById } from '@shared/snapshots';
 import { resolveCompareBaseParams } from '../utils/compareUtils';
 import { APG_DISPLAY_ORDER, APG_NORM_MAP } from '../constants/hierarchy';
@@ -113,6 +114,7 @@ export function useChartData(
   const { draftEdits, savedEdits } = useTableStore();
   const { activeScenario, isBaselineOnly, customMixIds, reviewContext } = useScenarioStore();
   const { activities } = useActivities();
+  const { overlay: draftOverlay, overlayKey: draftOverlayKey } = useLiveDraftOverlay();
   const isBaseline = isBaselineOnly || !activeScenario || activeScenario.status === 'committed';
   const scenarioId = reviewContext ? reviewContext.scenarioId : (isBaseline ? 'baseline' : activeScenario.id);
   const itemIds = reviewContext
@@ -169,6 +171,7 @@ export function useChartData(
     promo: promoFilter,
     abcd: abcdFilter,
     layerScope: scopeFilter,
+    ...(draftOverlay ? draftOverlay : {}),
   };
 
   const keyPrefix = [
@@ -192,6 +195,7 @@ export function useChartData(
     promoFilter,
     abcdFilter,
     scopeFilter,
+    draftOverlayKey,
   ];
 
   const forecastLineQuery = useQuery({
@@ -205,6 +209,7 @@ export function useChartData(
     queryFn: () => chartService.getForecastLines(params),
     staleTime: 1000 * 60 * 5,
     enabled: !compareTo,
+    placeholderData: keepPreviousData,
   });
 
   const highlightParams = {
@@ -264,6 +269,7 @@ export function useChartData(
     queryKey: ['forecast-bridge', ...keyPrefix],
     queryFn: () => chartService.getForecastBridge(params),
     staleTime: 1000 * 60 * 5,
+    placeholderData: keepPreviousData,
   });
 
   const treemapQuery = useQuery({
@@ -288,6 +294,7 @@ export function useChartData(
     queryKey: ['buildup', ...keyPrefix],
     queryFn: () => chartService.getBuildup(params),
     staleTime: 1000 * 60 * 5,
+    placeholderData: keepPreviousData,
   });
 
   const isCompareSnapshot = Boolean(

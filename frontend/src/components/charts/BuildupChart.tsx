@@ -98,8 +98,23 @@ export function buildOrderedBars(
     color: LAYER_COLORS[node.id] ?? LAYER_COLORS.other,
   }));
 
+  const appendDraft = (list: BuildupBarEntry[]): BuildupBarEntry[] => {
+    if (data?.draftValues && data.draftValues.some((v) => v !== 0)) {
+      return [
+        ...list,
+        {
+          id: 'draft',
+          label: labels.charts.draftLayer,
+          values: data.draftValues,
+          color: 'var(--color-chart-draft)',
+        },
+      ];
+    }
+    return list;
+  };
+
   if (detailLevel === 1 || entries.length <= MAX_NON_BASELINE_DRIVERS + 1) {
-    return entries;
+    return appendDraft(entries);
   }
 
   const ranked = entries
@@ -130,7 +145,7 @@ export function buildOrderedBars(
     });
   }
 
-  return kept;
+  return appendDraft(kept);
 }
 
 export const BuildupDetailControl: React.FC = () => {

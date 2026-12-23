@@ -47,6 +47,8 @@ import { useFilterStore } from '../store/filterStore';
 import { useScenarioStore } from '../store/scenarioStore';
 import { useTableStore } from '../store/tableStore';
 import { useUiStore } from '../store/uiStore';
+import { useLiveDraftOverlay } from '../hooks/useLiveDraftOverlay';
+import { computeCoveringHeaderSelection, isDraftOutsideView } from '../utils/draftScope';
 
 import { useKpis } from '../hooks/useKpis';
 import { useChartData } from '../hooks/useChartData';
@@ -261,6 +263,7 @@ export const DemandPlannerPage: React.FC = () => {
   const { data: kpis, isLoading: isKpisLoading, isError: isKpisError, error: kpisError, refetch: refetchKpis } = useKpis();
   const chartData = useChartData(hierarchyNodes);
   const { data: tableData, isLoading: isTableLoading } = useTableData();
+  const { overlay: liveDraftOverlay } = useLiveDraftOverlay();
   const { deleteScenario } = useScenarios();
   const { presets, isLoading: isPresetsLoading } = usePresets();
   const { applyPreset } = useApplyPreset(hierarchyNodes);
@@ -412,6 +415,36 @@ export const DemandPlannerPage: React.FC = () => {
 
   // Auto-ON / Auto-OFF highlightChanges based on entry panel, Viewing selection, and Compare
   const isEntryPanelOpen = activityMode !== 'none' && Boolean(activityDraft?.scope);
+  const editedDraftDeltas = liveDraftOverlay?.activityOverlay ?? [];
+  const draftOutOfView =
+    !isReviewMode &&
+    isEntryPanelOpen &&
+    Boolean(activityDraft?.scope) &&
+    isDraftOutsideView({
+      draftScope: activityDraft?.scope,
+      editedDeltas: editedDraftDeltas,
+      headerScope: scope,
+      headerApg: apg,
+      headerFrom: appliedFilters.startDate,
+      headerTo: appliedFilters.endDate,
+      hierarchyNodes,
+    });
+  const handleShowDraftScope = () => {
+    if (!activityDraft?.scope) return;
+    const next = computeCoveringHeaderSelection({
+      draftScope: activityDraft.scope,
+      editedDeltas: editedDraftDeltas,
+      headerGrain: timeGrain,
+      headerFrom: appliedFilters.startDate,
+      headerTo: appliedFilters.endDate,
+    });
+    setScope(next.scope);
+    setApg(next.apg);
+    replaceAppliedFilters(
+      { timeRange: next.timeRange, startDate: next.startDate, endDate: next.endDate },
+      timeGrain
+    );
+  };
   const isBaselineSelected = isBaselineOnly || !activeScenario || activeScenario.status === 'committed';
   const highlightContextKey = isCompareActive
     ? 'compare'
@@ -699,6 +732,7 @@ export const DemandPlannerPage: React.FC = () => {
       onApgChange={setApg}
       onResetHeaderOnly={handleResetHeader}
       isTableActive={false}
+      bottomDockPadding={!isReviewMode && !fullscreenChartId ? entryDockHeight : 0}
       activeFilterCount={activeFilterCount}
       isFilterOpen={isFilterDrawerOpen}
       onCloseFilter={() => setFilterDrawerOpen(!isFilterDrawerOpen)}
@@ -833,8 +867,37 @@ export const DemandPlannerPage: React.FC = () => {
       <section
         ref={chartsSectionRef}
         aria-label="Forecast visualisations"
-        style={!isReviewMode && !fullscreenChartId && entryDockHeight > 0 ? { paddingBottom: `${entryDockHeight + 12}px` } : undefined}
       >
+        {draftOutOfView && (
+          <div
+            role="status"
+            className="mb-3 px-3.5 py-2 rounded-card border flex flex-wrap items-center justify-between gap-2 text-xs"
+            style={{
+              backgroundColor: 'var(--color-chart-draft-bg)',
+              borderColor: 'var(--color-chart-draft)',
+              color: 'var(--color-text-primary)',
+            }}
+          >
+            <span className="font-medium inline-flex items-center gap-2">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: 'var(--color-chart-draft)' }}
+              />
+              {cl.draftOutsideTitle}
+            </span>
+            <button
+              type="button"
+              onClick={handleShowDraftScope}
+              className="px-2.5 py-1 rounded-card bg-surface border text-xs font-semibold hover:bg-primary-50 transition-colors cursor-pointer"
+              style={{
+                borderColor: 'var(--color-chart-draft)',
+                color: 'var(--color-chart-draft)',
+              }}
+            >
+              {cl.showDraftScope}
+            </button>
+          </div>
+        )}
         {fullscreenChartId ? (
           (() => {
             type SummaryFullscreenKey = 'trend' | 'buildup' | 'composition' | 'byLevel' | 'bridge' | 'productMix' | 'forecastHealth';

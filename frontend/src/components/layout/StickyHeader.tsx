@@ -165,8 +165,6 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
         value={timeGrain}
         options={resolvedTimeGrains}
         onChange={(v) => onTimeGrainChange?.(v as TimeGrain)}
-        disabled={isEntryOpen}
-        title={isEntryOpen ? entryLockTooltip : undefined}
       />
       {/* Customer view */}
       <LabeledSelect
@@ -329,8 +327,6 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
                 value={timeGrain}
                 options={resolvedTimeGrains}
                 onChange={(v) => onTimeGrainChange?.(v as TimeGrain)}
-                disabled={isEntryOpen}
-                title={isEntryOpen ? entryLockTooltip : undefined}
               />
               <LabeledSelect
                 label={selects.customerView}

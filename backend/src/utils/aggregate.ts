@@ -359,6 +359,7 @@ export interface AggregateParams {
   includeActivities?: boolean;
   activityOverlay?: Array<{ fuId: string; apg: string; period: string; grain?: string; deltaUnits: number }>;
   overlayKind?: 'activity' | 'adjustment';
+  excludeActivityId?: string;
   promo?: string;
   abcd?: string;
   layerScope?: string;
@@ -615,6 +616,7 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
     const seen = new Set<string>();
     const entries: Array<{ kind: string; timeGrain?: string; fuDeltas: Array<{ fuId: string; apg: string; period: string; grain?: string; deltaUnits: number }> }> = [];
     for (const ref of refs) {
+      if (params.excludeActivityId && ref.activityId === params.excludeActivityId) continue;
       const key = `${ref.activityId}::${ref.version}`;
       if (seen.has(key)) continue;
       seen.add(key);

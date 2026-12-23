@@ -32,6 +32,7 @@ import {
   DemandDriverId,
   HierarchyNode,
   ProductLevelNum,
+  TimeGrain,
 } from '../../types';
 import { LEVELS, LEVEL_MAP } from '../../constants/hierarchy';
 import {
@@ -261,14 +262,22 @@ const MIN_DOCK_HEIGHT = 110;
 const COLLAPSED_DOCK_HEIGHT = 48;
 
 function getMaxAutoHeight(): number {
-  if (typeof window === 'undefined') return 450;
-  return Math.max(MIN_DOCK_HEIGHT, Math.floor(window.innerHeight * 0.5));
+  if (typeof window === 'undefined') return 315;
+  return Math.max(MIN_DOCK_HEIGHT, Math.round(window.innerHeight * 0.35));
 }
 
 function getMaxDragHeight(): number {
   if (typeof window === 'undefined') return 640;
   return Math.max(MIN_DOCK_HEIGHT, Math.floor(window.innerHeight * 0.8));
 }
+
+const PANEL_TIME_GRAIN_OPTIONS: Array<{ value: TimeGrain; label: string }> = [
+  { value: 'year', label: 'Year' },
+  { value: 'half', label: 'Half-year' },
+  { value: 'quarter', label: 'Quarter' },
+  { value: 'month', label: 'Month' },
+  { value: 'week', label: 'Week' },
+];
 
 export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   hierarchyNodes = [],
@@ -306,6 +315,8 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const [measuredHeight, setMeasuredHeight] = useState<number>(COLLAPSED_DOCK_HEIGHT);
   const [maxAutoHeight, setMaxAutoHeight] = useState<number>(() => getMaxAutoHeight());
   const [maxDragHeight, setMaxDragHeight] = useState<number>(() => getMaxDragHeight());
+  const [panelProductLevel, setPanelProductLevel] = useState<ProductLevelNum>(productLevel);
+  const [panelTimeGrain, setPanelTimeGrain] = useState<TimeGrain>(timeGrain);
   const sectionRef = useRef<HTMLElement | null>(null);
   const reqSeqRef = useRef(0);
   const draftSessionKeyRef = useRef<string | null>(null);
@@ -337,6 +348,9 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         draftSessionKeyRef.current = activeSessionKey;
         setIsCollapsed(false);
         setManualHeight(null);
+        // Default panel grain from header once when opened; never sync afterwards
+        setPanelProductLevel(productLevel);
+        setPanelTimeGrain(timeGrain);
       }
     } else {
       draftSessionKeyRef.current = null;
@@ -412,8 +426,8 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const scope = activityDraft?.scope ?? null;
   const entryLevel: ProductLevelNum =
     activityDraft?.inputLevel || scope?.productLevel || 3;
-  // Time view lens follows header timeGrain without ever rewriting leaf deltas
-  const effectiveGrain = timeGrain || scope?.timeGrain || 'month';
+  // Panel grains are strictly decoupled from header productLevel/timeGrain after open
+  const effectiveGrain: TimeGrain = panelTimeGrain || scope?.timeGrain || 'month';
   const pluralPeriods = periodPluralLabel(effectiveGrain);
   const isStoreReady = Boolean(activeSessionKey && entryStore.sessionKey === activeSessionKey && entryStore.leaves.length > 0);
   const inputMode: EntryMode = isStoreReady ? entryStore.mode : (activityDraft?.uplift.mode || 'pct');
@@ -486,13 +500,13 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       return {
         periods: previewData?.periods || [],
         isActualByPeriod: {} as Record<string, boolean>,
-        rows: previewData?.rowsByLevel?.[productLevel] || [],
+        rows: previewData?.rowsByLevel?.[panelProductLevel] || [],
         totalBase: 0,
         totalDelta: 0,
       };
     }
     return aggregateEntryRows(entryStore, {
-      level: productLevel,
+      level: panelProductLevel,
       grain: effectiveGrain,
       measure,
       currency,
@@ -507,7 +521,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     entryStore.isActualByMonth,
     entryStore.deltaByCell,
     entryStore.overriddenCells,
-    productLevel,
+    panelProductLevel,
     effectiveGrain,
     measure,
     currency,
@@ -559,22 +573,18 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   }, [rows, periods]);
 
   const totalMath = useMemo(() => {
-    if (isStoreReady) {
-      return computeEntryMath({
-        mode: inputMode,
-        base: aggregated.totalBase,
-        delta: aggregated.totalDelta,
-        divisor: tableScale.divisor,
-        decimals: tableScale.decimals,
-      });
-    }
+    const editable = periods.filter((p) => !isActualByPeriod[p]);
     let baseSum = 0;
     let deltaSum = 0;
     for (const r of rows) {
-      for (const p of periods) {
+      for (const p of editable) {
         baseSum += r.baseByPeriod[p] || 0;
         deltaSum += r.deltaByPeriod[p] || 0;
       }
+    }
+    if (rows.length === 0 && isStoreReady) {
+      baseSum = aggregated.totalBase;
+      deltaSum = aggregated.totalDelta;
     }
     return computeEntryMath({
       mode: inputMode,
@@ -583,7 +593,28 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       divisor: tableScale.divisor,
       decimals: tableScale.decimals,
     });
-  }, [isStoreReady, aggregated.totalBase, aggregated.totalDelta, rows, periods, inputMode, tableScale]);
+  }, [isStoreReady, aggregated.totalBase, aggregated.totalDelta, rows, periods, isActualByPeriod, inputMode, tableScale]);
+
+  const previewStripData = useMemo(() => {
+    const editable = periods.some((p) => !isActualByPeriod[p])
+      ? periods.filter((p) => !isActualByPeriod[p])
+      : periods;
+    const bars = editable.map((p) => {
+      let before = 0;
+      let delta = 0;
+      for (const r of rows) {
+        before += r.baseByPeriod[p] || 0;
+        delta += r.deltaByPeriod[p] || 0;
+      }
+      const after = before + delta;
+      return { period: p, before, after, delta };
+    });
+    const maxVal = Math.max(
+      1,
+      ...bars.flatMap((b) => [Math.abs(b.before), Math.abs(b.after)])
+    );
+    return { bars, maxVal };
+  }, [rows, periods, isActualByPeriod]);
 
   const scopeChips = useMemo(() => {
     if (!scope) return { product: '', customer: '', time: '' };
@@ -620,8 +651,8 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   );
 
   const activeLevels = useMemo(
-    () => LEVELS.filter((l) => l.id <= productLevel),
-    [productLevel]
+    () => LEVELS.filter((l) => l.id <= panelProductLevel),
+    [panelProductLevel]
   );
 
   const { visibleLevels, showApg, contextText, hasHiddenConstants } = useMemo(() => {
@@ -634,7 +665,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       };
     }
     const constantLevels = activeLevels.filter((lvl) => {
-      if (lvl.id === productLevel) return false;
+      if (lvl.id === panelProductLevel) return false;
       const first = getRowLevelValue(rows[0], lvl.id);
       return rows.every((r) => getRowLevelValue(r, lvl.id) === first);
     });
@@ -656,12 +687,12 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       contextText: ctx,
       hasHiddenConstants: hasConst,
     };
-  }, [rows, activeLevels, productLevel, showAllCols]);
+  }, [rows, activeLevels, panelProductLevel, showAllCols]);
 
   if (!isOpen || !activityDraft || !scope) return null;
 
   const isReadOnlyLevel = false;
-  const isOverrideLevel = productLevel > entryLevel;
+  const isOverrideLevel = panelProductLevel > entryLevel;
 
   // Mode switch is strictly an input/display lens — NEVER clears or rewrites deltaByCell
   const handleSwitchMode = (nextMode: EntryMode) => {
@@ -689,7 +720,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const handleRowUniformChange = (row: ActivityEntryTableRow, rawVal: number) => {
     if (!isStoreReady) return;
     entryStore.commitRowUniform({
-      level: productLevel,
+      level: panelProductLevel,
       nodeId: row.nodeId,
       apg: row.apg,
       grain: effectiveGrain,
@@ -702,7 +733,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const handleCellChange = (row: ActivityEntryTableRow, period: string, rawVal: number) => {
     if (!isStoreReady || isActualByPeriod[period]) return;
     entryStore.commitCell({
-      level: productLevel,
+      level: panelProductLevel,
       nodeId: row.nodeId,
       apg: row.apg,
       period,
@@ -716,7 +747,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const handleRevertCell = (row: ActivityEntryTableRow, period: string) => {
     if (!isStoreReady || isActualByPeriod[period]) return;
     entryStore.revertCell({
-      level: productLevel,
+      level: panelProductLevel,
       nodeId: row.nodeId,
       apg: row.apg,
       period,
@@ -750,7 +781,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       scope: activityDraft.scope,
       inputLevel: entryLevel,
       viewTimeGrain: effectiveGrain,
-      viewProductLevel: productLevel,
+      viewProductLevel: panelProductLevel,
       uplift: {
         ...activityDraft.uplift,
         mode: inputMode,
@@ -836,9 +867,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       style={
         isCollapsed
           ? undefined
-          : manualHeight !== null
-            ? { height: `${manualHeight}px` }
-            : { maxHeight: `${maxAutoHeight}px` }
+          : { height: `${manualHeight ?? maxAutoHeight}px` }
       }
       className="fixed bottom-14 md:bottom-0 left-0 md:left-[var(--rail-width)] right-0 z-30 bg-surface border-t-[3px] border-t-primary-700 rounded-t-[12px] shadow-dock overflow-hidden flex flex-col"
     >
@@ -887,36 +916,115 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
           <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-surface text-text-secondary border border-border whitespace-nowrap">
             {labels.table.scaleChip.format(measure, tableScale.key)}
           </span>
+          {/* Decoupled panel Product level & Time view selectors */}
+          <label className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-card bg-surface border border-border text-[11px] text-text-secondary shrink-0">
+            <span className="font-medium">{labels.activity.editBar.panelProductLevel}</span>
+            <select
+              aria-label={labels.activity.editBar.panelProductLevel}
+              value={panelProductLevel}
+              onChange={(e) => setPanelProductLevel(Number(e.target.value) as ProductLevelNum)}
+              className="bg-transparent text-text-primary font-semibold focus:outline-none cursor-pointer"
+            >
+              {LEVELS.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-card bg-surface border border-border text-[11px] text-text-secondary shrink-0">
+            <span className="font-medium">{labels.activity.editBar.panelTimeView}</span>
+            <select
+              aria-label={labels.activity.editBar.panelTimeView}
+              value={panelTimeGrain}
+              onChange={(e) => setPanelTimeGrain(e.target.value as TimeGrain)}
+              className="bg-transparent text-text-primary font-semibold focus:outline-none cursor-pointer"
+            >
+              {PANEL_TIME_GRAIN_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
           {rows.length > 0 && (
-            <Tooltip content={formatEntryMathTooltip(totalMath, labels.activity.saveDialog.totalRow)} wrap>
-              <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap tabular-nums shrink-0 ${
-                  totalMath.rag === 'red'
-                    ? 'bg-status-red-bg text-status-red border-status-red'
-                    : totalMath.rag === 'amber'
-                      ? 'bg-status-amber-bg text-status-amber border-status-amber'
-                      : 'bg-surface text-text-secondary border-border font-medium'
-                }`}
-              >
-                {totalMath.rag === 'red' && <AlertOctagon className="w-3 h-3 shrink-0" aria-hidden="true" />}
-                {totalMath.rag === 'amber' && <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />}
-                <span>
-                  {labels.activity.saveDialog.totalRow}:{' '}
-                  {totalMath.deltaPct === null && totalMath.delta === 0
-                    ? '0.0%'
-                    : totalMath.display.deltaPctText}
-                  {totalMath.rag === 'red'
-                    ? ` · ${labels.activity.editBar.ragRed}`
-                    : totalMath.rag === 'amber'
-                      ? ` · ${labels.activity.editBar.ragAmber}`
-                      : ''}
+            <div className="inline-flex items-center gap-2 px-2 py-0.5 rounded-card bg-surface border border-border max-w-full overflow-x-auto no-scrollbar shrink-0">
+              {previewStripData.bars.length > 0 && (
+                <div
+                  className="inline-flex items-end gap-1 h-5 shrink-0"
+                  aria-label={labels.activity.editBar.previewStripLabel}
+                >
+                  {previewStripData.bars.map((b) => {
+                    const beforeH = Math.max(2, Math.round((Math.abs(b.before) / previewStripData.maxVal) * 18));
+                    const afterH = Math.max(2, Math.round((Math.abs(b.after) / previewStripData.maxVal) * 18));
+                    const bMath = computeEntryMath({
+                      mode: inputMode,
+                      base: b.before,
+                      delta: b.delta,
+                      divisor: tableScale.divisor,
+                      decimals: tableScale.decimals,
+                    });
+                    return (
+                      <Tooltip
+                        key={b.period}
+                        content={formatEntryMathTooltip(bMath, b.period)}
+                        wrap
+                      >
+                        <div className="inline-flex items-end gap-[1px] h-5">
+                          <span
+                            className="w-1.5 rounded-t-[1px]"
+                            style={{
+                              height: `${beforeH}px`,
+                              backgroundColor: 'var(--color-chart-muted-accent)',
+                            }}
+                          />
+                          <span
+                            className="w-1.5 rounded-t-[1px]"
+                            style={{
+                              height: `${afterH}px`,
+                              backgroundColor:
+                                b.delta !== 0
+                                  ? 'var(--color-chart-draft)'
+                                  : 'var(--color-primary-700)',
+                            }}
+                          />
+                        </div>
+                      </Tooltip>
+                    );
+                  })}
+                </div>
+              )}
+              <Tooltip content={formatEntryMathTooltip(totalMath, labels.activity.saveDialog.totalRow)} wrap>
+                <span
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap tabular-nums shrink-0 ${
+                    totalMath.rag === 'red'
+                      ? 'bg-status-red-bg text-status-red border-status-red'
+                      : totalMath.rag === 'amber'
+                        ? 'bg-status-amber-bg text-status-amber border-status-amber'
+                        : 'bg-surface text-text-secondary border-border font-medium'
+                  }`}
+                >
+                  {totalMath.rag === 'red' && <AlertOctagon className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                  {totalMath.rag === 'amber' && <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                  <span>
+                    {labels.activity.saveDialog.totalRow}: {totalMath.display.deltaText} (
+                    {totalMath.deltaPct === null && totalMath.delta === 0
+                      ? '0.0%'
+                      : totalMath.display.deltaPctText}
+                    )
+                    {totalMath.rag === 'red'
+                      ? ` · ${labels.activity.editBar.ragRed}`
+                      : totalMath.rag === 'amber'
+                        ? ` · ${labels.activity.editBar.ragAmber}`
+                        : ''}
+                  </span>
                 </span>
-              </span>
-            </Tooltip>
+              </Tooltip>
+            </div>
           )}
           {isOverrideLevel && (
             <span className="px-2 py-0.5 rounded-full text-[11px] font-medium border bg-amber-50 text-amber-900 border-amber-300 whitespace-nowrap">
-              Override: {LEVEL_MAP[productLevel]?.label}
+              Override: {LEVEL_MAP[panelProductLevel]?.label}
             </span>
           )}
         </div>
@@ -1147,7 +1255,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                       row.forecastGroup,
                       row.forecastUnit,
                     ]
-                      .slice(0, productLevel)
+                      .slice(0, panelProductLevel)
                       .filter(Boolean)
                       .join(' › ');
                     const fullRowTooltip = showApg ? `${fullRowName} (${row.apg})` : fullRowName;
@@ -1323,7 +1431,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         kind={activityDraft.kind}
         name={activityDraft.name}
         mode={inputMode}
-        productLevel={productLevel}
+        productLevel={panelProductLevel}
         rows={rows}
         periods={
           periods.some((p) => !isActualByPeriod[p])

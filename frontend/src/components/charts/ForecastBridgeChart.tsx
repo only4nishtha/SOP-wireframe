@@ -39,6 +39,7 @@ const COLORS = {
   increase: 'var(--color-wf-increase)',
   decrease: 'var(--color-negative)',
   final: 'var(--color-wf-final)',
+  draft: 'var(--color-chart-draft)',
   grid: 'var(--color-chart-grid)',
   axis: 'var(--color-text-secondary)',
 };
@@ -682,13 +683,16 @@ export const ForecastBridgeChart: React.FC<ForecastBridgeChartProps> = ({
       ? cl.bridgeLastYearActuals
       : isClosing
         ? cl.bridgeTotalHeaderForecastYear(forecastYear)
-        : step.layerId
-          ? labels.demandLayers.layers[step.layerId] ?? step.name
-          : step.name;
+        : step.isDraft
+          ? cl.draftStep
+          : step.layerId
+            ? labels.demandLayers.layers[step.layerId] ?? step.name
+            : step.name;
 
     let color = COLORS.reference;
     if (isClosing) color = COLORS.final;
     else if (isBaseline) color = COLORS.baseline;
+    else if (step.isDraft) color = COLORS.draft;
     else if (isStep && step.value < 0) color = COLORS.decrease;
     else if (step.layerId) color = LAYER_COLORS[step.layerId] ?? COLORS.increase;
     else if (isStep) color = COLORS.increase;
@@ -737,10 +741,14 @@ export const ForecastBridgeChart: React.FC<ForecastBridgeChartProps> = ({
     };
   });
 
+  const hasDraftStep = cappedSteps.some((s) => s.isDraft);
   const compactLegendItems: CompactLegendItem[] = [
     { id: 'lastYear', label: cl.bridgeLastYearActuals, color: COLORS.reference, kind: 'square' },
     { id: 'mlBaseline', label: labels.demandLayers.layers.ml_baseline, color: COLORS.baseline, kind: 'square' },
     { id: 'decrease', label: 'Decrease', color: COLORS.decrease, kind: 'square' },
+    ...(hasDraftStep
+      ? [{ id: 'draft', label: cl.draftStep, color: COLORS.draft, kind: 'square' as const }]
+      : []),
     { id: 'thisYear', label: cl.bridgeTotalHeaderForecastYear(forecastYear), color: COLORS.final, kind: 'square' },
   ];
 

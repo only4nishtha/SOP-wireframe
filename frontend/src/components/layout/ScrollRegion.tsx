@@ -5,19 +5,22 @@ interface ScrollRegionProps {
   children: React.ReactNode;
   className?: string;
   hasBottomDock?: boolean;
+  bottomDockPadding?: number;
 }
 
 export const ScrollRegion: React.FC<ScrollRegionProps> = ({
   children,
   className = '',
   hasBottomDock = false,
+  bottomDockPadding = 0,
 }) => {
   const dockHeight = useTableStore((s) => s.dockHeight);
+  const resolvedPad = bottomDockPadding > 0 ? bottomDockPadding : hasBottomDock ? dockHeight : 0;
   return (
     <main
-      style={hasBottomDock ? { paddingBottom: `${dockHeight + 24}px` } : undefined}
+      style={resolvedPad > 0 ? { paddingBottom: `${resolvedPad + 24}px` } : undefined}
       className={`flex-1 w-full min-h-0 min-w-0 overflow-y-auto overflow-x-hidden px-4 md:px-6 py-4 space-y-4 ${
-        hasBottomDock ? '' : 'pb-12'
+        resolvedPad > 0 ? '' : 'pb-12'
       } ${className}`}
     >
       <div className="max-w-[var(--page-max-width)] mx-auto space-y-4 min-w-0">
