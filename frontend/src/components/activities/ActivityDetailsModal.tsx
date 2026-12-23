@@ -620,7 +620,7 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
               {changePctError && <p className="text-xs text-negative mt-1">{changePctError}</p>}
 
               {kind === 'adjustment' && (
-                <div className="mt-1.5 flex items-center justify-between px-2.5 py-1.5 rounded-card bg-bg-subtle border border-border text-xs">
+                <p className="mt-2 flex flex-wrap items-baseline gap-x-1.5 text-xs leading-5">
                   <span className="text-text-secondary">{l.weightedImpactLabel}</span>
                   <span
                     className={`font-semibold tabular-nums ${
@@ -641,7 +641,7 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
                           ? `−${Math.abs(weightedImpact).toFixed(1)}%`
                           : '0.0%'}
                   </span>
-                </div>
+                </p>
               )}
 
               {parsedSignedPct !== null && parsedSignedPct !== 0 && effectiveScopePeriods.length > 0 && (
