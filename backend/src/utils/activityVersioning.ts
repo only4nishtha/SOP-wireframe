@@ -290,7 +290,11 @@ export function applyActivityVersion<T extends SharedActivityRecord>(
     viewProductLevel,
     uplift,
     overrides,
-    leafDeltas,
+    ...(leafDeltas !== undefined
+      ? { leafDeltas }
+      : existing.leafDeltas !== undefined
+        ? { leafDeltas: existing.leafDeltas }
+        : {}),
     version: nextVersion,
     versions: [...existingVersions, snapshot],
     totalUpliftUnits: summary?.totalUpliftUnits ?? existing.totalUpliftUnits ?? 0,

@@ -208,6 +208,15 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
         : filteredAdjustments.filter((a) => !a.convertedToActivityId),
     [filteredAdjustments, adjFilters.showConverted]
   );
+  const hiddenAdjustmentsCount = Math.max(0, onlyActivities.length - filteredActivities.length);
+  const assumptionsPoolCount = useMemo(
+    () =>
+      adjFilters.showConverted
+        ? onlyAdjustments.length
+        : onlyAdjustments.filter((a) => !a.convertedToActivityId).length,
+    [onlyAdjustments, adjFilters.showConverted]
+  );
+  const hiddenAssumptionsCount = Math.max(0, assumptionsPoolCount - visibleAssumptions.length);
 
   const getOutdatedItems = (scen: Scenario): OutdatedScenarioItem[] => {
     const list: OutdatedScenarioItem[] = [];
@@ -508,6 +517,19 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
                     placeholder="Search adjustments…"
                   />
 
+                  {!isLoadingActivities && hiddenAdjustmentsCount > 0 && (
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] bg-bg-subtle border border-border rounded-card text-text-secondary">
+                      <span>{labels.activity.drawerSection.hiddenByFilters(hiddenAdjustmentsCount)}</span>
+                      <button
+                        type="button"
+                        onClick={() => setActFilters(DEFAULT_ACTIVITY_FILTERS)}
+                        className="font-semibold text-primary-700 hover:underline whitespace-nowrap cursor-pointer"
+                      >
+                        {labels.activity.drawerSection.clearFilters}
+                      </button>
+                    </div>
+                  )}
+
                   {isLoadingActivities ? (
                     <div className="h-16 bg-surface border border-border rounded-card p-2.5 animate-pulse" />
                   ) : filteredActivities.length === 0 ? (
@@ -567,6 +589,19 @@ export const ScenarioSelectorDrawer: React.FC<ScenarioSelectorDrawerProps> = ({
                     placeholder="Search assumptions (R/O)…"
                     showConvertedOption
                   />
+
+                  {!isLoadingActivities && hiddenAssumptionsCount > 0 && (
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] bg-bg-subtle border border-border rounded-card text-text-secondary">
+                      <span>{labels.activity.drawerSection.hiddenByFilters(hiddenAssumptionsCount)}</span>
+                      <button
+                        type="button"
+                        onClick={() => setAdjFilters(DEFAULT_ACTIVITY_FILTERS)}
+                        className="font-semibold text-primary-700 hover:underline whitespace-nowrap cursor-pointer"
+                      >
+                        {labels.activity.drawerSection.clearFilters}
+                      </button>
+                    </div>
+                  )}
 
                   {isLoadingActivities ? (
                     <div className="h-16 bg-surface border border-border rounded-card p-2.5 animate-pulse" />

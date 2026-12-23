@@ -119,10 +119,11 @@ export const activityService = {
       writeDemoActivities([created, ...list]);
       return created;
     }
-    return request<Activity>('/activities', {
+    const created = await request<Activity>('/activities', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    return normalizeActivity(created);
   },
 
   async bulkCreate(
@@ -179,10 +180,11 @@ export const activityService = {
       writeDemoActivities(next);
       return updated;
     }
-    return request<Activity>(`/activities/${id}`, {
+    const updated = await request<Activity>(`/activities/${id}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
+    return normalizeActivity(updated);
   },
 
   async getVersions(id: string): Promise<ActivityVersionSnapshot[]> {
@@ -211,9 +213,10 @@ export const activityService = {
       writeDemoActivities([copy, ...list]);
       return copy;
     }
-    return request<Activity>(`/activities/${id}/duplicate`, {
+    const copy = await request<Activity>(`/activities/${id}/duplicate`, {
       method: 'POST',
     });
+    return normalizeActivity(copy);
   },
 
   async convertAssumption(
@@ -276,10 +279,11 @@ export const activityService = {
       writeDemoActivities(next);
       return updated;
     }
-    return request<Activity>(`/activities/${id}`, {
+    const updated = await request<Activity>(`/activities/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ enabled }),
     });
+    return normalizeActivity(updated);
   },
 
   async delete(id: string): Promise<{ success: boolean; message: string }> {

@@ -524,6 +524,58 @@ async function runTests() {
   }
 
   clearUserActivities();
+
+  // 8. Save one adjustment and one assumption, then verify both appear in listActivities with type, likelihood, and status
+  console.log('8. Testing save -> listActivities round-trip for adjustment and assumption (R/O)...');
+  const savedAdjustmentItem = await activityService.createActivity(TEST_USER, {
+    kind: 'activity',
+    name: 'Test Adjustment Item',
+    driverIds: ['promotion_discount'],
+    scope: rtScope,
+    inputLevel: 3,
+    viewTimeGrain: 'month',
+    viewProductLevel: 3,
+    uplift: { mode: 'pct', sameInAllPeriods: false, byPeriod: { 'Nov 26': 12, 'Dec 26': 12 }, byRow: {} },
+    leafDeltas: [{ fuId: it0.fuId, apg: it0.apg, period: 'Nov 26', grain: 'month', deltaUnits: 500 }],
+    roType: 'opportunity',
+    likelihood: 85,
+    measure: 'units',
+    acknowledgeWarnings: true,
+  });
+  const savedAssumptionItem = await activityService.createActivity(TEST_USER, {
+    kind: 'adjustment',
+    name: 'Test Assumption R/O Item',
+    driverIds: ['competitor_activity'],
+    scope: rtScope,
+    inputLevel: 3,
+    viewTimeGrain: 'month',
+    viewProductLevel: 3,
+    uplift: { mode: 'pct', sameInAllPeriods: false, byPeriod: { 'Nov 26': -8, 'Dec 26': -8 }, byRow: {} },
+    leafDeltas: [{ fuId: it0.fuId, apg: it0.apg, period: 'Nov 26', grain: 'month', deltaUnits: -300 }],
+    roType: 'risk',
+    likelihood: 45,
+    measure: 'units',
+    acknowledgeWarnings: true,
+  });
+
+  const listed = await activityService.listActivities(TEST_USER.id);
+  const foundAdj = listed.find((a) => a.id === savedAdjustmentItem.id);
+  const foundAssump = listed.find((a) => a.id === savedAssumptionItem.id);
+  assert.ok(foundAdj, 'Saved adjustment must appear in listActivities');
+  assert.strictEqual(foundAdj!.kind, 'activity');
+  assert.strictEqual(foundAdj!.roType, 'opportunity');
+  assert.strictEqual(foundAdj!.likelihood, 85);
+  assert.strictEqual(foundAdj!.status, 'saved');
+  assert.strictEqual(foundAdj!.enabled, true);
+
+  assert.ok(foundAssump, 'Saved assumption (R/O) must appear in listActivities');
+  assert.strictEqual(foundAssump!.kind, 'adjustment');
+  assert.strictEqual(foundAssump!.roType, 'risk');
+  assert.strictEqual(foundAssump!.likelihood, 45);
+  assert.strictEqual(foundAssump!.status, 'saved');
+  assert.strictEqual(foundAssump!.enabled, true);
+
+  clearUserActivities();
   console.log('✓ All activity & adjustment disaggregation, reconciliation, grain, bridge, and overlap tests passed!');
 }
 

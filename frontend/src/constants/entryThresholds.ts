@@ -8,13 +8,17 @@ import {
   EntryCellMathResult,
 } from '@shared/activityDisaggregation';
 
-export function formatEntryRagTooltip(pctChange: number | null): string {
+export function formatEntryRagTooltip(
+  pctChange: number | null,
+  prefix?: string
+): string {
   const { amberPct, redPct } = ENTRY_CHANGE_RAG_THRESHOLDS;
   const pctText =
     pctChange === null || !Number.isFinite(pctChange)
       ? 'N/A (base is 0)'
       : `${pctChange > 0 ? '+' : ''}${pctChange.toFixed(1)}%`;
-  return `Change vs forecast: ${pctText} (Thresholds: >${amberPct}% amber, >${redPct}% red)`;
+  const body = `Change vs current: ${pctText} (Thresholds: >${amberPct}% amber, >${redPct}% red)`;
+  return prefix ? `${prefix} · ${body}` : body;
 }
 
 export function formatEntryMathTooltip(

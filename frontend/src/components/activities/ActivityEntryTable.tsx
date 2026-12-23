@@ -997,6 +997,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       setIsSaveConfirmOpen(false);
       setIsWarningsOpen(false);
       setPendingWarnings([]);
+      setSaveError(null);
       entryStore.clearSession();
       resetActivity();
     } catch (err: any) {
@@ -1006,7 +1007,16 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         setPendingWarnings(data.warnings);
         setIsWarningsOpen(true);
       } else {
-        setSaveError(err?.message || labels.activity.toasts.createError);
+        const detailList = Array.isArray(data?.errors)
+          ? data.errors.map((e: any) => e?.message).filter(Boolean)
+          : [];
+        const msg =
+          detailList.length > 0
+            ? detailList.join(' · ')
+            : err?.message || labels.activity.toasts.createError;
+        setSaveError(msg);
+        setIsCollapsed(false);
+        addToast(msg, 'error');
       }
     }
   };

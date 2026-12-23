@@ -227,15 +227,16 @@ export function filterActivities(
   const driverMap = q ? new Map(drivers.map((d) => [d.id, d.label.toLowerCase()])) : null;
 
   return list.filter((a) => {
+    const driverIds = Array.isArray(a.driverIds) ? a.driverIds : [];
     if (q) {
-      const nameMatch = a.name.toLowerCase().includes(q);
-      const kindMatch = a.kind.toLowerCase().includes(q);
+      const nameMatch = (a.name || '').toLowerCase().includes(q);
+      const kindMatch = (a.kind || 'activity').toLowerCase().includes(q);
       const driverMatch =
         driverMap !== null &&
-        a.driverIds.some((id) => (driverMap.get(id) || id).toLowerCase().includes(q));
+        driverIds.some((id) => (driverMap.get(id) || id).toLowerCase().includes(q));
       if (!nameMatch && !kindMatch && !driverMatch) return false;
     }
-    if (f.driverId !== 'all' && !a.driverIds.includes(f.driverId as any)) return false;
+    if (f.driverId !== 'all' && !driverIds.includes(f.driverId as any)) return false;
     if (f.status === 'enabled' && !a.enabled) return false;
     if (f.status === 'disabled' && a.enabled) return false;
     if (f.roType && f.roType !== 'all' && getActivityRoType(a) !== f.roType) return false;

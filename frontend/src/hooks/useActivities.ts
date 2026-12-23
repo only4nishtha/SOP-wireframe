@@ -7,7 +7,10 @@ export function useActivities() {
 
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['activities'] });
+    queryClient.invalidateQueries({ queryKey: ['scenarios'] });
     queryClient.invalidateQueries({ queryKey: ['table'] });
+    queryClient.invalidateQueries({ queryKey: ['entry-composition-base'] });
+    queryClient.invalidateQueries({ queryKey: ['entry-composition-draft'] });
     queryClient.invalidateQueries({ queryKey: ['kpis'] });
     queryClient.invalidateQueries({ queryKey: ['forecast-line'] });
     queryClient.invalidateQueries({ queryKey: ['forecast-lines'] });
@@ -80,7 +83,14 @@ export function useActivities() {
   const convertMutation = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: CreateActivityDto & { conversionOriginNote?: string } }) =>
       activityService.convertAssumption(id, payload),
-    onSuccess: invalidateAll,
+    onSuccess: (res) => {
+      queryClient.setQueryData<Activity[]>(['activities'], (prev) => {
+        if (!prev) return [res.adjustment, res.assumption];
+        const next = prev.map((a) => (a.id === res.assumption.id ? res.assumption : a));
+        return [res.adjustment, ...next.filter((a) => a.id !== res.adjustment.id)];
+      });
+      invalidateAll();
+    },
   });
 
   return {

@@ -20,7 +20,10 @@ import { labels } from '../../constants/labels';
 import { LAYER_COLORS } from '../../constants/demandLayerColors';
 import {
   ENTRY_CHANGE_RAG_THRESHOLDS,
+  EntryChangeRag,
   formatEntryMathTooltip,
+  formatEntryRagTooltip,
+  getEntryChangeRag,
 } from '../../constants/entryThresholds';
 import { tableService } from '../../services/tableService';
 import { TableScale, formatExactNumber, formatScaledNumber } from '../../utils/tableScale';
@@ -59,6 +62,7 @@ interface ActivityCompositionTableProps {
 
 function sumTable(data: TableResponse | undefined, periodLabels: string[]) {
   const totalByPeriod: Record<string, number> = {};
+  const py1ByPeriod: Record<string, number> = {};
   const layersByPeriod: Record<DemandLayerId, Record<string, number>> = {} as Record<
     DemandLayerId,
     Record<string, number>
@@ -69,19 +73,22 @@ function sumTable(data: TableResponse | undefined, periodLabels: string[]) {
   }
   for (const p of periodLabels) {
     totalByPeriod[p] = 0;
+    py1ByPeriod[p] = 0;
     for (const id of DEMAND_LAYER_IDS) {
       layersByPeriod[id][p] = 0;
     }
   }
 
   if (!data?.rows) {
-    return { totalByPeriod, layersByPeriod };
+    return { totalByPeriod, py1ByPeriod, layersByPeriod };
   }
 
   for (const row of data.rows) {
     const totalAhead = row.lines?.totalAhead;
+    const py1 = row.lines?.actualsPY1;
     for (const p of periodLabels) {
       totalByPeriod[p] += Number(totalAhead?.[p] ?? 0);
+      py1ByPeriod[p] += Number(py1?.[p] ?? 0);
       if (row.demandLayers) {
         for (const id of DEMAND_LAYER_IDS) {
           layersByPeriod[id][p] += Number(row.demandLayers[id]?.[p] ?? 0);
@@ -90,7 +97,19 @@ function sumTable(data: TableResponse | undefined, periodLabels: string[]) {
     }
   }
 
-  return { totalByPeriod, layersByPeriod };
+  return { totalByPeriod, py1ByPeriod, layersByPeriod };
+}
+
+function getRagSurfaceClass(rag: EntryChangeRag): string {
+  if (rag === 'red') return 'bg-status-red-bg text-status-red font-semibold';
+  if (rag === 'amber') return 'bg-status-amber-bg text-status-amber font-semibold';
+  return '';
+}
+
+function formatGrowthPct(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return '–';
+  if (Math.abs(value) < 1e-9) return '0.0%';
+  return `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
 }
 
 export const ActivityCompositionTable: React.FC<ActivityCompositionTableProps> = ({
@@ -258,12 +277,78 @@ export const ActivityCompositionTable: React.FC<ActivityCompositionTableProps> =
     [draftAgg, withEntryTotalSum, currentTotalSum, displayPeriods, entryDeltaByPeriod]
   );
 
+  const py1TotalSum = useMemo(
+    () => displayPeriods.reduce((s, p) => s + (baseAgg.py1ByPeriod[p] || 0), 0),
+    [displayPeriods, baseAgg.py1ByPeriod]
+  );
+
   const fmtNeutral = (val: number) => formatScaledNumber(val, tableScale, { isNeutral: true });
   const fmtSigned = (val: number) => formatScaledNumber(val, tableScale, { withSign: true });
   const exactNeutral = (val: number) =>
     formatExactNumber(val, { isNeutral: true, measure, currency });
   const exactSigned = (val: number) =>
     formatExactNumber(val, { withSign: true, measure, currency });
+
+  const renderRagIcon = (rag: EntryChangeRag) => {
+    if (rag === 'red') {
+      return (
+        <>
+          <AlertOctagon className="w-3 h-3 shrink-0" aria-hidden="true" />
+          <span className="sr-only"> ({el.ragRed}: &gt;{ENTRY_CHANGE_RAG_THRESHOLDS.redPct}%)</span>
+        </>
+      );
+    }
+    if (rag === 'amber') {
+      return (
+        <>
+          <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
+          <span className="sr-only"> ({el.ragAmber}: &gt;{ENTRY_CHANGE_RAG_THRESHOLDS.amberPct}%)</span>
+        </>
+      );
+    }
+    return null;
+  };
+
+  const renderRagValueCell = (params: {
+    key?: string;
+    base: number;
+    next: number;
+    displayText: string;
+    fallbackClass: string;
+    labelPrefix: string;
+    isTotalCol?: boolean;
+  }) => {
+    const { key, base, next, displayText, fallbackClass, labelPrefix, isTotalCol = false } = params;
+    const delta = next - base;
+    const math = computeEntryMath({
+      mode: inputMode,
+      base,
+      delta,
+      divisor: tableScale.divisor,
+      decimals: tableScale.decimals,
+    });
+    const hasChange = Math.abs(delta) > 1e-9;
+    const rag: EntryChangeRag = hasChange ? math.rag : 'none';
+    const ragCls = rag !== 'none' ? getRagSurfaceClass(rag) : fallbackClass;
+    const cellBgTotal = isTotalCol && rag === 'none' ? 'bg-primary-100/70' : '';
+    const tooltipText = hasChange
+      ? formatEntryMathTooltip(math, labelPrefix)
+      : exactNeutral(next);
+
+    return (
+      <td
+        key={key}
+        className={`py-1.5 ${isTotalCol ? 'px-2.5 border-l border-border-strong font-bold' : 'px-2'} text-right tabular-nums whitespace-nowrap ${cellBgTotal} ${ragCls}`}
+      >
+        <Tooltip content={tooltipText} align="right" wrap className="w-full justify-end">
+          <div className="inline-flex items-center justify-end gap-1 leading-tight">
+            {renderRagIcon(rag)}
+            <span>{displayText}</span>
+          </div>
+        </Tooltip>
+      </td>
+    );
+  };
 
   const renderChangeCell = (base: number, next: number, labelPrefix: string, isTotalCol = false) => {
     const delta = next - base;
@@ -277,15 +362,13 @@ export const ActivityCompositionTable: React.FC<ActivityCompositionTableProps> =
     const pctText =
       math.deltaPct === null && delta === 0 ? '0.0%' : math.display.deltaPctText;
     const ragCls =
-      math.rag === 'red'
-        ? 'bg-status-red-bg text-status-red font-semibold'
-        : math.rag === 'amber'
-          ? 'bg-status-amber-bg text-status-amber font-semibold'
-          : delta > 0
-            ? 'text-positive'
-            : delta < 0
-              ? 'text-negative'
-              : 'text-text-secondary';
+      math.rag !== 'none'
+        ? getRagSurfaceClass(math.rag)
+        : delta > 0
+          ? 'text-positive'
+          : delta < 0
+            ? 'text-negative'
+            : 'text-text-secondary';
 
     return (
       <td
@@ -295,20 +378,57 @@ export const ActivityCompositionTable: React.FC<ActivityCompositionTableProps> =
       >
         <Tooltip content={formatEntryMathTooltip(math, labelPrefix)} align="right" wrap className="w-full justify-end">
           <div className="inline-flex items-center justify-end gap-1 leading-tight">
-            {math.rag === 'red' && (
-              <>
-                <AlertOctagon className="w-3 h-3 shrink-0" aria-hidden="true" />
-                <span className="sr-only"> ({el.ragRed}: &gt;{ENTRY_CHANGE_RAG_THRESHOLDS.redPct}%)</span>
-              </>
-            )}
-            {math.rag === 'amber' && (
-              <>
-                <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
-                <span className="sr-only"> ({el.ragAmber}: &gt;{ENTRY_CHANGE_RAG_THRESHOLDS.amberPct}%)</span>
-              </>
-            )}
+            {renderRagIcon(math.rag)}
             <span>{math.display.deltaText}</span>
             <span className="text-[10px] opacity-80">({pctText})</span>
+          </div>
+        </Tooltip>
+      </td>
+    );
+  };
+
+  const renderGrowthCell = (
+    py1: number,
+    baseVal: number,
+    nextVal: number,
+    labelPrefix: string,
+    isTotalCol = false,
+    key?: string
+  ) => {
+    const baseGrowth = py1 !== 0 ? (baseVal / py1 - 1) * 100 : null;
+    const nextGrowth = py1 !== 0 ? (nextVal / py1 - 1) * 100 : null;
+    const hasChange =
+      baseGrowth !== null && nextGrowth !== null && Math.abs(nextGrowth - baseGrowth) > 1e-9;
+    const relChangePct =
+      baseGrowth !== null && nextGrowth !== null && baseGrowth !== 0
+        ? ((nextGrowth - baseGrowth) / Math.abs(baseGrowth)) * 100
+        : null;
+    const rag: EntryChangeRag = hasChange ? getEntryChangeRag(relChangePct) : 'none';
+    const ragCls =
+      rag !== 'none'
+        ? getRagSurfaceClass(rag)
+        : nextGrowth !== null && nextGrowth > 0
+          ? 'text-positive'
+          : nextGrowth !== null && nextGrowth < 0
+            ? 'text-negative'
+            : 'text-text-secondary';
+    const totalBg = isTotalCol && rag === 'none' ? 'bg-primary-50/40' : '';
+    const tooltipContent = hasChange
+      ? formatEntryRagTooltip(
+          relChangePct,
+          `${labelPrefix} · ${formatGrowthPct(baseGrowth)} → ${formatGrowthPct(nextGrowth)}`
+        )
+      : `${labelPrefix}: ${formatGrowthPct(nextGrowth)}`;
+
+    return (
+      <td
+        key={key}
+        className={`py-1.5 ${isTotalCol ? 'px-2.5 border-l border-border-strong font-semibold' : 'px-2'} text-right tabular-nums whitespace-nowrap ${totalBg} ${ragCls}`}
+      >
+        <Tooltip content={tooltipContent} align="right" wrap className="w-full justify-end">
+          <div className="inline-flex items-center justify-end gap-1 leading-tight">
+            {renderRagIcon(rag)}
+            <span>{formatGrowthPct(nextGrowth)}</span>
           </div>
         </Tooltip>
       </td>
@@ -415,8 +535,16 @@ export const ActivityCompositionTable: React.FC<ActivityCompositionTableProps> =
 
             {/* L1 / L2 / L3 expandable demand layer rows */}
             {visibleLayers.map((item) => {
-              const rowSum = displayPeriods.reduce(
+              const baseRowSum = displayPeriods.reduce(
                 (s, p) => s + (baseAgg.layersByPeriod[item.node.id]?.[p] || 0),
+                0
+              );
+              const nextRowSum = displayPeriods.reduce(
+                (s, p) =>
+                  s +
+                  ((draftAgg
+                    ? draftAgg.layersByPeriod[item.node.id]?.[p]
+                    : baseAgg.layersByPeriod[item.node.id]?.[p]) || 0),
                 0
               );
               const indentCls =
@@ -425,6 +553,12 @@ export const ActivityCompositionTable: React.FC<ActivityCompositionTableProps> =
                   : item.indentLevel === 2
                     ? 'pl-9'
                     : 'pl-12';
+              const totalFallbackCls =
+                item.isSigned && nextRowSum > 0
+                  ? 'text-positive bg-primary-50/40'
+                  : item.isSigned && nextRowSum < 0
+                    ? 'text-negative bg-primary-50/40'
+                    : 'text-text-primary bg-primary-50/40';
               return (
                 <tr
                   key={item.key}
@@ -469,38 +603,35 @@ export const ActivityCompositionTable: React.FC<ActivityCompositionTableProps> =
                     </div>
                   </td>
                   {displayPeriods.map((p) => {
-                    const v = baseAgg.layersByPeriod[item.node.id]?.[p] || 0;
-                    const text = item.isSigned ? fmtSigned(v) : fmtNeutral(v);
-                    const exact = item.isSigned ? exactSigned(v) : exactNeutral(v);
+                    const baseVal = baseAgg.layersByPeriod[item.node.id]?.[p] || 0;
+                    const nextVal = draftAgg
+                      ? draftAgg.layersByPeriod[item.node.id]?.[p] || 0
+                      : baseVal;
+                    const text = item.isSigned ? fmtSigned(nextVal) : fmtNeutral(nextVal);
                     const colorCls = isActualByPeriod[p]
                       ? 'text-text-disabled'
-                      : item.isSigned && v > 0
+                      : item.isSigned && nextVal > 0
                         ? 'text-positive'
-                        : item.isSigned && v < 0
+                        : item.isSigned && nextVal < 0
                           ? 'text-negative'
                           : 'text-text-secondary';
-                    return (
-                      <td
-                        key={p}
-                        title={exact}
-                        className={`py-1.5 px-2 text-right tabular-nums whitespace-nowrap ${colorCls}`}
-                      >
-                        {text}
-                      </td>
-                    );
+                    return renderRagValueCell({
+                      key: p,
+                      base: baseVal,
+                      next: nextVal,
+                      displayText: text,
+                      fallbackClass: colorCls,
+                      labelPrefix: `${item.label} · ${p}`,
+                    });
                   })}
-                  <td
-                    title={item.isSigned ? exactSigned(rowSum) : exactNeutral(rowSum)}
-                    className={`py-1.5 px-2.5 text-right tabular-nums whitespace-nowrap bg-primary-50/40 border-l border-border-strong ${
-                      item.isSigned && rowSum > 0
-                        ? 'text-positive'
-                        : item.isSigned && rowSum < 0
-                          ? 'text-negative'
-                          : 'text-text-primary'
-                    }`}
-                  >
-                    {item.isSigned ? fmtSigned(rowSum) : fmtNeutral(rowSum)}
-                  </td>
+                  {renderRagValueCell({
+                    base: baseRowSum,
+                    next: nextRowSum,
+                    displayText: item.isSigned ? fmtSigned(nextRowSum) : fmtNeutral(nextRowSum),
+                    fallbackClass: totalFallbackCls,
+                    labelPrefix: `${item.label} · ${el.compositionTotalCol}`,
+                    isTotalCol: true,
+                  })}
                 </tr>
               );
             })}
@@ -569,29 +700,32 @@ export const ActivityCompositionTable: React.FC<ActivityCompositionTableProps> =
               </td>
             </tr>
 
-            {/* Total with entry */}
+            {/* Total header forecast including this entry (with RAG per period & total) */}
             <tr className="bg-primary-50/40 font-semibold text-text-primary">
-              <td className={`${stickyCellCls} bg-primary-50 py-1.5 px-2.5 sm:px-3 font-bold text-primary-900`}>
-                {el.compositionTotalWithEntry}
-              </td>
-              {displayPeriods.map((p) => {
-                const v = withEntryByPeriod[p] || 0;
-                return (
-                  <td
-                    key={p}
-                    title={exactNeutral(v)}
-                    className="py-1.5 px-2 text-right tabular-nums whitespace-nowrap"
-                  >
-                    {fmtNeutral(v)}
-                  </td>
-                );
-              })}
               <td
-                title={exactNeutral(withEntryTotalSum)}
-                className="py-1.5 px-2.5 text-right tabular-nums whitespace-nowrap bg-primary-100/70 border-l border-border-strong font-bold text-primary-900"
+                title={el.compositionTotalHeaderWithEntry}
+                className={`${stickyCellCls} bg-primary-50 py-1.5 px-2.5 sm:px-3 font-bold text-primary-900`}
               >
-                {fmtNeutral(withEntryTotalSum)}
+                <span className="block truncate">{el.compositionTotalHeaderWithEntry}</span>
               </td>
+              {displayPeriods.map((p) =>
+                renderRagValueCell({
+                  key: p,
+                  base: baseAgg.totalByPeriod[p] || 0,
+                  next: withEntryByPeriod[p] || 0,
+                  displayText: fmtNeutral(withEntryByPeriod[p] || 0),
+                  fallbackClass: 'text-text-primary',
+                  labelPrefix: `${el.compositionTotalHeaderWithEntry} · ${p}`,
+                })
+              )}
+              {renderRagValueCell({
+                base: currentTotalSum,
+                next: withEntryTotalSum,
+                displayText: fmtNeutral(withEntryTotalSum),
+                fallbackClass: 'text-primary-900',
+                labelPrefix: `${el.compositionTotalHeaderWithEntry} · ${el.compositionTotalCol}`,
+                isTotalCol: true,
+              })}
             </tr>
 
             {/* Change with RAG */}
@@ -607,6 +741,30 @@ export const ActivityCompositionTable: React.FC<ActivityCompositionTableProps> =
                 )
               )}
               {renderChangeCell(currentTotalSum, withEntryTotalSum, el.compositionTotalCol, true)}
+            </tr>
+
+            {/* Growth % row with RAG */}
+            <tr className="bg-surface">
+              <td className={`${stickyCellCls} bg-surface py-1.5 px-2.5 sm:px-3 font-medium text-text-primary`}>
+                {el.compositionGrowthRow}
+              </td>
+              {displayPeriods.map((p) =>
+                renderGrowthCell(
+                  baseAgg.py1ByPeriod[p] || 0,
+                  baseAgg.totalByPeriod[p] || 0,
+                  withEntryByPeriod[p] || 0,
+                  `${el.compositionGrowthRow} · ${p}`,
+                  false,
+                  p
+                )
+              )}
+              {renderGrowthCell(
+                py1TotalSum,
+                currentTotalSum,
+                withEntryTotalSum,
+                `${el.compositionGrowthRow} · ${el.compositionTotalCol}`,
+                true
+              )}
             </tr>
           </tbody>
         </table>
