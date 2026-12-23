@@ -3,6 +3,9 @@ import {
   Activity,
   ActivityFlag,
   ActivityFuLine,
+  ActivityLeafSeed,
+  ActivityLeafSeedItem,
+  ActivityLeafWeekWeight,
   ActivityOverride,
   ActivityPreviewRequest,
   ActivityPreviewResponse,
@@ -435,16 +438,187 @@ export class ActivityService {
       });
     }
 
-    const fuDeltas: ActivityFuDeltaEntry[] = fuLines.map((line) => {
-      const it = itemByKey.get(`${line.fuId}__${line.apg}`);
+    const fuDeltas: ActivityFuDeltaEntry[] =
+      req.leafDeltas && Array.isArray(req.leafDeltas)
+        ? req.leafDeltas
+            .filter((ld) => {
+              const normM = parsePeriodLabelForGrain(ld.period, 'month', new Set(allMonthPeriods.map((mp) => mp.label)));
+              if (!normM) return false;
+              const mp = allMonthPeriods.find((x) => x.label === normM);
+              if (!mp) return false;
+              const isAct = snapshot ? isMonthActualInSnapshot(mp.start.slice(0, 7), snapshot) : Boolean(mp.isActual);
+              return !isAct && Math.abs(Number(ld.deltaUnits) || 0) > 1e-12;
+            })
+            .map((ld) => ({
+              fuId: ld.fuId,
+              apg: ld.apg,
+              period: parsePeriodLabelForGrain(ld.period, 'month', new Set(allMonthPeriods.map((mp) => mp.label)))!,
+              grain: 'month',
+              deltaUnits: Number(ld.deltaUnits) || 0,
+            }))
+        : fuLines.map((line) => {
+            const it = itemByKey.get(`${line.fuId}__${line.apg}`);
+            return {
+              fuId: line.fuId,
+              apg: line.apg,
+              period: line.period,
+              grain,
+              deltaUnits: toBaseUnits(line.delta, it),
+            };
+          });
+
+    // Build leafSeed (lowest-level FU × APG × canonical month in base units) for the single-source-of-truth entry store
+    const coveredMonths = allMonthPeriods.filter((mp) =>
+      rawActivePeriods.some((ap) => mp.end >= ap.start && mp.start <= ap.end)
+    );
+    const isActualByMonth: Record<string, boolean> = {};
+    for (const mp of coveredMonths) {
+      isActualByMonth[mp.label] = snapshot
+        ? isMonthActualInSnapshot(mp.start.slice(0, 7), snapshot)
+        : Boolean(mp.isActual);
+    }
+
+    // Compute normalized month -> week shares so frontend can aggregate month deltas to week grain accurately
+    const monthTotalWeekWeight: Record<string, number> = {};
+    const weekToMonthWeight = new Map<string, { wLabel: string; isActual: boolean; weights: Map<string, number> }>();
+    for (const mp of coveredMonths) {
+      const mWeights = monthWeights[mp.label] || [];
+      let totalW = 0;
+      for (const { week: w, weight } of mWeights) {
+        totalW += weight;
+        let entry = weekToMonthWeight.get(w.wLabel);
+        if (!entry) {
+          entry = { wLabel: w.wLabel, isActual: Boolean(w.isActual), weights: new Map() };
+          weekToMonthWeight.set(w.wLabel, entry);
+        }
+        entry.weights.set(mp.label, (entry.weights.get(mp.label) || 0) + weight);
+      }
+      monthTotalWeekWeight[mp.label] = totalW > 0 ? totalW : 1;
+    }
+    const seedWeeks: ActivityLeafWeekWeight[] = Array.from(weekToMonthWeight.values()).map((entry) => ({
+      wLabel: entry.wLabel,
+      isActual: entry.isActual,
+      monthShares: Array.from(entry.weights.entries()).map(([month, weight]) => ({
+        month,
+        share: weight / (monthTotalWeekWeight[month] || 1),
+      })),
+    }));
+
+    const seedBaseByItemMonth = new Map<string, Record<string, number>>();
+    for (const it of matchingItems) {
+      const hasCycleData = Boolean(it.weeklyForecastByCycle?.[cycleKey]);
+      let cycleFactor = 1.0;
+      if (!hasCycleData) {
+        if (normCycle.includes('prior')) {
+          const str = it.fuId || it.id || 'seed';
+          let h = 0;
+          for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+          const noise = (((Math.abs(h) % 1000) / 1000) - 0.5) * 0.04;
+          cycleFactor = 0.97 + noise;
+        } else if (normCycle.includes('mrf')) {
+          cycleFactor = 0.88;
+        }
+      }
+      const factor = (snapshot ? snapshot.driftFactor : cycleFactor) * activityFactor;
+      const baseByMonth: Record<string, number> = {};
+      for (const mp of coveredMonths) {
+        const pStartYm = mp.start.slice(0, 7);
+        let mUnits = 0;
+        for (const { week: w, weight } of monthWeights[mp.label] || []) {
+          if (snapshot) {
+            if (isMonthInHorizon(pStartYm, snapshot)) {
+              mUnits += (it.weeklyForecast?.[w.wLabel] ?? 0) * weight;
+            }
+          } else if (w.isActual) {
+            const u = isActualsCycle
+              ? (it.weeklyActuals?.[w.wLabel] ?? 0)
+              : (it.weeklyActuals?.[w.wLabel] ?? it.weeklyForecast?.[w.wLabel] ?? 0);
+            mUnits += u * weight;
+          } else {
+            const u = it.weeklyForecastByCycle?.[cycleKey]?.[w.wLabel] ?? it.weeklyForecast?.[w.wLabel] ?? 0;
+            mUnits += u * weight;
+          }
+        }
+        baseByMonth[mp.label] = mUnits * factor;
+      }
+      seedBaseByItemMonth.set(`${it.fuId}__${it.apg}`, baseByMonth);
+    }
+
+    const seedDeltaByItemMonth = new Map<string, Record<string, number>>();
+    for (const it of matchingItems) {
+      const zero: Record<string, number> = {};
+      for (const mp of coveredMonths) zero[mp.label] = 0;
+      seedDeltaByItemMonth.set(`${it.fuId}__${it.apg}`, zero);
+    }
+    if (req.leafDeltas && Array.isArray(req.leafDeltas)) {
+      for (const d of fuDeltas) {
+        const map = seedDeltaByItemMonth.get(`${d.fuId}__${d.apg}`);
+        if (map && d.period in map && !isActualByMonth[d.period]) {
+          map[d.period] = (map[d.period] || 0) + d.deltaUnits;
+        }
+      }
+    } else if (grain === 'month') {
+      for (const line of fuLines) {
+        const it = itemByKey.get(`${line.fuId}__${line.apg}`);
+        const map = seedDeltaByItemMonth.get(`${line.fuId}__${line.apg}`);
+        if (it && map && line.period in map && !isActualByMonth[line.period]) {
+          map[line.period] = (map[line.period] || 0) + toBaseUnits(line.delta, it);
+        }
+      }
+    } else {
+      // Split non-month grain initial deltas across their non-actualized months pro-rata to base
+      const activeByLabel = new Map(activePeriods.map((ap) => [ap.label, ap]));
+      for (const line of fuLines) {
+        const ap = activeByLabel.get(line.period);
+        const it = itemByKey.get(`${line.fuId}__${line.apg}`);
+        const dMap = seedDeltaByItemMonth.get(`${line.fuId}__${line.apg}`);
+        const bMap = seedBaseByItemMonth.get(`${line.fuId}__${line.apg}`);
+        if (!ap || !it || !dMap || !bMap) continue;
+        const deltaUnits = toBaseUnits(line.delta, it);
+        if (Math.abs(deltaUnits) <= 1e-12) continue;
+        const targetMonths = coveredMonths.filter(
+          (mp) => !isActualByMonth[mp.label] && mp.end >= ap.start && mp.start <= ap.end
+        );
+        if (targetMonths.length === 0) continue;
+        const baseSum = targetMonths.reduce((s, mp) => s + Math.max(0, bMap[mp.label] || 0), 0);
+        let assigned = 0;
+        targetMonths.forEach((mp, idx) => {
+          const share = baseSum > 0 ? Math.max(0, bMap[mp.label] || 0) / baseSum : 1 / targetMonths.length;
+          const part = idx === targetMonths.length - 1 ? deltaUnits - assigned : deltaUnits * share;
+          assigned += part;
+          dMap[mp.label] = (dMap[mp.label] || 0) + part;
+        });
+      }
+    }
+
+    const leafSeedItems: ActivityLeafSeedItem[] = matchingItems.map((it) => {
+      const k = `${it.fuId}__${it.apg}`;
       return {
-        fuId: line.fuId,
-        apg: line.apg,
-        period: line.period,
-        grain,
-        deltaUnits: toBaseUnits(line.delta, it),
+        fuId: it.fuId,
+        forecastUnit: it.forecastUnit,
+        fgId: it.fgId,
+        forecastGroup: it.forecastGroup,
+        brandId: it.brandId,
+        brand: it.brand,
+        sopId: it.sopId,
+        sop: it.sop,
+        categoryId: it.categoryId,
+        category: it.category,
+        apg: it.apg,
+        unitsPerCase: Number(it.unitsPerCase) || 12,
+        kgPerUnit: Number(it.kgPerUnit) || 0.5,
+        price: Number(it.price) || 100,
+        baseByMonth: seedBaseByItemMonth.get(k) || {},
+        deltaByMonth: seedDeltaByItemMonth.get(k) || {},
       };
     });
+
+    const leafSeed: ActivityLeafSeed = {
+      months: coveredMonths.map((mp) => mp.label),
+      isActualByMonth,
+      weeks: seedWeeks,
+      items: leafSeedItems,
+    };
 
     // Check overlap with other enabled items (activities / adjustments)
     const overlapWarnings = this.detectOverlaps(
@@ -476,7 +650,23 @@ export class ActivityService {
     }
 
     const totalUpliftUnits = fuDeltas.reduce((sum, d) => sum + d.deltaUnits, 0);
-    const totalUpliftPct = totalBase > 0 ? (totalDelta / totalBase) * 100 : 0;
+    const totalBaseUnits = req.leafDeltas
+      ? leafSeedItems.reduce(
+          (sum, it) =>
+            sum +
+            leafSeed.months
+              .filter((m) => !isActualByMonth[m])
+              .reduce((ms, m) => ms + (it.baseByMonth[m] || 0), 0),
+          0
+        )
+      : totalBase;
+    const totalUpliftPct = req.leafDeltas
+      ? totalBaseUnits > 0
+        ? (totalUpliftUnits / totalBaseUnits) * 100
+        : 0
+      : totalBase > 0
+        ? (totalDelta / totalBase) * 100
+        : 0;
 
     return {
       preview: {
@@ -484,6 +674,7 @@ export class ActivityService {
         fuLines,
         rollupsByLevel,
         rowsByLevel: disagg.rowsByLevel,
+        leafSeed,
         reconciliation: disagg.reconciliation,
         ...(balancedOverrides ? { balancedOverrides } : {}),
         delta: disagg.delta,
@@ -586,6 +777,7 @@ export class ActivityService {
         inputLevel: dto.inputLevel,
         uplift: dto.uplift,
         overrides: dto.overrides,
+        leafDeltas: dto.leafDeltas,
         measure: dto.measure,
         currency: dto.currency,
         planningCycle: dto.planningCycle,

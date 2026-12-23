@@ -744,6 +744,8 @@ export const labels = {
       ragAmber: 'Amber',
       ragRed: 'Red',
       ragOk: 'OK',
+      actualizedCellTooltip: 'Actualized period (read-only)',
+      actualizedBadge: 'Actual',
       upliftHint: 'Monthly uplift:',
       previewing: 'Updating preview…',
       overriddenCount: (count: number) => `${count} overridden`,

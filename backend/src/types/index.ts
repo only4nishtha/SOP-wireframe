@@ -851,11 +851,52 @@ export interface ActivityValidationIssue {
   fuId?: string;
 }
 
+export interface ActivityLeafDeltaDto {
+  fuId: string;
+  apg: string;
+  period: string;
+  grain?: string;
+  deltaUnits: number;
+}
+
+export interface ActivityLeafSeedItem {
+  fuId: string;
+  forecastUnit: string;
+  fgId: string;
+  forecastGroup: string;
+  brandId: string;
+  brand: string;
+  sopId: string;
+  sop: string;
+  categoryId: string;
+  category: string;
+  apg: string;
+  unitsPerCase: number;
+  kgPerUnit: number;
+  price: number;
+  baseByMonth: Record<string, number>;
+  deltaByMonth: Record<string, number>;
+}
+
+export interface ActivityLeafWeekWeight {
+  wLabel: string;
+  isActual: boolean;
+  monthShares: Array<{ month: string; share: number }>;
+}
+
+export interface ActivityLeafSeed {
+  months: string[];
+  isActualByMonth: Record<string, boolean>;
+  weeks: ActivityLeafWeekWeight[];
+  items: ActivityLeafSeedItem[];
+}
+
 export interface ActivityPreviewRequest {
   scope: ActivityScope;
   inputLevel?: ProductLevelNum;
   uplift: ActivityUplift;
   overrides?: ActivityOverride[];
+  leafDeltas?: ActivityLeafDeltaDto[];
   measure?: Measure | string;
   currency?: string;
   planningCycle?: string;
@@ -868,6 +909,7 @@ export interface ActivityPreviewResponse {
   fuLines: ActivityFuLine[];
   rollupsByLevel: Record<number, any[]>;
   rowsByLevel?: Record<number, import('../shared/activityDisaggregation').ActivityEntryTableRow[]>;
+  leafSeed?: ActivityLeafSeed;
   reconciliation?: import('../shared/activityDisaggregation').ActivityReconciliationSummary;
   balancedOverrides?: ActivityOverride[];
   delta: {
@@ -888,6 +930,7 @@ export interface CreateActivityDto {
   inputLevel?: ProductLevelNum;
   uplift: ActivityUplift;
   overrides?: ActivityOverride[];
+  leafDeltas?: ActivityLeafDeltaDto[];
   enabled?: boolean;
   status?: string;
   acknowledgeWarnings?: boolean;

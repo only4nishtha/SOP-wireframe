@@ -27,9 +27,7 @@ import {
   periodPluralLabel,
 } from '../../../../backend/src/shared/activityDisaggregation';
 import {
-  ActivityOverride,
   ActivityPreviewResponse,
-  ActivityRowEntry,
   ActivityValidationIssue,
   DemandDriverId,
   HierarchyNode,
@@ -45,6 +43,12 @@ import { labels } from '../../constants/labels';
 import { useViewStore } from '../../store/viewStore';
 import { useFilterStore } from '../../store/filterStore';
 import { useUiStore } from '../../store/uiStore';
+import {
+  aggregateEntryRows,
+  buildLeafDeltasPayload,
+  buildPreviewFuLines,
+  useEntryDeltaStore,
+} from '../../store/entryDeltaStore';
 import { useActivities } from '../../hooks/useActivities';
 import { TableScale } from '../../utils/tableScale';
 import { Tooltip } from '../common/Tooltip';
@@ -109,10 +113,12 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
 }) => {
   const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState(() => String(Number(rawInputValue.toFixed(4))));
+  const dirtyRef = useRef(false);
 
   useEffect(() => {
     if (!focused) {
       setDraft(String(Number(rawInputValue.toFixed(4))));
+      dirtyRef.current = false;
     }
   }, [rawInputValue, focused]);
 
@@ -154,6 +160,8 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
   }
 
   const commit = () => {
+    if (!dirtyRef.current) return;
+    dirtyRef.current = false;
     const trimmed = draft.trim();
     if (trimmed === '') {
       if (onRevert) {
@@ -187,10 +195,12 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
         tabIndex={0}
         onFocus={() => {
           setDraft(String(Number(rawInputValue.toFixed(4))));
+          dirtyRef.current = false;
           setFocused(true);
         }}
         onClick={() => {
           setDraft(String(Number(rawInputValue.toFixed(4))));
+          dirtyRef.current = false;
           setFocused(true);
         }}
         className={`relative w-full min-w-[72px] h-8 px-1.5 flex items-center justify-end gap-1 text-xs text-right tabular-nums rounded border cursor-text hover:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30 ${bgCls}`}
@@ -217,7 +227,10 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
       step="any"
       autoFocus
       value={draft}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => {
+        dirtyRef.current = true;
+        setDraft(e.target.value);
+      }}
       onBlur={() => {
         commit();
         setFocused(false);
@@ -229,6 +242,7 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
         } else if (e.key === 'Escape') {
           e.preventDefault();
           e.stopPropagation();
+          dirtyRef.current = false;
           setDraft(String(Number(rawInputValue.toFixed(4))));
           setFocused(false);
         }
@@ -274,6 +288,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   } = useViewStore();
   const { appliedFilters } = useFilterStore();
   const { addToast } = useUiStore();
+  const entryStore = useEntryDeltaStore();
   const { drivers, previewActivity, isPreviewing, createActivity, isCreating, updateActivity, isUpdating, convertAssumption } =
     useActivities();
 
@@ -293,11 +308,14 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const [maxDragHeight, setMaxDragHeight] = useState<number>(() => getMaxDragHeight());
   const sectionRef = useRef<HTMLElement | null>(null);
   const reqSeqRef = useRef(0);
-  const initialDraftSnapshotRef = useRef<string | null>(null);
   const draftSessionKeyRef = useRef<string | null>(null);
 
   const isSaving = isCreating || isUpdating;
   const isOpen = activityMode === 'edit' && Boolean(activityDraft?.scope);
+  const activeSessionKey =
+    isOpen && activityDraft?.scope
+      ? `${activityDraft.editingActivityId ?? 'new'}::${activityDraft.name}::${JSON.stringify(activityDraft.scope)}`
+      : null;
 
   useEffect(() => {
     const onResize = () => {
@@ -314,24 +332,20 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   }, []);
 
   useEffect(() => {
-    if (isOpen && activityDraft?.scope) {
-      const sessionKey = `${activityDraft.editingActivityId ?? 'new'}::${activityDraft.name}::${JSON.stringify(activityDraft.scope)}`;
-      if (draftSessionKeyRef.current !== sessionKey) {
-        draftSessionKeyRef.current = sessionKey;
-        initialDraftSnapshotRef.current = JSON.stringify({
-          uplift: activityDraft.uplift,
-          overrides: activityDraft.overrides,
-        });
+    if (isOpen && activeSessionKey) {
+      if (draftSessionKeyRef.current !== activeSessionKey) {
+        draftSessionKeyRef.current = activeSessionKey;
         setIsCollapsed(false);
         setManualHeight(null);
       }
     } else {
       draftSessionKeyRef.current = null;
-      initialDraftSnapshotRef.current = null;
       setIsSaveConfirmOpen(false);
       setIsDiscardOpen(false);
+      entryStore.clearSession();
     }
-  }, [isOpen, activityDraft]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, activeSessionKey]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -363,18 +377,15 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   useEffect(() => () => onHeightChange?.(0), [onHeightChange]);
 
   const hasUnsavedChanges = useMemo(() => {
-    if (!isOpen || !activityDraft || initialDraftSnapshotRef.current === null) return false;
-    const current = JSON.stringify({
-      uplift: activityDraft.uplift,
-      overrides: activityDraft.overrides,
-    });
-    return current !== initialDraftSnapshotRef.current;
-  }, [isOpen, activityDraft]);
+    return isOpen && entryStore.hasChanges;
+  }, [isOpen, entryStore.hasChanges]);
 
   const handleConfirmDiscard = useCallback(() => {
     setIsDiscardOpen(false);
     setSaveError(null);
+    entryStore.clearSession();
     resetActivity();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetActivity]);
 
   const handleRequestClose = useCallback(() => {
@@ -401,16 +412,19 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const scope = activityDraft?.scope ?? null;
   const entryLevel: ProductLevelNum =
     activityDraft?.inputLevel || scope?.productLevel || 3;
-  const effectiveGrain = scope?.timeGrain || timeGrain;
+  // Time view lens follows header timeGrain without ever rewriting leaf deltas
+  const effectiveGrain = timeGrain || scope?.timeGrain || 'month';
   const pluralPeriods = periodPluralLabel(effectiveGrain);
-  const inputMode: EntryMode = activityDraft?.uplift.mode || 'pct';
-  const sameInAllPeriods = activityDraft?.uplift.sameInAllPeriods ?? true;
+  const isStoreReady = Boolean(activeSessionKey && entryStore.sessionKey === activeSessionKey && entryStore.leaves.length > 0);
+  const inputMode: EntryMode = isStoreReady ? entryStore.mode : (activityDraft?.uplift.mode || 'pct');
+  const sameInAllPeriods = isStoreReady ? entryStore.sameInAllPeriods : (activityDraft?.uplift.sameInAllPeriods ?? true);
   const effectivePlanningCycle = snapshotId || appliedFilters.planningCycle || 'Current cycle';
 
   const runPreview = useCallback(
     async (
       draftOverride?: typeof activityDraft,
-      autoBalance?: boolean | { nodeId?: string; apg?: string; period?: string }
+      autoBalance?: boolean | { nodeId?: string; apg?: string; period?: string },
+      seedKey?: string
     ) => {
       const target = draftOverride || activityDraft;
       if (!target?.scope) return null;
@@ -430,7 +444,14 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         });
         if (seq === reqSeqRef.current) {
           setPreviewData(res);
-          setActivityPreviewFuLines(res.fuLines || []);
+          if (seedKey && res.leafSeed) {
+            useEntryDeltaStore.getState().initSession({
+              sessionKey: seedKey,
+              seed: res.leafSeed,
+              mode: target.uplift.mode || 'pct',
+              sameInAllPeriods: target.uplift.sameInAllPeriods ?? true,
+            });
+          }
         }
         return res;
       } catch (err: any) {
@@ -443,38 +464,81 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     [activityDraft, measure, currency, effectivePlanningCycle, previewActivity]
   );
 
+  // Fetch initial leaf seed once per session — mode, productLevel, timeGrain, and sameInAllPeriods NEVER re-fetch or overwrite edits
   useEffect(() => {
-    if (!isOpen) {
+    if (!isOpen || !activeSessionKey) {
       setPreviewData(null);
       setPreviewError(null);
       setActivityPreviewFuLines([]);
       return;
     }
-    const timer = setTimeout(() => {
-      void runPreview();
-    }, 80);
-    return () => clearTimeout(timer);
+    if (useEntryDeltaStore.getState().sessionKey === activeSessionKey && useEntryDeltaStore.getState().leaves.length > 0) {
+      return;
+    }
+    void runPreview(activityDraft, undefined, activeSessionKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, activeSessionKey, effectivePlanningCycle]);
+
+  // Synchronously aggregate display rows, totals, and live chart preview from the single delta store
+  const aggregated = useMemo(() => {
+    if (!isStoreReady) {
+      return {
+        periods: previewData?.periods || [],
+        isActualByPeriod: {} as Record<string, boolean>,
+        rows: previewData?.rowsByLevel?.[productLevel] || [],
+        totalBase: 0,
+        totalDelta: 0,
+      };
+    }
+    return aggregateEntryRows(entryStore, {
+      level: productLevel,
+      grain: effectiveGrain,
+      measure,
+      currency,
+    });
   }, [
-    isOpen,
-    activityDraft?.scope,
-    activityDraft?.inputLevel,
-    activityDraft?.uplift,
-    activityDraft?.overrides,
+    isStoreReady,
+    entryStore.sessionKey,
+    entryStore.leaves,
+    entryStore.months,
+    entryStore.weeks,
+    entryStore.baseByCell,
+    entryStore.isActualByMonth,
+    entryStore.deltaByCell,
+    entryStore.overriddenCells,
+    productLevel,
+    effectiveGrain,
     measure,
     currency,
-    effectivePlanningCycle,
-    runPreview,
+    previewData,
   ]);
 
-  const rows: ActivityEntryTableRow[] = useMemo(() => {
-    return previewData?.rowsByLevel?.[productLevel] || [];
-  }, [previewData, productLevel]);
+  // Push synchronous FU preview lines to chart store whenever leaf deltas or view lenses change
+  useEffect(() => {
+    if (!isOpen || !isStoreReady) return;
+    const fuLines = buildPreviewFuLines(entryStore, {
+      grain: effectiveGrain,
+      measure,
+      currency,
+    });
+    setActivityPreviewFuLines(fuLines);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    isOpen,
+    isStoreReady,
+    entryStore.deltaByCell,
+    entryStore.baseByCell,
+    entryStore.leaves,
+    entryStore.months,
+    effectiveGrain,
+    measure,
+    currency,
+    setActivityPreviewFuLines,
+  ]);
 
-  const entryRows: ActivityEntryTableRow[] = useMemo(() => {
-    return previewData?.rowsByLevel?.[entryLevel] || [];
-  }, [previewData, entryLevel]);
-
-  const periods = useMemo(() => previewData?.periods || [], [previewData]);
+  const rows: ActivityEntryTableRow[] = aggregated.rows;
+  const periods = aggregated.periods;
+  const isActualByPeriod = aggregated.isActualByPeriod;
 
   const tableScale: TableScale = useMemo(() => {
     let maxAbs = 0;
@@ -494,6 +558,15 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   }, [rows, periods]);
 
   const totalMath = useMemo(() => {
+    if (isStoreReady) {
+      return computeEntryMath({
+        mode: inputMode,
+        base: aggregated.totalBase,
+        delta: aggregated.totalDelta,
+        divisor: tableScale.divisor,
+        decimals: tableScale.decimals,
+      });
+    }
     let baseSum = 0;
     let deltaSum = 0;
     for (const r of rows) {
@@ -509,7 +582,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       divisor: tableScale.divisor,
       decimals: tableScale.decimals,
     });
-  }, [rows, periods, inputMode, tableScale]);
+  }, [isStoreReady, aggregated.totalBase, aggregated.totalDelta, rows, periods, inputMode, tableScale]);
 
   const scopeChips = useMemo(() => {
     if (!scope) return { product: '', customer: '', time: '' };
@@ -531,12 +604,18 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
 
   const reconciliation: ActivityReconciliationSummary = useMemo(
     () =>
-      previewData?.reconciliation || {
-        hasMismatch: false,
-        mismatchCount: 0,
-        mismatchedCells: [],
-      },
-    [previewData]
+      isStoreReady
+        ? {
+            hasMismatch: false,
+            mismatchCount: 0,
+            mismatchedCells: [],
+          }
+        : previewData?.reconciliation || {
+            hasMismatch: false,
+            mismatchCount: 0,
+            mismatchedCells: [],
+          },
+    [isStoreReady, previewData]
   );
 
   const activeLevels = useMemo(
@@ -580,206 +659,68 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
 
   if (!isOpen || !activityDraft || !scope) return null;
 
-  const isReadOnlyLevel = productLevel < entryLevel;
-  const isEntryLevel = productLevel === entryLevel;
+  const isReadOnlyLevel = false;
   const isOverrideLevel = productLevel > entryLevel;
 
-  const ensureByRow = (): Record<string, ActivityRowEntry> => {
-    const existing = { ...(activityDraft.uplift.byRow || {}) };
-    for (const er of entryRows) {
-      if (!existing[er.rowKey]) {
-        const legacyVal = activityDraft.uplift.byPeriod?.[periods[0]] ?? 0;
-        const perPeriod: Record<string, number> = {};
-        for (const p of periods) {
-          perPeriod[p] = activityDraft.uplift.byPeriod?.[p] ?? 0;
-        }
-        existing[er.rowKey] = {
-          nodeId: er.nodeId,
-          apg: er.apg,
-          sameInAllPeriods,
-          uniformValue: legacyVal,
-          byPeriod: perPeriod,
-        };
-      }
-    }
-    return existing;
-  };
-
+  // Mode switch is strictly an input/display lens — NEVER clears or rewrites deltaByCell
   const handleSwitchMode = (nextMode: EntryMode) => {
     if (nextMode === inputMode) return;
-    const nextByRow = ensureByRow();
-    let keepUniform = sameInAllPeriods;
-    for (const er of entryRows) {
-      const cur = nextByRow[er.rowKey];
-      const convertedPeriods: Record<string, number> = {};
-      for (const p of periods) {
-        const pBase = er.baseByPeriod[p] || 0;
-        const curVal =
-          cur.sameInAllPeriods !== false ? (cur.uniformValue ?? 0) : (cur.byPeriod[p] ?? 0);
-        const curMath = computeEntryMath({ mode: inputMode, base: pBase, typed: curVal });
-        convertedPeriods[p] = computeEntryMath({
-          mode: nextMode,
-          base: pBase,
-          delta: curMath.delta,
-        }).inputValue;
-      }
-      const vals = periods.map((p) => convertedPeriods[p] ?? 0);
-      const firstVal = vals[0] ?? 0;
-      const allEqual = vals.every((v) => Math.abs(v - firstVal) < 1e-6);
-      const rowUniform = cur.sameInAllPeriods !== false && allEqual;
-      if (!rowUniform) keepUniform = false;
-      nextByRow[er.rowKey] = {
-        ...cur,
-        sameInAllPeriods: rowUniform,
-        uniformValue: firstVal,
-        byPeriod: convertedPeriods,
-      };
-    }
+    entryStore.setMode(nextMode);
     updateActivityDraft({
       uplift: {
         ...activityDraft.uplift,
         mode: nextMode,
-        sameInAllPeriods: keepUniform,
-        byRow: nextByRow,
       },
     });
   };
 
+  // Toggle is strictly a display/entry control — NEVER clears or rewrites deltaByCell
   const handleToggleSameInAll = (checked: boolean) => {
-    const nextByRow = ensureByRow();
-    for (const er of entryRows) {
-      const cur = nextByRow[er.rowKey];
-      if (!checked) {
-        const u = cur.uniformValue ?? 0;
-        const filled: Record<string, number> = {};
-        for (const p of periods) {
-          filled[p] = cur.sameInAllPeriods !== false ? u : (cur.byPeriod[p] ?? u);
-        }
-        nextByRow[er.rowKey] = {
-          ...cur,
-          sameInAllPeriods: false,
-          byPeriod: filled,
-        };
-      } else {
-        const firstVal = periods.length > 0 ? (cur.byPeriod[periods[0]] ?? cur.uniformValue ?? 0) : (cur.uniformValue ?? 0);
-        const filled: Record<string, number> = {};
-        for (const p of periods) filled[p] = firstVal;
-        nextByRow[er.rowKey] = {
-          ...cur,
-          sameInAllPeriods: true,
-          uniformValue: firstVal,
-          byPeriod: filled,
-        };
-      }
-    }
+    entryStore.setSameInAllPeriods(checked);
     updateActivityDraft({
       uplift: {
         ...activityDraft.uplift,
         sameInAllPeriods: checked,
-        byRow: nextByRow,
       },
     });
   };
 
-  const handleEntryRowUniformChange = (row: ActivityEntryTableRow, rawVal: number) => {
-    const nextByRow = ensureByRow();
-    const filled: Record<string, number> = {};
-    for (const p of periods) filled[p] = rawVal;
-    nextByRow[row.rowKey] = {
+  const handleRowUniformChange = (row: ActivityEntryTableRow, rawVal: number) => {
+    if (!isStoreReady) return;
+    entryStore.commitRowUniform({
+      level: productLevel,
       nodeId: row.nodeId,
       apg: row.apg,
-      sameInAllPeriods: true,
-      uniformValue: rawVal,
-      byPeriod: filled,
-    };
-    updateActivityDraft({
-      uplift: {
-        ...activityDraft.uplift,
-        sameInAllPeriods: true,
-        byRow: nextByRow,
-      },
+      grain: effectiveGrain,
+      typed: rawVal,
+      measure,
+      currency,
     });
   };
 
-  const handleEntryCellChange = (row: ActivityEntryTableRow, period: string, rawVal: number) => {
-    const nextByRow = ensureByRow();
-    const cur = nextByRow[row.rowKey] || {
-      nodeId: row.nodeId,
-      apg: row.apg,
-      sameInAllPeriods: false,
-      byPeriod: {},
-    };
-    const expanded: Record<string, number> = {};
-    for (const p of periods) {
-      expanded[p] = cur.sameInAllPeriods !== false ? (cur.uniformValue ?? 0) : (cur.byPeriod[p] ?? 0);
-    }
-    expanded[period] = rawVal;
-    nextByRow[row.rowKey] = {
-      ...cur,
-      sameInAllPeriods: false,
-      byPeriod: expanded,
-    };
-    updateActivityDraft({
-      uplift: {
-        ...activityDraft.uplift,
-        sameInAllPeriods: false,
-        byRow: nextByRow,
-      },
-    });
-  };
-
-  const handleOverrideUniformChange = (row: ActivityEntryTableRow, rawVal: number) => {
-    const nextOverrides: ActivityOverride[] = activityDraft.overrides.filter(
-      (o) => !(o.level === productLevel && o.nodeId === row.nodeId && o.apg === row.apg)
-    );
-    for (const p of periods) {
-      const pBase = row.baseByPeriod[p] || 0;
-      const pDelta = computeEntryMath({ mode: inputMode, base: pBase, typed: rawVal }).delta;
-      nextOverrides.push({
-        level: productLevel,
-        nodeId: row.nodeId,
-        apg: row.apg,
-        period: p,
-        value: pDelta,
-      });
-    }
-    updateActivityDraft({ overrides: nextOverrides });
-  };
-
-  const handleOverrideCellChange = (row: ActivityEntryTableRow, period: string, rawVal: number) => {
-    const base = row.baseByPeriod[period] || 0;
-    const deltaVal = computeEntryMath({ mode: inputMode, base, typed: rawVal }).delta;
-
-    const nextOverrides = activityDraft.overrides.filter(
-      (o) =>
-        !(
-          o.level === productLevel &&
-          o.nodeId === row.nodeId &&
-          (!o.apg || o.apg === row.apg) &&
-          o.period === period
-        )
-    );
-    nextOverrides.push({
+  const handleCellChange = (row: ActivityEntryTableRow, period: string, rawVal: number) => {
+    if (!isStoreReady || isActualByPeriod[period]) return;
+    entryStore.commitCell({
       level: productLevel,
       nodeId: row.nodeId,
       apg: row.apg,
       period,
-      value: deltaVal,
+      grain: effectiveGrain,
+      typed: rawVal,
+      measure,
+      currency,
     });
-    updateActivityDraft({ overrides: nextOverrides });
   };
 
-  const handleRevertOverrideCell = (row: ActivityEntryTableRow, period: string) => {
-    const nextOverrides = activityDraft.overrides.filter(
-      (o) =>
-        !(
-          o.level === productLevel &&
-          o.nodeId === row.nodeId &&
-          (!o.apg || o.apg === row.apg) &&
-          o.period === period
-        )
-    );
-    updateActivityDraft({ overrides: nextOverrides });
+  const handleRevertCell = (row: ActivityEntryTableRow, period: string) => {
+    if (!isStoreReady || isActualByPeriod[period]) return;
+    entryStore.revertCell({
+      level: productLevel,
+      nodeId: row.nodeId,
+      apg: row.apg,
+      period,
+      grain: effectiveGrain,
+    });
   };
 
   const handleAutoBalance = async (target?: { nodeId?: string; apg?: string; period?: string }) => {
@@ -797,6 +738,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const handleSave = async (acknowledgeWarnings = false) => {
     if (!activityDraft.scope) return;
     setSaveError(null);
+    const leafDeltas = isStoreReady ? buildLeafDeltasPayload(useEntryDeltaStore.getState()) : undefined;
     const payload = {
       kind: activityDraft.kind,
       name: activityDraft.name,
@@ -804,8 +746,13 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       notes: activityDraft.notes,
       scope: activityDraft.scope,
       inputLevel: entryLevel,
-      uplift: activityDraft.uplift,
+      uplift: {
+        ...activityDraft.uplift,
+        mode: inputMode,
+        sameInAllPeriods,
+      },
       overrides: activityDraft.overrides,
+      ...(leafDeltas ? { leafDeltas } : {}),
       measure,
       currency,
       planningCycle: effectivePlanningCycle,
@@ -827,6 +774,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       setIsSaveConfirmOpen(false);
       setIsWarningsOpen(false);
       setPendingWarnings([]);
+      entryStore.clearSession();
       resetActivity();
     } catch (err: any) {
       setIsSaveConfirmOpen(false);
@@ -867,11 +815,13 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     (primaryDriverId ? primaryDriverId.replace(/_/g, ' ') : '');
   const DriverIcon = getDriverIcon(primaryDriverId);
   const hardError = previewData?.errors?.[0]?.message || previewError || saveError;
+  const editableSessionPeriods = periods.filter((p) => !isActualByPeriod[p]);
   const saveBlocked =
     isSaving ||
     isBalancing ||
     Boolean(previewData?.errors?.length) ||
-    rows.length === 0;
+    rows.length === 0 ||
+    (isStoreReady && editableSessionPeriods.length === 0);
   const currentDockHeight = manualHeight ?? measuredHeight;
 
   return (
@@ -1116,7 +1066,14 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                   )}
                   {periods.map((p) => (
                     <th key={p} className="py-2 px-2 text-right whitespace-nowrap min-w-[84px]">
-                      {p}
+                      <div className="flex flex-col items-end leading-tight">
+                        <span>{p}</span>
+                        {isActualByPeriod[p] && (
+                          <span className="text-[9px] font-normal opacity-80">
+                            {labels.activity.editBar.actualizedBadge}
+                          </span>
+                        )}
+                      </div>
                     </th>
                   ))}
                 </tr>
@@ -1133,14 +1090,15 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                   </tr>
                 ) : (
                   rows.map((row) => {
-                    const totalBase = periods.reduce((s, p) => s + (row.baseByPeriod[p] || 0), 0);
-                    const totalDelta = periods.reduce((s, p) => s + (row.deltaByPeriod[p] || 0), 0);
-                    const totalEnteredDelta = periods.reduce(
+                    const editablePeriods = periods.filter((p) => !isActualByPeriod[p]);
+                    const totalBase = editablePeriods.reduce((s, p) => s + (row.baseByPeriod[p] || 0), 0);
+                    const totalDelta = editablePeriods.reduce((s, p) => s + (row.deltaByPeriod[p] || 0), 0);
+                    const totalEnteredDelta = editablePeriods.reduce(
                       (s, p) => s + (row.enteredDeltaByPeriod[p] ?? row.deltaByPeriod[p] ?? 0),
                       0
                     );
-                    const avgBase = periods.length > 0 ? totalBase / periods.length : 0;
-                    const avgDelta = periods.length > 0 ? totalDelta / periods.length : 0;
+                    const avgBase = editablePeriods.length > 0 ? totalBase / editablePeriods.length : 0;
+                    const avgDelta = editablePeriods.length > 0 ? totalDelta / editablePeriods.length : 0;
 
                     const rowMath = computeEntryMath({
                       mode: inputMode,
@@ -1262,11 +1220,10 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                               displayText={formatCellDisplay(uniformMath)}
                               tooltip={formatEntryMathTooltip(uniformMath, `Avg per ${effectiveGrain}`)}
                               highlight={uniformMath.rag}
+                              disabled={editablePeriods.length === 0}
                               onCommit={(val) => {
                                 const nextVal = unscaleInputFromCell(val, isPctMode);
-                                return isEntryLevel
-                                  ? handleEntryRowUniformChange(row, nextVal)
-                                  : handleOverrideUniformChange(row, nextVal);
+                                handleRowUniformChange(row, nextVal);
                               }}
                             />
                           </td>
@@ -1275,8 +1232,9 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                         {periods.map((p) => {
                           const base = row.baseByPeriod[p] || 0;
                           const delta = row.deltaByPeriod[p] || 0;
-                          const isOverridden = row.overriddenPeriods.includes(p);
-                          const cellDisabled = isReadOnlyLevel || sameInAllPeriods;
+                          const isPeriodActual = Boolean(isActualByPeriod[p]);
+                          const isOverridden = !isPeriodActual && row.overriddenPeriods.includes(p);
+                          const cellDisabled = isReadOnlyLevel || sameInAllPeriods || isPeriodActual;
                           const cellMath = computeEntryMath({
                             mode: inputMode,
                             base,
@@ -1300,23 +1258,25 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                                   disabled={cellDisabled}
                                   highlight={highlight}
                                   hasIndicator={isOverridden}
-                                  tooltip={formatEntryMathTooltip(cellMath, p)}
+                                  tooltip={
+                                    isPeriodActual
+                                      ? labels.activity.editBar.actualizedCellTooltip
+                                      : formatEntryMathTooltip(cellMath, p)
+                                  }
                                   onCommit={(val) => {
                                     const nextVal = unscaleInputFromCell(val, isPctMode);
-                                    return isEntryLevel
-                                      ? handleEntryCellChange(row, p, nextVal)
-                                      : handleOverrideCellChange(row, p, nextVal);
+                                    handleCellChange(row, p, nextVal);
                                   }}
                                   onRevert={
-                                    isOverrideLevel && isOverridden
-                                      ? () => handleRevertOverrideCell(row, p)
+                                    isOverridden && !isPeriodActual
+                                      ? () => handleRevertCell(row, p)
                                       : undefined
                                   }
                                 />
-                                {isOverrideLevel && isOverridden && !sameInAllPeriods && (
+                                {isOverridden && !sameInAllPeriods && !isPeriodActual && (
                                   <button
                                     type="button"
-                                    onClick={() => handleRevertOverrideCell(row, p)}
+                                    onClick={() => handleRevertCell(row, p)}
                                     title="Revert override"
                                     className="p-0.5 text-text-secondary hover:text-negative cursor-pointer"
                                   >
@@ -1347,7 +1307,11 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         mode={inputMode}
         productLevel={productLevel}
         rows={rows}
-        periods={periods}
+        periods={
+          periods.some((p) => !isActualByPeriod[p])
+            ? periods.filter((p) => !isActualByPeriod[p])
+            : periods
+        }
         reconciliation={reconciliation}
         tableScale={tableScale}
       />

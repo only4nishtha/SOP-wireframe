@@ -285,11 +285,14 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 <button
                   key={m}
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    import('../../store/entryDeltaStore').then(({ useEntryDeltaStore }) => {
+                      useEntryDeltaStore.getState().setMode(m);
+                    });
                     updateActivityDraft({
                       uplift: { ...activityDraft.uplift, mode: m },
-                    })
-                  }
+                    });
+                  }}
                   className={`px-2.5 py-0.5 text-xs font-semibold transition-colors ${activityDraft.uplift.mode === m
                       ? 'bg-primary-700 text-white'
                       : 'text-text-secondary hover:bg-bg-subtle'
