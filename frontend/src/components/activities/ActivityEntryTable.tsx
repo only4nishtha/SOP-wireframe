@@ -48,6 +48,7 @@ import { TableScale, formatScaledNumber } from '../../utils/tableScale';
 import { DockResizeHandle } from '../table/DockResizeHandle';
 import { ConfirmDialog } from '../layout/ConfirmDialog';
 import { ActivityWarningsDialog } from './ActivityWarningsDialog';
+import { ActivitySaveConfirmDialog } from './ActivitySaveConfirmDialog';
 
 function getDriverIcon(driverId?: DemandDriverId) {
   switch (driverId) {
@@ -265,6 +266,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [pendingWarnings, setPendingWarnings] = useState<ActivityValidationIssue[]>([]);
   const [isWarningsOpen, setIsWarningsOpen] = useState(false);
+  const [isSaveConfirmOpen, setIsSaveConfirmOpen] = useState(false);
   const [isDiscardOpen, setIsDiscardOpen] = useState(false);
   const [isBalancing, setIsBalancing] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -309,6 +311,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     } else {
       draftSessionKeyRef.current = null;
       initialDraftSnapshotRef.current = null;
+      setIsSaveConfirmOpen(false);
       setIsDiscardOpen(false);
     }
   }, [isOpen, activityDraft]);
@@ -367,7 +370,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   }, [isSaving, hasUnsavedChanges, handleConfirmDiscard]);
 
   useEffect(() => {
-    if (!isOpen || isWarningsOpen || isDiscardOpen) return;
+    if (!isOpen || isWarningsOpen || isSaveConfirmOpen || isDiscardOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -376,7 +379,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, isWarningsOpen, isDiscardOpen, handleRequestClose]);
+  }, [isOpen, isWarningsOpen, isSaveConfirmOpen, isDiscardOpen, handleRequestClose]);
 
   const scope = activityDraft?.scope ?? null;
   const entryLevel: ProductLevelNum =
@@ -820,10 +823,12 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         await createActivity(payload);
         addToast(labels.activity.toasts.created, 'success');
       }
+      setIsSaveConfirmOpen(false);
       setIsWarningsOpen(false);
       setPendingWarnings([]);
       resetActivity();
     } catch (err: any) {
+      setIsSaveConfirmOpen(false);
       const data = err?.data;
       if (data?.requiresAcknowledgement && Array.isArray(data.warnings) && data.warnings.length > 0) {
         setPendingWarnings(data.warnings);
@@ -864,7 +869,6 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const saveBlocked =
     isSaving ||
     isBalancing ||
-    reconciliation.hasMismatch ||
     Boolean(previewData?.errors?.length) ||
     rows.length === 0;
   const currentDockHeight = manualHeight ?? measuredHeight;
@@ -1005,6 +1009,18 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
             </span>
           )}
 
+          {!isReadOnlyLevel && reconciliation.hasMismatch && (
+            <button
+              type="button"
+              onClick={() => handleAutoBalance()}
+              disabled={isBalancing}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-card bg-status-amber-bg text-status-amber border border-status-amber hover:opacity-90 disabled:opacity-50 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{labels.activity.editBar.autoBalance}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleRequestClose}
@@ -1015,7 +1031,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => void handleSave(false)}
+            onClick={() => setIsSaveConfirmOpen(true)}
             disabled={saveBlocked}
             className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold text-white bg-primary-700 rounded-card hover:bg-primary-900 disabled:opacity-50 cursor-pointer"
           >
@@ -1056,27 +1072,6 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
             </div>
           )}
 
-          {/* Reconciliation warning banner */}
-          {reconciliation.hasMismatch && (
-            <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950 shrink-0">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
-                <span>
-                  <strong>{reconciliation.mismatchCount}</strong> cell(s) out of balance — children must sum to the entered value before saving.
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleAutoBalance()}
-                disabled={isBalancing}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-card bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{labels.activity.editBar.autoBalance}</span>
-              </button>
-            </div>
-          )}
-
           {hardError && (
             <div className="bg-negative-bg border-b border-negative/30 px-4 py-1.5 text-xs font-medium text-negative shrink-0">
               {hardError}
@@ -1110,9 +1105,9 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                       All {pluralPeriods}
                     </th>
                   )}
-                  {(isEntryLevel || reconciliation.hasMismatch) && (
+                  {rows.length > 0 && (
                     <th className="py-2 px-3 text-right whitespace-nowrap border-r border-primary-900/40">
-                      Diff
+                      {labels.activity.editBar.diffCol}
                     </th>
                   )}
                   {periods.map((p) => (
@@ -1145,8 +1140,29 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                         : 0;
                     const avgResult = avgBase + avgDelta;
 
-                    const netDiff = periods.reduce((s, p) => s + (row.diffByPeriod[p] || 0), 0);
-                    const firstNonZeroDiffPeriod = periods.find((p) => (row.diffByPeriod[p] || 0) !== 0);
+                    const totalBase = periods.reduce((s, p) => s + (row.baseByPeriod[p] || 0), 0);
+                    const totalDelta = periods.reduce((s, p) => s + (row.deltaByPeriod[p] || 0), 0);
+                    const totalEnteredDelta = periods.reduce(
+                      (s, p) => s + (row.enteredDeltaByPeriod[p] ?? row.deltaByPeriod[p] ?? 0),
+                      0
+                    );
+                    const rowPctChange =
+                      totalBase !== 0 && totalDelta !== 0 ? (totalDelta / totalBase) * 100 : null;
+                    const rowRag: EntryChangeRag =
+                      totalDelta !== 0 ? getEntryChangeRag(rowPctChange) : 'none';
+                    const fullRowName = [
+                      row.category,
+                      row.sop,
+                      row.brand,
+                      row.forecastGroup,
+                      row.forecastUnit,
+                    ]
+                      .slice(0, productLevel)
+                      .filter(Boolean)
+                      .join(' › ');
+                    const fullRowTooltip = showApg ? `${fullRowName} (${row.apg})` : fullRowName;
+                    const wasVal = viewMode === 'edit' ? totalBase + totalEnteredDelta : totalEnteredDelta;
+                    const nowVal = viewMode === 'edit' ? totalBase + totalDelta : totalDelta;
 
                     const uniformStoredPct = draftRow?.uniformValue ?? 0;
                     const uniformRawVal =
@@ -1172,18 +1188,34 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
 
                     return (
                       <tr key={row.rowKey} className="h-10 group hover:bg-[#F7F7FD] transition-colors">
-                        {visibleLevels.map((lvl, idx) => (
-                          <td
-                            key={lvl.id}
-                            style={{ left: `${idx * 130}px` }}
-                            className="sticky z-10 bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-3 w-[130px] min-w-[130px] font-medium text-text-primary whitespace-nowrap border-r border-border truncate max-w-[160px]"
-                          >
-                            {getRowLevelValue(row, lvl.id)}
-                          </td>
-                        ))}
+                        {visibleLevels.map((lvl, idx) => {
+                          const isLastLevel = idx === visibleLevels.length - 1;
+                          return (
+                            <td
+                              key={lvl.id}
+                              style={{ left: `${idx * 130}px` }}
+                              title={fullRowTooltip}
+                              className="sticky z-10 bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-3 w-[130px] min-w-[130px] font-medium text-text-primary whitespace-nowrap border-r border-border truncate max-w-[160px]"
+                            >
+                              <div className="truncate">{getRowLevelValue(row, lvl.id)}</div>
+                              {isLastLevel && row.hasMismatch && (
+                                <div
+                                  className="text-[10px] font-normal text-status-amber truncate"
+                                  title={labels.activity.editBar.diffFromParent}
+                                >
+                                  {labels.activity.editBar.wasNow(
+                                    formatNum(wasVal, viewMode === 'delta'),
+                                    formatNum(nowVal, viewMode === 'delta')
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                          );
+                        })}
                         {showApg && (
                           <td
                             style={{ left: `${visibleLevels.length * 130}px` }}
+                            title={fullRowTooltip}
                             className="sticky z-10 bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-3 w-[110px] min-w-[110px] text-text-secondary whitespace-nowrap border-r border-border"
                           >
                             {row.apg}
@@ -1213,39 +1245,42 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                           );
                         })()}
 
-                        {(isEntryLevel || reconciliation.hasMismatch) && (
-                          <td className="py-1 px-2 text-right whitespace-nowrap border-r border-border">
-                            {row.hasMismatch ? (
-                              <div className="inline-flex items-center gap-1.5 justify-end">
-                                <span
-                                  title={
-                                    firstNonZeroDiffPeriod
-                                      ? `${firstNonZeroDiffPeriod}: ${formatNum(
-                                          row.diffByPeriod[firstNonZeroDiffPeriod],
-                                          true
-                                        )}`
-                                      : undefined
-                                  }
-                                  className="px-1.5 py-0.5 rounded bg-negative-bg text-negative border border-negative/30 font-semibold tabular-nums"
-                                >
-                                  {formatNum(netDiff, true)}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleAutoBalance({ nodeId: row.nodeId, apg: row.apg })
-                                  }
-                                  disabled={isBalancing}
-                                  className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-semibold hover:bg-amber-200 cursor-pointer"
-                                >
-                                  {labels.activity.editBar.autoBalance}
-                                </button>
-                              </div>
-                            ) : (
-                              <span className="text-text-secondary tabular-nums">0</span>
+                        <td className="py-1 px-2 text-right whitespace-nowrap border-r border-border">
+                          <div className="inline-flex items-center gap-1.5 justify-end">
+                            <span
+                              title={`${fullRowTooltip} | ${formatNum(totalDelta, true)}${
+                                rowPctChange !== null
+                                  ? ` (${rowPctChange > 0 ? '+' : ''}${rowPctChange.toFixed(1)}%)`
+                                  : ''
+                              }`}
+                              className={`tabular-nums ${
+                                totalDelta === 0
+                                  ? 'text-text-secondary'
+                                  : rowRag === 'red'
+                                    ? 'px-1.5 py-0.5 rounded bg-status-red-bg text-status-red border border-status-red font-semibold'
+                                    : rowRag === 'amber'
+                                      ? 'px-1.5 py-0.5 rounded bg-status-amber-bg text-status-amber border border-status-amber font-semibold'
+                                      : totalDelta > 0
+                                        ? 'text-positive font-semibold'
+                                        : 'text-negative font-semibold'
+                              }`}
+                            >
+                              {totalDelta === 0 ? '0' : formatNum(totalDelta, true)}
+                            </span>
+                            {row.hasMismatch && !isReadOnlyLevel && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleAutoBalance({ nodeId: row.nodeId, apg: row.apg })
+                                }
+                                disabled={isBalancing}
+                                className="px-1.5 py-0.5 rounded bg-status-amber-bg text-status-amber border border-status-amber text-[10px] font-semibold hover:opacity-90 cursor-pointer"
+                              >
+                                {labels.activity.editBar.autoBalance}
+                              </button>
                             )}
-                          </td>
-                        )}
+                          </div>
+                        </td>
 
                         {periods.map((p) => {
                           const base = row.baseByPeriod[p] || 0;
@@ -1336,6 +1371,20 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
           </div>
         </>
       )}
+
+      <ActivitySaveConfirmDialog
+        isOpen={isSaveConfirmOpen}
+        onClose={() => setIsSaveConfirmOpen(false)}
+        onConfirm={() => void handleSave(false)}
+        isSaving={isSaving}
+        kind={activityDraft.kind}
+        name={activityDraft.name}
+        productLevel={productLevel}
+        rows={rows}
+        periods={periods}
+        reconciliation={reconciliation}
+        tableScale={tableScale}
+      />
 
       <ActivityWarningsDialog
         isOpen={isWarningsOpen}

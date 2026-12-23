@@ -1,0 +1,393 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { AlertOctagon, AlertTriangle, Check, X } from 'lucide-react';
+import {
+  ActivityEntryTableRow,
+  ActivityReconciliationSummary,
+} from '@shared/activityDisaggregation';
+import { ProductLevelNum } from '../../types';
+import { LEVEL_MAP } from '../../constants/hierarchy';
+import {
+  EntryChangeRag,
+  formatEntryRagTooltip,
+  getEntryChangeRag,
+} from '../../constants/entryThresholds';
+import { labels } from '../../constants/labels';
+import { TableScale, formatScaledNumber } from '../../utils/tableScale';
+import { Modal } from '../layout/Modal';
+
+const MAX_BREAKDOWN_ROWS = 5;
+
+interface ActivitySaveConfirmDialogProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  isSaving: boolean;
+  kind: 'activity' | 'adjustment';
+  name: string;
+  productLevel: ProductLevelNum;
+  rows: ActivityEntryTableRow[];
+  periods: string[];
+  reconciliation: ActivityReconciliationSummary;
+  tableScale: TableScale;
+}
+
+function getMismatchSeverity(enteredDelta: number, diff: number): EntryChangeRag {
+  if (diff === 0) return 'none';
+  if (Math.abs(enteredDelta) < 1e-6) return 'red';
+  const pct = (Math.abs(diff) / Math.abs(enteredDelta)) * 100;
+  const rag = getEntryChangeRag(pct);
+  return rag === 'none' ? 'amber' : rag;
+}
+
+function worstRag(a: EntryChangeRag, b: EntryChangeRag): EntryChangeRag {
+  if (a === 'red' || b === 'red') return 'red';
+  if (a === 'amber' || b === 'amber') return 'amber';
+  return 'none';
+}
+
+interface BreakdownItem {
+  nodeId: string;
+  name: string;
+  before: number;
+  after: number;
+  change: number;
+  pct: number | null;
+  diffRag: EntryChangeRag;
+}
+
+export const ActivitySaveConfirmDialog: React.FC<ActivitySaveConfirmDialogProps> = ({
+  isOpen,
+  onClose,
+  onConfirm,
+  isSaving,
+  kind,
+  name,
+  productLevel,
+  rows,
+  periods,
+  reconciliation,
+  tableScale,
+}) => {
+  const [selectedScope, setSelectedScope] = useState<string>('all');
+  const l = labels.activity.saveDialog;
+  const el = labels.activity.editBar;
+
+  const apgOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of rows) {
+      if (r.apg) set.add(r.apg);
+    }
+    return Array.from(set);
+  }, [rows]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedScope('all');
+    }
+  }, [isOpen]);
+
+  const {
+    totalBefore,
+    totalAfter,
+    totalChange,
+    totalPct,
+    totalRag,
+    visibleBreakdown,
+    hiddenCount,
+    mismatchCount,
+    totalMismatchRag,
+  } = useMemo(() => {
+    const filteredRows =
+      selectedScope === 'all' ? rows : rows.filter((r) => r.apg === selectedScope);
+    const filteredMismatches =
+      selectedScope === 'all'
+        ? reconciliation.mismatchedCells
+        : reconciliation.mismatchedCells.filter((c) => c.apg === selectedScope);
+
+    const byNode = new Map<string, BreakdownItem>();
+    let beforeSum = 0;
+    let afterSum = 0;
+    let deltaSum = 0;
+
+    for (const r of filteredRows) {
+      let rBefore = 0;
+      let rDelta = 0;
+      let rAfter = 0;
+      for (const p of periods) {
+        const b = r.baseByPeriod[p] || 0;
+        const d = r.deltaByPeriod[p] || 0;
+        rBefore += b;
+        rDelta += d;
+        rAfter += r.resultByPeriod[p] ?? b + d;
+      }
+      beforeSum += rBefore;
+      deltaSum += rDelta;
+      afterSum += rAfter;
+
+      let rowDiffRag: EntryChangeRag = 'none';
+      if (r.hasMismatch) {
+        for (const p of periods) {
+          const diff = r.diffByPeriod[p] || 0;
+          if (diff !== 0) {
+            const entered = r.enteredDeltaByPeriod[p] ?? r.deltaByPeriod[p] ?? 0;
+            rowDiffRag = worstRag(rowDiffRag, getMismatchSeverity(entered, diff));
+          }
+        }
+      }
+
+      const existing = byNode.get(r.nodeId);
+      if (existing) {
+        existing.before += rBefore;
+        existing.after += rAfter;
+        existing.change += rDelta;
+        existing.diffRag = worstRag(existing.diffRag, rowDiffRag);
+      } else {
+        byNode.set(r.nodeId, {
+          nodeId: r.nodeId,
+          name: r.name,
+          before: rBefore,
+          after: rAfter,
+          change: rDelta,
+          pct: null,
+          diffRag: rowDiffRag,
+        });
+      }
+    }
+
+    let overallMismatchRag: EntryChangeRag = 'none';
+    for (const mc of filteredMismatches) {
+      const sev = getMismatchSeverity(mc.enteredDelta, mc.diff);
+      overallMismatchRag = worstRag(overallMismatchRag, sev);
+      const item = byNode.get(mc.nodeId);
+      if (item) {
+        item.diffRag = worstRag(item.diffRag, sev);
+      }
+    }
+
+    const items = Array.from(byNode.values()).map((it) => ({
+      ...it,
+      pct: it.before !== 0 && it.change !== 0 ? (it.change / it.before) * 100 : null,
+    }));
+    items.sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+
+    const pct = beforeSum !== 0 && deltaSum !== 0 ? (deltaSum / beforeSum) * 100 : null;
+    const rag: EntryChangeRag = deltaSum !== 0 ? getEntryChangeRag(pct) : 'none';
+
+    return {
+      totalBefore: beforeSum,
+      totalAfter: afterSum,
+      totalChange: deltaSum,
+      totalPct: pct,
+      totalRag: rag,
+      visibleBreakdown: items.slice(0, MAX_BREAKDOWN_ROWS),
+      hiddenCount: Math.max(0, items.length - MAX_BREAKDOWN_ROWS),
+      mismatchCount: filteredMismatches.length,
+      totalMismatchRag: overallMismatchRag,
+    };
+  }, [rows, periods, reconciliation, selectedScope]);
+
+  const formatNum = (val: number, withSign = false) =>
+    formatScaledNumber(val, tableScale, { isNeutral: !withSign, withSign });
+
+  const formatPct = (pct: number | null) =>
+    pct === null ? '0.0%' : `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
+
+  const levelLabel = LEVEL_MAP[productLevel]?.label || 'Brand';
+
+  const ragBadge = (rag: EntryChangeRag, tooltip?: string) => {
+    if (rag === 'red') {
+      return (
+        <span
+          title={tooltip}
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-status-red-bg text-status-red border border-status-red whitespace-nowrap"
+        >
+          <AlertOctagon className="w-3 h-3 shrink-0" aria-hidden="true" />
+          {el.ragRed}
+        </span>
+      );
+    }
+    if (rag === 'amber') {
+      return (
+        <span
+          title={tooltip}
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-status-amber-bg text-status-amber border border-status-amber whitespace-nowrap"
+        >
+          <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
+          {el.ragAmber}
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-surface text-text-secondary border border-border whitespace-nowrap">
+        {el.ragOk}
+      </span>
+    );
+  };
+
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={l.confirmTitleByKind(kind, name)}
+      maxWidth="max-w-2xl"
+    >
+      <div className="space-y-4">
+        {/* Scope selector & level info */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs">
+            <label htmlFor="save-confirm-scope" className="font-medium text-text-secondary">
+              {l.scopeLabel}:
+            </label>
+            <select
+              id="save-confirm-scope"
+              value={selectedScope}
+              onChange={(e) => setSelectedScope(e.target.value)}
+              className="px-2.5 py-1 text-xs rounded-card border border-border bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500/30"
+            >
+              <option value="all">{l.allApgs}</option>
+              {apgOptions.map((apg) => (
+                <option key={apg} value={apg}>
+                  {apg}
+                </option>
+              ))}
+            </select>
+          </div>
+          <span className="text-[11px] font-medium text-text-secondary">
+            {l.breakdownLevel(levelLabel)}
+          </span>
+        </div>
+
+        {/* Parent / child difference notice */}
+        {mismatchCount > 0 && (
+          <div
+            className={`flex items-start gap-2 px-3 py-2 rounded-card border text-xs ${
+              totalMismatchRag === 'red'
+                ? 'bg-status-red-bg border-status-red text-status-red'
+                : 'bg-status-amber-bg border-status-amber text-status-amber'
+            }`}
+          >
+            {totalMismatchRag === 'red' ? (
+              <AlertOctagon className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            )}
+            <span>{l.parentDiffBanner(mismatchCount)}</span>
+          </div>
+        )}
+
+        {/* Summary table: 1 Total + up to 5 breakdown rows + "+N more" */}
+        <div className="overflow-x-auto border border-border rounded-card">
+          <table className="w-full text-left border-collapse text-xs min-w-[440px]">
+            <thead className="bg-primary-50 text-text-secondary text-[11px] font-semibold border-b border-border">
+              <tr>
+                <th className="py-2 px-3">{l.colItem}</th>
+                <th className="py-2 px-2.5 text-right whitespace-nowrap">{l.colBefore}</th>
+                <th className="py-2 px-2.5 text-right whitespace-nowrap">{l.colAfter}</th>
+                <th className="py-2 px-2.5 text-right whitespace-nowrap">{l.colChange}</th>
+                <th className="py-2 px-2.5 text-right whitespace-nowrap">{l.colChangePct}</th>
+                <th className="py-2 px-3 text-right whitespace-nowrap">{l.colStatus}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {/* Total row with RAG status */}
+              <tr className="bg-primary-50/50 font-semibold text-text-primary">
+                <td className="py-2 px-3 whitespace-nowrap">{l.totalRow}</td>
+                <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap">
+                  {formatNum(totalBefore)}
+                </td>
+                <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap">
+                  {formatNum(totalAfter)}
+                </td>
+                <td
+                  className={`py-2 px-2.5 text-right tabular-nums whitespace-nowrap ${
+                    totalChange > 0
+                      ? 'text-positive'
+                      : totalChange < 0
+                        ? 'text-negative'
+                        : 'text-text-secondary'
+                  }`}
+                >
+                  {formatNum(totalChange, true)}
+                </td>
+                <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap">
+                  {formatPct(totalPct)}
+                </td>
+                <td className="py-2 px-3 text-right whitespace-nowrap">
+                  {ragBadge(totalRag, formatEntryRagTooltip(totalPct))}
+                </td>
+              </tr>
+
+              {/* Up to 5 breakdown rows */}
+              {visibleBreakdown.map((item) => (
+                <tr key={item.nodeId} className="text-text-primary">
+                  <td
+                    className="py-2 px-3 max-w-[180px] truncate font-medium"
+                    title={item.name}
+                  >
+                    {item.name}
+                  </td>
+                  <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap text-text-secondary">
+                    {formatNum(item.before)}
+                  </td>
+                  <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap">
+                    {formatNum(item.after)}
+                  </td>
+                  <td
+                    className={`py-2 px-2.5 text-right tabular-nums whitespace-nowrap ${
+                      item.change > 0
+                        ? 'text-positive'
+                        : item.change < 0
+                          ? 'text-negative'
+                          : 'text-text-secondary'
+                    }`}
+                  >
+                    {formatNum(item.change, true)}
+                  </td>
+                  <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap">
+                    {formatPct(item.pct)}
+                  </td>
+                  <td className="py-2 px-3 text-right whitespace-nowrap">
+                    {item.diffRag !== 'none'
+                      ? ragBadge(item.diffRag, l.childDiffLabel)
+                      : '—'}
+                  </td>
+                </tr>
+              ))}
+
+              {/* +N more row */}
+              {hiddenCount > 0 && (
+                <tr className="bg-bg-page text-text-secondary italic">
+                  <td colSpan={6} className="py-1.5 px-3 text-xs">
+                    {l.moreRows(hiddenCount)}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Footer actions */}
+        <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-border">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSaving}
+            className="px-4 py-2 text-xs font-semibold text-text-secondary border border-border rounded-card hover:bg-primary-50 hover:border-border-strong flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+            {l.cancel}
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={isSaving}
+            className="px-4 py-2 text-xs font-semibold text-white bg-primary-700 rounded-card hover:bg-primary-900 flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+          >
+            <Check className="w-3.5 h-3.5" />
+            {isSaving ? l.saving : l.confirmSave}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+};

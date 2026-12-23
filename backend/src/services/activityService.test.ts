@@ -98,7 +98,7 @@ async function runTests() {
   assert.ok(l4Rows.length >= 2, 'br_dove Modern Trade should have >= 2 Forecast groups');
   const firstFg = l4Rows[0];
 
-  // Override one FG without adjusting sibling -> mismatch must block Save
+  // Override one FG without adjusting sibling -> mismatch detected, save still succeeds (leaf-level truth)
   const mismatchedOverrides = [
     {
       level: 4 as const,
@@ -117,19 +117,17 @@ async function runTests() {
   }, TEST_USER.id);
   assert.strictEqual(mismatchPreview.reconciliation?.hasMismatch, true, 'Override mismatch must be detected');
 
-  await assert.rejects(
-    () =>
-      activityService.createActivity(TEST_USER, {
-        kind: 'activity',
-        name: 'Dove Promo Month',
-        scope: actScope,
-        inputLevel: 3,
-        uplift: actUplift,
-        overrides: mismatchedOverrides,
-        measure: 'units',
-      }),
-    (err: any) => err.code === 'RECONCILIATION_MISMATCH'
-  );
+  const savedUnbalanced = await activityService.createActivity(TEST_USER, {
+    kind: 'activity',
+    name: 'Dove Promo Month Unbalanced',
+    scope: actScope,
+    inputLevel: 3,
+    uplift: actUplift,
+    overrides: mismatchedOverrides,
+    measure: 'units',
+  });
+  assert.ok(savedUnbalanced.id, 'Save must succeed when leaf-level values differ from typed parent');
+  await activityService.deleteActivity(savedUnbalanced.id, TEST_USER.id);
 
   // Auto-balance resolves mismatch
   const balancedPreview = await activityService.previewActivity({

@@ -545,7 +545,7 @@ export class ActivityService {
       throw err;
     }
 
-    const { fuDeltas, summary, errors, warnings, hasMismatch } = this.computePreviewInternal(
+    const { fuDeltas, summary, errors, warnings } = this.computePreviewInternal(
       {
         scope: dto.scope,
         inputLevel: dto.inputLevel,
@@ -563,15 +563,6 @@ export class ActivityService {
       err.statusCode = 400;
       err.errors = errors;
       err.warnings = warnings;
-      throw err;
-    }
-
-    if (hasMismatch) {
-      const err: any = new Error(
-        'Reconciliation mismatch: child values must sum to the entered value before saving.'
-      );
-      err.statusCode = 400;
-      err.code = 'RECONCILIATION_MISMATCH';
       throw err;
     }
 
