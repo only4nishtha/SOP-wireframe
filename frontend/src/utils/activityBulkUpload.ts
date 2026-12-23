@@ -114,6 +114,7 @@ export async function downloadActivityBulkTemplateXlsx(
       1200,
       '',
       '',
+      'Adjustment',
     ],
     [
       'Assumption',
@@ -125,6 +126,7 @@ export async function downloadActivityBulkTemplateXlsx(
       500,
       'Opportunity',
       60,
+      'Assumption',
     ],
   ];
 
@@ -143,6 +145,7 @@ export async function downloadActivityBulkTemplateXlsx(
     ['Value', `Required. Number in the current measure/unit (${options.measureLabel}).`],
     ['Risk/Opportunity', 'One per item. "Opportunity" (+ value) or "Risk" (− value). Rows sharing a Name must match.'],
     ['Likelihood %', 'One per item (0–100, default 100). Rows sharing a Name must match.'],
+    ['Submit as', 'Optional (defaults to Type). Choose "Adjustment" or "Assumption". Must match Type if both are filled.'],
   ];
   const instrWs = XLSX.utils.aoa_to_sheet(instrRows);
   instrWs['!cols'] = [{ wch: 24 }, { wch: 76 }];
@@ -174,6 +177,7 @@ export async function downloadActivityBulkTemplateXlsx(
     { colIndex: 4, formula: `${sheetRef}!$D$2:$D$${1 + Math.max(1, apgList.length)}` },
     { colIndex: 5, formula: `${sheetRef}!$E$2:$E$${1 + Math.max(1, forecastPeriods.length)}` },
     { colIndex: 7, formula: `${sheetRef}!$F$2:$F$${1 + Math.max(1, BULK_RO_OPTIONS.length)}` },
+    { colIndex: 9, formula: `${sheetRef}!$A$2:$A$${1 + Math.max(1, BULK_ACTIVITY_TYPES.length)}` },
   ];
 
   const rawBuf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
@@ -226,6 +230,7 @@ export async function parseActivityBulkFile(file: File): Promise<BulkActivityRaw
       value: typeof r[6] === 'number' ? r[6] : cellStr(r[6]),
       riskOpportunity: cellStr(r[7]),
       likelihood: typeof r[8] === 'number' ? r[8] : cellStr(r[8]),
+      submitAs: cellStr(r[9]),
       rawRow,
     });
   }

@@ -177,7 +177,7 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
 
   // Change % and R/O fields
   const [roType, setRoType] = useState<'opportunity' | 'risk'>('opportunity');
-  const [likelihoodInput, setLikelihoodInput] = useState('');
+  const [likelihoodInput, setLikelihoodInput] = useState('100');
   const [changePctInput, setChangePctInput] = useState('');
 
   // Live preview state
@@ -200,7 +200,7 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
     setSelectedNodeIds(scope);
     setSelectedApgs(apg);
     setRoType('opportunity');
-    setLikelihoodInput('');
+    setLikelihoodInput('100');
     setChangePctInput('');
     setPreviewDelta(null);
     setPreviewLoading(false);
@@ -250,29 +250,24 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
     const trimmed = changePctInput.trim();
     if (!trimmed) return null;
     const num = Number(trimmed);
-    if (!Number.isFinite(num)) return null;
-    if (kind === 'adjustment') {
-      if (num < 0) return null;
-      return roType === 'risk' ? -Math.abs(num) : Math.abs(num);
-    }
-    return num;
-  }, [changePctInput, kind, roType]);
+    if (!Number.isFinite(num) || num < 0) return null;
+    return roType === 'risk' ? -Math.abs(num) : Math.abs(num);
+  }, [changePctInput, roType]);
 
   const parsedLikelihood = useMemo((): number | null => {
-    if (kind !== 'adjustment') return null;
     const trimmed = likelihoodInput.trim();
     if (!trimmed) return null;
     const num = Number(trimmed);
     if (!Number.isFinite(num) || num < 0 || num > 100) return null;
     return num;
-  }, [kind, likelihoodInput]);
+  }, [likelihoodInput]);
 
   const weightedImpact = useMemo((): number | null => {
-    if (kind !== 'adjustment' || parsedSignedPct === null || parsedLikelihood === null) {
+    if (parsedSignedPct === null || parsedLikelihood === null || parsedLikelihood >= 100) {
       return null;
     }
     return parsedSignedPct * (parsedLikelihood / 100);
-  }, [kind, parsedSignedPct, parsedLikelihood]);
+  }, [parsedSignedPct, parsedLikelihood]);
 
   // Debounced live preview of total volume change
   useEffect(() => {
@@ -357,37 +352,16 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
       hasError = true;
     }
 
-    let likelihoodValue: number | undefined;
-    if (kind === 'adjustment') {
-      const trimmedLikelihood = likelihoodInput.trim();
-      const parsedLikelihood = trimmedLikelihood === '' ? NaN : Number(trimmedLikelihood);
-      if (!Number.isFinite(parsedLikelihood) || parsedLikelihood < 0 || parsedLikelihood > 100) {
-        setLikelihoodError(l.likelihoodRequired);
-        hasError = true;
-      } else {
-        likelihoodValue = parsedLikelihood;
-      }
+    const trimmedLikelihood = likelihoodInput.trim();
+    const parsedLk = trimmedLikelihood === '' ? NaN : Number(trimmedLikelihood);
+    if (!Number.isFinite(parsedLk) || parsedLk < 0 || parsedLk > 100) {
+      setLikelihoodError(l.likelihoodRequired);
+      hasError = true;
     }
 
     const trimmedPct = changePctInput.trim();
     let signedPct = 0;
-    if (kind === 'activity') {
-      if (trimmedPct === '') {
-        setChangePctError(l.changePctRequiredError);
-        hasError = true;
-      } else {
-        const num = Number(trimmedPct);
-        if (!Number.isFinite(num)) {
-          setChangePctError(l.changePctInvalidError);
-          hasError = true;
-        } else if (num === 0) {
-          setChangePctError(l.changePctNonZeroError);
-          hasError = true;
-        } else {
-          signedPct = num;
-        }
-      }
-    } else if (trimmedPct !== '') {
+    if (trimmedPct !== '') {
       const num = Number(trimmedPct);
       if (!Number.isFinite(num)) {
         setChangePctError(l.changePctInvalidError);
@@ -421,8 +395,8 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
         byRow: {},
       },
       overrides: [],
-      roType: kind === 'adjustment' ? roType : (signedPct < 0 ? 'risk' : 'opportunity'),
-      ...(likelihoodValue !== undefined ? { likelihood: likelihoodValue } : {}),
+      roType,
+      likelihood: parsedLk,
     });
 
     confirmActivityScope(
@@ -443,19 +417,29 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
 
   const HeaderIcon = kind === 'adjustment' ? Sliders : Megaphone;
 
+  const showApplyFullImpactNote =
+    kind === 'activity' && parsedLikelihood !== null && parsedLikelihood < 100;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 sm:p-4">
-      <div className="bg-surface border border-border rounded-card shadow-lg w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="activity-details-modal-title"
+        className="bg-surface border border-border rounded-t-card sm:rounded-card shadow-lg w-full sm:max-w-lg md:max-w-xl max-h-[92dvh] sm:max-h-[90dvh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-border shrink-0">
-          <div className="flex items-center gap-2">
-            <HeaderIcon className="w-4 h-4 text-primary-700" />
-            <h2 className="text-base font-semibold text-text-primary">{l.titleByKind[kind]}</h2>
+          <div className="flex items-center gap-2 min-w-0">
+            <HeaderIcon className="w-4 h-4 text-primary-700 shrink-0" />
+            <h2 id="activity-details-modal-title" className="text-base font-semibold text-text-primary truncate">
+              {l.titleByKind[kind]}
+            </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded text-text-secondary hover:text-text-primary hover:bg-bg-subtle cursor-pointer"
+            className="p-1 rounded text-text-secondary hover:text-text-primary hover:bg-bg-page cursor-pointer shrink-0"
             aria-label={l.cancel}
           >
             <X className="w-4 h-4" />
@@ -464,70 +448,49 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
 
         {/* Scrollable body + sticky footer */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
-            {/* Kind selector */}
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3.5">
+            {/* 1. Type: Risk (−) | Opportunity (+) */}
             <div>
               <label className="block text-xs font-semibold text-text-primary mb-1.5">
-                {l.typeLabel}
+                {l.roTypeLabel}
               </label>
-              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={l.typeLabel}>
-                {(['activity', 'adjustment'] as const).map((option) => {
-                  const active = kind === option;
+              <div className="grid grid-cols-2 items-stretch gap-2" role="radiogroup" aria-label={l.roTypeLabel}>
+                {(['risk', 'opportunity'] as const).map((option) => {
+                  const active = roType === option;
                   return (
                     <button
                       key={option}
                       type="button"
                       role="radio"
                       aria-checked={active}
-                      onClick={() => {
-                        setKind(option);
-                        setLikelihoodError(null);
-                        setChangePctError(null);
-                      }}
-                      className={`px-3 py-2 text-xs font-semibold rounded-card border transition-colors cursor-pointer ${
+                      onClick={() => setRoType(option)}
+                      className={`flex items-center justify-center min-h-[38px] px-2.5 py-2 text-xs font-semibold leading-tight text-center rounded-card border transition-colors cursor-pointer ${
                         active
-                          ? 'bg-primary-50 text-primary-700 border-primary-400'
-                          : 'bg-surface text-text-secondary border-border hover:bg-bg-subtle'
+                          ? option === 'opportunity'
+                            ? 'bg-positive-bg text-positive border-positive/50'
+                            : 'bg-negative-bg text-negative border-negative/50'
+                          : 'bg-surface text-text-secondary border-border hover:bg-bg-page'
                       }`}
                     >
-                      {l.typeOptions[option]}
+                      {l.roTypeOptions[option]}
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* Name */}
-            <div>
-              <label className="block text-xs font-semibold text-text-primary mb-1">
-                {l.nameLabel} <span className="text-negative">*</span>
-              </label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  if (error) setError(null);
-                }}
-                placeholder={l.namePlaceholderByKind[kind]}
-                autoFocus
-                className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500"
-              />
-              {error && <p className="text-xs text-negative mt-1">{error}</p>}
-            </div>
-
-            {/* Demand driver */}
+            {/* 2. Demand driver */}
             <div>
               <label className="block text-xs font-semibold text-text-primary mb-1.5">
                 {l.driversLabel} <span className="text-negative">*</span>
               </label>
-              <div className="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto p-2 border border-border rounded-card bg-bg-subtle/40">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto p-2 border border-border rounded-card bg-bg-page/60">
                 {drivers.map((d) => {
                   const checked = driverId === d.id;
                   return (
                     <label
                       key={d.id}
-                      className="flex items-center gap-2 text-xs text-text-primary cursor-pointer py-1 px-1.5 rounded hover:bg-bg-subtle"
+                      className="flex items-center gap-2 text-xs text-text-primary cursor-pointer py-1 px-1.5 rounded hover:bg-bg-page"
                     >
                       <input
                         type="radio"
@@ -547,8 +510,148 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
               {driverError && <p className="text-xs text-negative mt-1">{driverError}</p>}
             </div>
 
-            {/* Inline scope pickers (Product, Customer, Period, Time view) */}
-            <div className="p-3 border border-border rounded-card bg-bg-subtle/30 space-y-3">
+            {/* 3. Name (required) & Description (optional) */}
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-text-primary mb-1">
+                  {l.nameLabel} <span className="text-negative">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  placeholder={l.namePlaceholderByKind[kind]}
+                  autoFocus
+                  className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500"
+                />
+                {error && <p className="text-xs text-negative mt-1">{error}</p>}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-text-primary mb-1">
+                  {l.descriptionLabel}
+                </label>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={l.descriptionPlaceholder}
+                  className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none"
+                />
+              </div>
+            </div>
+
+            {/* 4. Likelihood % */}
+            <div>
+              <label className="block text-xs font-semibold text-text-primary mb-1">
+                {l.likelihoodLabel} <span className="text-negative">*</span>
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step="any"
+                value={likelihoodInput}
+                onChange={(e) => {
+                  setLikelihoodInput(e.target.value);
+                  if (likelihoodError) setLikelihoodError(null);
+                }}
+                placeholder={l.likelihoodPlaceholder}
+                className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500 tabular-nums"
+              />
+              <p className="text-[11px] text-text-secondary mt-1">{l.likelihoodHelper}</p>
+              {likelihoodError && <p className="text-xs text-negative mt-1">{likelihoodError}</p>}
+            </div>
+
+            {/* 5. Impact if it happens (%) + read-only summary */}
+            <div>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 mb-1">
+                <label className="text-xs font-semibold text-text-primary">
+                  {l.changePctLabelRo}
+                </label>
+                <span className="text-[11px] text-text-secondary">
+                  {l.changePctPositiveHint}
+                </span>
+              </div>
+              <input
+                type="number"
+                step="any"
+                min={0}
+                value={changePctInput}
+                onChange={(e) => {
+                  setChangePctInput(e.target.value);
+                  if (changePctError) setChangePctError(null);
+                }}
+                placeholder={l.changePctPositivePlaceholder}
+                className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500 tabular-nums"
+              />
+              {changePctError && <p className="text-xs text-negative mt-1">{changePctError}</p>}
+
+              {parsedSignedPct !== null && parsedSignedPct !== 0 && (() => {
+                const isPositive = parsedSignedPct > 0;
+                const toneClass = isPositive ? 'text-positive' : 'text-negative';
+                const bgClass = isPositive ? 'bg-positive-bg' : 'bg-negative-bg';
+                const formatSignedPct = (val: number) =>
+                  val > 0
+                    ? `+${val.toFixed(1)}%`
+                    : val < 0
+                      ? `−${Math.abs(val).toFixed(1)}%`
+                      : '0.0%';
+                const formatSignedVol = (val: number) => {
+                  const formatted = formatCompactNumber(val, { measure, currency, withSign: true }).replace(/^-/, '−');
+                  return `${formatted}${measure !== 'value' ? ` ${measureUnitLabel}` : ''}`;
+                };
+                const weightedDelta =
+                  previewDelta !== null && parsedLikelihood !== null && parsedLikelihood < 100
+                    ? previewDelta * (parsedLikelihood / 100)
+                    : null;
+
+                return (
+                  <div className={`mt-2 px-3 py-2 rounded-card ${bgClass} space-y-1 text-xs leading-5`}>
+                    <p className="flex flex-wrap items-baseline gap-x-1">
+                      <span className="text-text-secondary">{l.impactIfHappensLabel}</span>
+                      <span className={`font-semibold tabular-nums ${previewLoading ? 'text-text-secondary' : toneClass}`}>
+                        {previewLoading
+                          ? `${l.previewLoading} (${formatSignedPct(parsedSignedPct)})`
+                          : previewDelta !== null
+                            ? `${formatSignedVol(previewDelta)} (${formatSignedPct(parsedSignedPct)})`
+                            : formatSignedPct(parsedSignedPct)}
+                      </span>
+                    </p>
+                    {parsedLikelihood !== null && parsedLikelihood < 100 && weightedImpact !== null && (
+                      <p className="flex flex-wrap items-baseline gap-x-1">
+                        <span className="text-text-secondary">{l.weightedAtLikelihoodLabel(parsedLikelihood)}</span>
+                        <span
+                          className={`font-semibold tabular-nums ${
+                            previewLoading
+                              ? 'text-text-secondary'
+                              : weightedImpact > 0
+                                ? 'text-positive'
+                                : weightedImpact < 0
+                                  ? 'text-negative'
+                                  : 'text-text-primary'
+                          }`}
+                        >
+                          {previewLoading
+                            ? `${l.previewLoading} (${formatSignedPct(weightedImpact)})`
+                            : weightedDelta !== null
+                              ? `${formatSignedVol(weightedDelta)} (${formatSignedPct(weightedImpact)})`
+                              : formatSignedPct(weightedImpact)}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* 6. Scope: Product tree, Customer (APG), Time view, Period */}
+            <div className="p-3 border border-border rounded-card bg-bg-page/60 space-y-3">
+              <div className="text-xs font-semibold text-text-primary">{l.scopeLabel}</div>
+
               <div>
                 <label className="block text-[11px] font-semibold text-text-secondary uppercase tracking-wider mb-1">
                   {l.productLabel}
@@ -596,10 +699,10 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
                         }}
                         className={`py-1.5 px-1 text-[11px] font-medium rounded-card border transition-colors ${
                           disabled
-                            ? 'opacity-35 bg-bg-subtle text-text-secondary border-border cursor-not-allowed'
+                            ? 'opacity-35 bg-bg-page text-text-secondary border-border cursor-not-allowed'
                             : active
                               ? 'bg-primary-700 text-white border-primary-700 font-semibold cursor-pointer'
-                              : 'bg-surface text-text-primary border-border hover:border-primary-400 hover:bg-primary-50 cursor-pointer'
+                              : 'bg-surface text-text-primary border-border hover:border-primary-300 hover:bg-primary-50 cursor-pointer'
                         }`}
                       >
                         {l.timeViewOptions[g]}
@@ -643,213 +746,61 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
               {periodError && <p className="text-xs text-negative -mt-2">{periodError}</p>}
             </div>
 
-            {/* R/O specific fields: Type & Likelihood */}
-            {kind === 'adjustment' && (
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-semibold text-text-primary mb-1.5">
-                    {l.roTypeLabel}
-                  </label>
-                  <div className="grid grid-cols-2 items-stretch gap-2" role="radiogroup" aria-label={l.roTypeLabel}>
-                    {(['opportunity', 'risk'] as const).map((option) => {
-                      const active = roType === option;
-                      return (
-                        <button
-                          key={option}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => setRoType(option)}
-                          className={`flex items-center justify-center h-full min-h-[38px] px-2.5 py-2 text-xs font-semibold leading-tight text-center rounded-card border transition-colors cursor-pointer ${
-                            active
-                              ? option === 'opportunity'
-                                ? 'bg-positive-bg text-positive border-positive/50'
-                                : 'bg-negative-bg text-negative border-negative/50'
-                              : 'bg-surface text-text-secondary border-border hover:bg-bg-subtle'
-                          }`}
-                        >
-                          {l.roTypeOptions[option]}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-text-primary mb-1">
-                    {l.likelihoodLabel} <span className="text-negative">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    step="any"
-                    value={likelihoodInput}
-                    onChange={(e) => {
-                      setLikelihoodInput(e.target.value);
-                      if (likelihoodError) setLikelihoodError(null);
-                    }}
-                    placeholder={l.likelihoodPlaceholder}
-                    className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500 tabular-nums"
-                  />
-                  <p className="text-[11px] text-text-secondary mt-1">{l.likelihoodHelper}</p>
-                  {likelihoodError && <p className="text-xs text-negative mt-1">{likelihoodError}</p>}
-                </div>
-              </div>
-            )}
-
-            {/* Change % + live preview */}
+            {/* 7. Submit as */}
             <div>
-              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 mb-1">
-                <label className="text-xs font-semibold text-text-primary">
-                  {kind === 'adjustment' ? l.changePctLabelRo : l.changePctLabel}
-                  {kind === 'activity' && <span className="text-negative"> *</span>}
-                </label>
-                {kind === 'adjustment' && (
-                  <span className="text-[11px] text-text-secondary">
-                    {l.changePctPositiveHint}
-                  </span>
-                )}
-              </div>
-              <input
-                type="number"
-                step="any"
-                min={kind === 'adjustment' ? 0 : undefined}
-                value={changePctInput}
-                onChange={(e) => {
-                  setChangePctInput(e.target.value);
-                  if (changePctError) setChangePctError(null);
-                }}
-                placeholder={kind === 'adjustment' ? l.changePctPositivePlaceholder : l.changePctPlaceholder}
-                className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500 tabular-nums"
-              />
-              {kind === 'activity' && (
-                <p className="text-[11px] text-text-secondary mt-1">{l.changePctHint}</p>
-              )}
-              {changePctError && <p className="text-xs text-negative mt-1">{changePctError}</p>}
-
-              {kind === 'adjustment' && parsedSignedPct !== null && parsedSignedPct !== 0 && (() => {
-                const isPositive = parsedSignedPct > 0;
-                const isNegative = parsedSignedPct < 0;
-                const toneClass = isPositive
-                  ? 'text-positive'
-                  : isNegative
-                    ? 'text-negative'
-                    : 'text-text-primary';
-                const bgClass = isPositive
-                  ? 'bg-positive-bg'
-                  : isNegative
-                    ? 'bg-negative-bg'
-                    : 'bg-bg-subtle';
-                const formatSignedPct = (val: number) =>
-                  val > 0
-                    ? `+${val.toFixed(1)}%`
-                    : val < 0
-                      ? `−${Math.abs(val).toFixed(1)}%`
-                      : '0.0%';
-                const formatSignedVol = (val: number) => {
-                  const formatted = formatCompactNumber(val, { measure, currency, withSign: true }).replace(/^-/, '−');
-                  return `${formatted}${measure !== 'value' ? ` ${measureUnitLabel}` : ''}`;
-                };
-                const weightedDelta =
-                  previewDelta !== null && parsedLikelihood !== null
-                    ? previewDelta * (parsedLikelihood / 100)
-                    : null;
-
-                return (
-                  <div className={`mt-2 px-3 py-2 rounded-card ${bgClass} space-y-1 text-xs leading-5`}>
-                    <p className="flex flex-wrap items-baseline gap-x-1">
-                      <span className="text-text-secondary">{l.impactIfHappensLabel}</span>
-                      <span className={`font-semibold tabular-nums ${previewLoading ? 'text-text-secondary' : toneClass}`}>
-                        {previewLoading
-                          ? `${l.previewLoading} (${formatSignedPct(parsedSignedPct)})`
-                          : previewDelta !== null
-                            ? `${formatSignedVol(previewDelta)} (${formatSignedPct(parsedSignedPct)})`
-                            : formatSignedPct(parsedSignedPct)}
-                      </span>
-                    </p>
-                    {parsedLikelihood !== null && weightedImpact !== null && (
-                      <p className="flex flex-wrap items-baseline gap-x-1">
-                        <span className="text-text-secondary">{l.weightedAtLikelihoodLabel(parsedLikelihood)}</span>
-                        <span
-                          className={`font-semibold tabular-nums ${
-                            previewLoading
-                              ? 'text-text-secondary'
-                              : weightedImpact > 0
-                                ? 'text-positive'
-                                : weightedImpact < 0
-                                  ? 'text-negative'
-                                  : 'text-text-primary'
-                          }`}
-                        >
-                          {previewLoading
-                            ? `${l.previewLoading} (${formatSignedPct(weightedImpact)})`
-                            : weightedDelta !== null
-                              ? `${formatSignedVol(weightedDelta)} (${formatSignedPct(weightedImpact)})`
-                              : formatSignedPct(weightedImpact)}
-                        </span>
-                      </p>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {kind === 'activity' &&
-                parsedSignedPct !== null &&
-                parsedSignedPct !== 0 &&
-                effectiveScopePeriods.length > 0 &&
-                (previewLoading || previewDelta !== null) && (
-                  <p className="mt-2 flex flex-wrap items-baseline gap-x-1 text-xs leading-5">
-                    <span className="text-text-secondary">{l.previewLabel}</span>
-                    <span
-                      className={`font-semibold tabular-nums ${
-                        previewLoading
-                          ? 'text-text-secondary'
-                          : previewDelta !== null && previewDelta > 0
-                            ? 'text-positive'
-                            : previewDelta !== null && previewDelta < 0
-                              ? 'text-negative'
-                              : 'text-text-primary'
+              <label className="block text-xs font-semibold text-text-primary mb-1.5">
+                {l.submitAsLabel}
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label={l.submitAsLabel}>
+                {(['activity', 'adjustment'] as const).map((option) => {
+                  const active = kind === option;
+                  const meta = l.submitAsOptions[option];
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setKind(option)}
+                      className={`text-left px-3 py-2 rounded-card border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-primary-50 border-primary-500 text-primary-700'
+                          : 'bg-surface border-border text-text-primary hover:bg-bg-page'
                       }`}
                     >
-                      {previewLoading
-                        ? l.previewLoading
-                        : `${formatCompactNumber(previewDelta!, { measure, currency, withSign: true }).replace(/^-/, '−')}${measure !== 'value' ? ` ${measureUnitLabel}` : ''}`}
-                    </span>
-                  </p>
-                )}
-            </div>
-
-            {/* Notes */}
-            <div>
-              <label className="block text-xs font-semibold text-text-primary mb-1">
-                {l.notesLabel}
-              </label>
-              <textarea
-                rows={2}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder={l.notesPlaceholder}
-                className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none"
-              />
+                      <div className={`text-xs font-semibold ${active ? 'text-primary-700' : 'text-text-primary'}`}>
+                        {meta.title}
+                      </div>
+                      <p className="text-[11px] leading-snug text-text-secondary mt-0.5">
+                        {meta.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+              {showApplyFullImpactNote && (
+                <p className="mt-2 px-3 py-1.5 rounded-card bg-warning-bg border border-warning/40 text-xs font-medium text-warning">
+                  {l.applyFullImpactNote}
+                </p>
+              )}
             </div>
           </div>
 
           {/* Sticky footer */}
-          <div className="shrink-0 flex items-center justify-end gap-2 px-4 py-2.5 border-t border-border bg-surface">
+          <div className="shrink-0 flex flex-wrap items-center justify-end gap-2 px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] border-t border-border bg-surface">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-1.5 text-sm font-medium text-text-secondary bg-surface border border-border rounded-card hover:bg-bg-subtle cursor-pointer"
+              className="px-3.5 py-2 sm:py-1.5 text-sm font-medium text-text-secondary bg-surface border border-border rounded-card hover:bg-bg-page cursor-pointer"
             >
               {l.cancel}
             </button>
             <button
               type="submit"
               disabled={effectiveScopePeriods.length === 0}
-              className="px-4 py-1.5 text-sm font-semibold text-white bg-primary-700 rounded-card hover:bg-primary-900 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="px-4 py-2 sm:py-1.5 text-sm font-semibold text-white bg-primary-700 rounded-card hover:bg-primary-900 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
-              {l.save}
+              {l.saveByKind[kind]}
             </button>
           </div>
         </form>

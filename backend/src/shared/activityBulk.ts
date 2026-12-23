@@ -13,6 +13,7 @@ export const BULK_ACTIVITY_HEADERS = [
   'Value',
   'Risk/Opportunity',
   'Likelihood %',
+  'Submit as',
 ] as const;
 
 export const BULK_DATA_RANGE = { start: '2025-01', end: '2027-12' } as const;
@@ -34,6 +35,7 @@ export interface BulkActivityRawRow {
   value: string | number;
   riskOpportunity: string;
   likelihood: string | number;
+  submitAs?: string;
   rawRow: Array<string | number>;
 }
 
@@ -267,7 +269,18 @@ export function validateBulkActivityRows(
   for (const row of rows) {
     const errs: string[] = [];
 
-    const kind = normalizeType(row.type);
+    let kind = normalizeType(row.type);
+    const submitAsRaw = (row.submitAs ?? '').trim();
+    if (submitAsRaw) {
+      const submitAsKind = normalizeType(submitAsRaw);
+      if (!submitAsKind) {
+        errs.push(`Invalid Submit as "${submitAsRaw}" (use Adjustment or Assumption)`);
+      } else if (!kind) {
+        kind = submitAsKind;
+      } else if (submitAsKind !== kind) {
+        errs.push(`Submit as "${submitAsRaw}" does not match Type "${row.type}"`);
+      }
+    }
     if (!kind) {
       errs.push(`Invalid Type "${row.type}" (use Adjustment or Assumption)`);
     }
