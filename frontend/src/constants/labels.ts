@@ -669,6 +669,11 @@ export const labels = {
       periodLabel: 'Period',
       periodClear: 'Clear',
       periodRequired: 'Select a forecast period range.',
+      periodPrevYear: 'Previous year',
+      periodNextYear: 'Next year',
+      periodWeeksHeading: 'Weeks in selected month(s)',
+      periodNoWeeks: 'Select a month above to pick weeks.',
+      periodActualizedBucketTooltip: 'Contains actualized month',
       timeViewLabel: 'Time view',
       timeViewOptions: {
         year: 'Year',

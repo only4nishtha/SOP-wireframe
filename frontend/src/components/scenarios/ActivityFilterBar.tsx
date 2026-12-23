@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react';
-import { DemandDriver, HierarchyNode } from '../../types';
+import { DemandDriver, HierarchyNode, TimeGrain } from '../../types';
 import { APG_OPTIONS } from '../../constants/hierarchy';
 import { labels } from '../../constants/labels';
-import { MONTHS, YEARS, isPeriodActualized } from '../../utils/dateRange';
+import { MONTHS, YEARS, getGrainPeriods, isPeriodActualized, periodToMonthYear } from '../../utils/dateRange';
 import { HierarchyTreePicker } from '../filters/HierarchyTreePicker';
 import { FilterSelect, SingleFilterSelect } from '../filters/FilterSelect';
 import {
@@ -13,12 +13,120 @@ import {
   parseMonthToNum,
 } from './activityHelpers';
 
+export function numToMonthLabel(num: number): string {
+  const yr = Math.floor(num / 12);
+  const mIdx = ((num % 12) + 12) % 12;
+  return `${MONTHS[mIdx]} ${yr}`;
+}
+
+export function getBucketBounds(monthNum: number, grain: TimeGrain): { start: number; end: number } {
+  const yr = Math.floor(monthNum / 12);
+  const mIdx = ((monthNum % 12) + 12) % 12;
+  if (grain === 'year') {
+    return { start: yr * 12, end: yr * 12 + 11 };
+  }
+  if (grain === 'half') {
+    const startIdx = Math.floor(mIdx / 6) * 6;
+    return { start: yr * 12 + startIdx, end: yr * 12 + startIdx + 5 };
+  }
+  if (grain === 'quarter') {
+    const startIdx = Math.floor(mIdx / 3) * 3;
+    return { start: yr * 12 + startIdx, end: yr * 12 + startIdx + 2 };
+  }
+  return { start: monthNum, end: monthNum };
+}
+
+export function isBucketActualized(startNum: number, endNum: number): boolean {
+  for (let n = startNum; n <= endNum; n += 1) {
+    if (isPeriodActualized(numToMonthLabel(n), 'month').actualized) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function getWeeksForMonthRange(fromMonth: string, toMonth?: string): string[] {
+  const fromNum = parseMonthToNum(fromMonth);
+  const toNum = parseMonthToNum(toMonth || fromMonth);
+  if (fromNum === null || toNum === null) return [];
+  const lo = Math.min(fromNum, toNum);
+  const hi = Math.max(fromNum, toNum);
+  return getGrainPeriods('week').filter((w) => {
+    const wStart = parseMonthToNum(periodToMonthYear(w, 'start'));
+    const wEnd = parseMonthToNum(periodToMonthYear(w, 'end'));
+    if (wStart === null || wEnd === null) return false;
+    return wEnd >= lo && wStart <= hi;
+  });
+}
+
+export function formatPeriodSummary(
+  fromMonth: string,
+  toMonth: string,
+  grain: TimeGrain,
+  selectedWeeks?: string[]
+): string {
+  if (!fromMonth) return '';
+  if (grain === 'week' && selectedWeeks && selectedWeeks.length > 0) {
+    const first = selectedWeeks[0];
+    const last = selectedWeeks[selectedWeeks.length - 1];
+    if (selectedWeeks.length === 1) {
+      const sMy = periodToMonthYear(first, 'start');
+      const eMy = periodToMonthYear(first, 'end');
+      return `${first} (${sMy === eMy ? sMy : `${sMy}–${eMy}`})`;
+    }
+    const fMatch = first.match(/^(W\d+)\s+(\d{4})$/);
+    const lMatch = last.match(/^(W\d+)\s+(\d{4})$/);
+    const range = fMatch && lMatch && fMatch[2] === lMatch[2]
+      ? `${fMatch[1]}–${lMatch[1]} ${fMatch[2]}`
+      : `${first}–${last}`;
+    return `${range} (${selectedWeeks.length} weeks)`;
+  }
+
+  const fromNum = parseMonthToNum(fromMonth);
+  const toNum = parseMonthToNum(toMonth || fromMonth);
+  if (fromNum === null || toNum === null) return fromMonth;
+  const lo = Math.min(fromNum, toNum);
+  const hi = Math.max(fromNum, toNum);
+  const loY = Math.floor(lo / 12);
+  const hiY = Math.floor(hi / 12);
+  const loM = MONTHS[lo % 12];
+  const hiM = MONTHS[hi % 12];
+
+  if (grain === 'year') {
+    return loY === hiY ? `FY${loY} (${loM}–${hiM})` : `FY${loY}–FY${hiY} (${loM} ${loY}–${hiM} ${hiY})`;
+  }
+  if (grain === 'half') {
+    const loH = Math.floor((lo % 12) / 6) + 1;
+    const hiH = Math.floor((hi % 12) / 6) + 1;
+    return loY === hiY && loH === hiH
+      ? `H${loH} ${loY} (${loM}–${hiM})`
+      : `H${loH} ${loY}–H${hiH} ${hiY} (${loM} ${loY}–${hiM} ${hiY})`;
+  }
+  if (grain === 'quarter') {
+    const loQ = Math.floor((lo % 12) / 3) + 1;
+    const hiQ = Math.floor((hi % 12) / 3) + 1;
+    return loY === hiY && loQ === hiQ
+      ? `Q${loQ} ${loY} (${loM}–${hiM})`
+      : `Q${loQ} ${loY}–Q${hiQ} ${hiY} (${loM} ${loY}–${hiM} ${hiY})`;
+  }
+  return lo === hi ? numToMonthLabel(lo) : `${numToMonthLabel(lo)}–${numToMonthLabel(hi)}`;
+}
+
 export interface PeriodRangePickerProps {
   label?: string;
   periodFrom: string;
   periodTo: string;
   onChange: (from: string, to: string) => void;
   clearLabel?: string;
+  grain?: TimeGrain;
+  selectedWeeks?: string[];
+  onWeeksChange?: (weeks: string[]) => void;
+  summaryText?: string;
+  prevYearLabel?: string;
+  nextYearLabel?: string;
+  weeksHeading?: string;
+  noWeeksLabel?: string;
+  actualizedBucketTooltip?: string;
 }
 
 export const PeriodRangePicker: React.FC<PeriodRangePickerProps> = ({
@@ -27,6 +135,15 @@ export const PeriodRangePicker: React.FC<PeriodRangePickerProps> = ({
   periodTo,
   onChange,
   clearLabel = 'Clear',
+  grain = 'month',
+  selectedWeeks = [],
+  onWeeksChange,
+  summaryText,
+  prevYearLabel = 'Previous year',
+  nextYearLabel = 'Next year',
+  weeksHeading = 'Weeks',
+  noWeeksLabel = 'Select a month above.',
+  actualizedBucketTooltip = 'Contains actualized month',
 }) => {
   const [calendarYear, setCalendarYear] = useState<number>(() => {
     const match = (periodFrom || '').match(/\b(20\d{2})\b/);
@@ -34,9 +151,25 @@ export const PeriodRangePicker: React.FC<PeriodRangePickerProps> = ({
     if (!Number.isNaN(parsed) && YEARS.includes(parsed)) return parsed;
     return YEARS.includes(2026) ? 2026 : YEARS[0] ?? 2026;
   });
+  const [bucketAnchor, setBucketAnchor] = useState<{ start: number; end: number } | null>(null);
+  const [weekAnchor, setWeekAnchor] = useState<string | null>(null);
+
+  useEffect(() => {
+    setBucketAnchor(null);
+    setWeekAnchor(null);
+  }, [grain]);
+
+  useEffect(() => {
+    const match = (periodFrom || '').match(/\b(20\d{2})\b/);
+    const parsed = match ? parseInt(match[1], 10) : NaN;
+    if (!Number.isNaN(parsed) && YEARS.includes(parsed)) {
+      setCalendarYear(parsed);
+    }
+  }, [periodFrom]);
 
   const minYear = YEARS[0] ?? 2025;
   const maxYear = YEARS[YEARS.length - 1] ?? 2027;
+  const isCoarseGrain = grain === 'quarter' || grain === 'half' || grain === 'year';
 
   const rangeStartNum = parseMonthToNum(periodFrom);
   const rangeEndNum = parseMonthToNum(periodTo) ?? rangeStartNum;
@@ -45,9 +178,37 @@ export const PeriodRangePicker: React.FC<PeriodRangePickerProps> = ({
   const hiNum =
     rangeStartNum !== null && rangeEndNum !== null ? Math.max(rangeStartNum, rangeEndNum) : null;
 
+  const availableWeeks = useMemo(
+    () => (grain === 'week' && periodFrom ? getWeeksForMonthRange(periodFrom, periodTo || periodFrom) : []),
+    [grain, periodFrom, periodTo]
+  );
+
+  const selectedWeekSet = useMemo(() => new Set(selectedWeeks), [selectedWeeks]);
+
   const handleMonthClick = (monthLabel: string) => {
     const clickedNum = parseMonthToNum(monthLabel);
     if (clickedNum === null) return;
+
+    if (isCoarseGrain) {
+      const bucket = getBucketBounds(clickedNum, grain);
+      if (isBucketActualized(bucket.start, bucket.end)) return;
+      if (
+        bucketAnchor &&
+        (bucketAnchor.start !== bucket.start || bucketAnchor.end !== bucket.end)
+      ) {
+        const nextLo = Math.min(bucketAnchor.start, bucket.start);
+        const nextHi = Math.max(bucketAnchor.end, bucket.end);
+        if (!isBucketActualized(nextLo, nextHi)) {
+          onChange(numToMonthLabel(nextLo), numToMonthLabel(nextHi));
+          setBucketAnchor(null);
+          return;
+        }
+      }
+      onChange(numToMonthLabel(bucket.start), numToMonthLabel(bucket.end));
+      setBucketAnchor(bucket);
+      return;
+    }
+
     if (!periodFrom || (periodFrom && periodTo)) {
       onChange(monthLabel, '');
       return;
@@ -60,16 +221,45 @@ export const PeriodRangePicker: React.FC<PeriodRangePickerProps> = ({
     }
   };
 
+  const handleWeekClick = (weekLabel: string) => {
+    if (!onWeeksChange) return;
+    const allWeeks = getGrainPeriods('week');
+    const clickedIdx = allWeeks.indexOf(weekLabel);
+    if (clickedIdx < 0) return;
+
+    if (!weekAnchor || weekAnchor === weekLabel) {
+      onWeeksChange([weekLabel]);
+      setWeekAnchor(weekAnchor === weekLabel ? null : weekLabel);
+      return;
+    }
+    const anchorIdx = allWeeks.indexOf(weekAnchor);
+    if (anchorIdx < 0) {
+      onWeeksChange([weekLabel]);
+      setWeekAnchor(weekLabel);
+      return;
+    }
+    const lo = Math.min(anchorIdx, clickedIdx);
+    const hi = Math.max(anchorIdx, clickedIdx);
+    const rangeWeeks = allWeeks.slice(lo, hi + 1).filter((w) => !isPeriodActualized(w, 'week').actualized);
+    onWeeksChange(rangeWeeks.length > 0 ? rangeWeeks : [weekLabel]);
+    setWeekAnchor(null);
+  };
+
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5">
         <label className="text-[11px] font-semibold text-text-secondary uppercase tracking-wider">
           {label}
         </label>
-        {(periodFrom || periodTo) && (
+        {(periodFrom || periodTo || selectedWeeks.length > 0) && (
           <button
             type="button"
-            onClick={() => onChange('', '')}
+            onClick={() => {
+              setBucketAnchor(null);
+              setWeekAnchor(null);
+              onChange('', '');
+              onWeeksChange?.([]);
+            }}
             className="text-[10px] font-medium text-primary-700 hover:underline cursor-pointer"
           >
             {clearLabel}
@@ -82,7 +272,7 @@ export const PeriodRangePicker: React.FC<PeriodRangePickerProps> = ({
             type="button"
             disabled={calendarYear <= minYear}
             onClick={() => setCalendarYear((y) => Math.max(minYear, y - 1))}
-            aria-label="Previous year"
+            aria-label={prevYearLabel}
             className="p-1 rounded hover:bg-bg-subtle text-text-secondary disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
@@ -92,23 +282,34 @@ export const PeriodRangePicker: React.FC<PeriodRangePickerProps> = ({
             type="button"
             disabled={calendarYear >= maxYear}
             onClick={() => setCalendarYear((y) => Math.min(maxYear, y + 1))}
-            aria-label="Next year"
+            aria-label={nextYearLabel}
             className="p-1 rounded hover:bg-bg-subtle text-text-secondary disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
           >
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
-        <div className="grid grid-cols-4 gap-1">
+        <div className="grid grid-cols-3 sm:grid-cols-4 gap-1">
           {MONTHS.map((m) => {
             const monthLabel = `${m} ${calendarYear}`;
             const act = isPeriodActualized(monthLabel, 'month');
             const mNum = parseMonthToNum(monthLabel);
+            const bucket = isCoarseGrain && mNum !== null ? getBucketBounds(mNum, grain) : null;
+            const bucketDisabled = bucket ? isBucketActualized(bucket.start, bucket.end) : false;
+            const isDisabled = act.actualized || bucketDisabled;
+            const tooltip = act.actualized
+              ? act.tooltip
+              : bucketDisabled
+                ? actualizedBucketTooltip
+                : monthLabel;
+            const isSelected =
+              mNum !== null && loNum !== null && hiNum !== null && mNum >= loNum && mNum <= hiNum;
             const isEdge =
               mNum !== null &&
               loNum !== null &&
               hiNum !== null &&
-              (mNum === loNum || mNum === hiNum);
+              (isCoarseGrain ? isSelected : mNum === loNum || mNum === hiNum);
             const isInRange =
+              !isCoarseGrain &&
               mNum !== null &&
               loNum !== null &&
               hiNum !== null &&
@@ -119,11 +320,12 @@ export const PeriodRangePicker: React.FC<PeriodRangePickerProps> = ({
               <button
                 key={monthLabel}
                 type="button"
-                disabled={act.actualized}
-                title={act.actualized ? act.tooltip : monthLabel}
+                disabled={isDisabled}
+                title={tooltip}
+                aria-pressed={isSelected}
                 onClick={() => handleMonthClick(monthLabel)}
-                className={`py-1 text-[11px] rounded transition-colors ${
-                  act.actualized
+                className={`py-1.5 sm:py-1 text-[11px] rounded transition-colors ${
+                  isDisabled
                     ? 'opacity-35 text-text-secondary bg-bg-subtle cursor-not-allowed'
                     : isEdge
                       ? 'bg-primary-700 text-white font-semibold cursor-pointer'
@@ -137,6 +339,50 @@ export const PeriodRangePicker: React.FC<PeriodRangePickerProps> = ({
             );
           })}
         </div>
+
+        {grain === 'week' && (
+          <div className="pt-2 border-t border-border space-y-1.5">
+            <p className="text-[10px] font-semibold text-text-secondary uppercase tracking-wider">
+              {weeksHeading}
+            </p>
+            {availableWeeks.length === 0 ? (
+              <p className="text-[11px] text-text-secondary">{noWeeksLabel}</p>
+            ) : (
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-1 max-h-32 overflow-y-auto">
+                {availableWeeks.map((w) => {
+                  const wAct = isPeriodActualized(w, 'week');
+                  const isWSelected = selectedWeekSet.has(w);
+                  const shortLabel = w.split(' ')[0];
+                  return (
+                    <button
+                      key={w}
+                      type="button"
+                      disabled={wAct.actualized}
+                      title={wAct.actualized ? wAct.tooltip : w}
+                      aria-pressed={isWSelected}
+                      onClick={() => handleWeekClick(w)}
+                      className={`py-1.5 sm:py-1 px-1 text-[11px] rounded transition-colors tabular-nums ${
+                        wAct.actualized
+                          ? 'opacity-35 text-text-secondary bg-bg-subtle cursor-not-allowed'
+                          : isWSelected
+                            ? 'bg-primary-700 text-white font-semibold cursor-pointer'
+                            : 'bg-surface text-text-primary border border-border hover:border-primary-700 hover:bg-primary-50 cursor-pointer'
+                      }`}
+                    >
+                      {shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {summaryText && (
+          <p className="pt-1.5 border-t border-border text-[11px] font-medium text-text-primary">
+            {summaryText}
+          </p>
+        )}
       </div>
     </div>
   );

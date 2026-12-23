@@ -15,7 +15,14 @@ import {
 import { formatCompactNumber } from '../../utils/formatters';
 import { HierarchyTreePicker } from '../filters/HierarchyTreePicker';
 import { FilterSelect } from '../filters/FilterSelect';
-import { PeriodRangePicker } from '../scenarios/ActivityFilterBar';
+import {
+  PeriodRangePicker,
+  formatPeriodSummary,
+  getBucketBounds,
+  getWeeksForMonthRange,
+  isBucketActualized,
+  numToMonthLabel,
+} from '../scenarios/ActivityFilterBar';
 import { parseMonthToNum } from '../scenarios/activityHelpers';
 
 const TIME_VIEW_OPTIONS = ['year', 'half', 'quarter', 'month', 'week'] as const;
@@ -42,11 +49,87 @@ function getOverlappingPeriods(fromMonth: string, toMonth: string, grain: TimeGr
   });
 }
 
-function isTimeGrainDisabled(fromMonth: string, toMonth: string, grain: TimeGrain): boolean {
-  if (!fromMonth) return false;
-  const overlapping = getOverlappingPeriods(fromMonth, toMonth || fromMonth, grain);
-  if (overlapping.length === 0) return true;
-  return overlapping.some((p) => isPeriodActualized(p, grain).actualized);
+function hasAnyForecastBucket(grain: TimeGrain): boolean {
+  return getGrainPeriods(grain).some((p) => !isPeriodActualized(p, grain).actualized);
+}
+
+function snapRangeToGrain(
+  fromMonth: string,
+  toMonth: string,
+  grain: TimeGrain
+): { from: string; to: string; weeks: string[] } {
+  if (!fromMonth) return { from: '', to: '', weeks: [] };
+  const fromNum = monthLabelToNum(fromMonth);
+  const toNum = monthLabelToNum(toMonth || fromMonth);
+  if (fromNum === null || toNum === null) return { from: '', to: '', weeks: [] };
+  const lo = Math.min(fromNum, toNum);
+  const hi = Math.max(fromNum, toNum);
+
+  if (grain === 'week') {
+    const normFrom = numToMonthLabel(lo);
+    const normTo = lo === hi ? '' : numToMonthLabel(hi);
+    const validWeeks = getWeeksForMonthRange(normFrom, normTo || normFrom).filter(
+      (w) => !isPeriodActualized(w, 'week').actualized
+    );
+    return { from: normFrom, to: normTo, weeks: validWeeks };
+  }
+
+  if (grain === 'month') {
+    let firstValid: number | null = null;
+    let lastValid: number | null = null;
+    for (let n = lo; n <= hi; n += 1) {
+      if (!isPeriodActualized(numToMonthLabel(n), 'month').actualized) {
+        if (firstValid === null) firstValid = n;
+        lastValid = n;
+      }
+    }
+    if (firstValid === null || lastValid === null) return { from: '', to: '', weeks: [] };
+    return {
+      from: numToMonthLabel(firstValid),
+      to: firstValid === lastValid ? '' : numToMonthLabel(lastValid),
+      weeks: [],
+    };
+  }
+
+  // Coarse grains: quarter, half, year
+  const bStart = getBucketBounds(lo, grain).start;
+  const bEnd = getBucketBounds(hi, grain).end;
+  if (!isBucketActualized(bStart, bEnd)) {
+    return { from: numToMonthLabel(bStart), to: numToMonthLabel(bEnd), weeks: [] };
+  }
+
+  const bucketStep = grain === 'year' ? 12 : grain === 'half' ? 6 : 3;
+  const validInSpan: Array<{ start: number; end: number }> = [];
+  for (let s = bStart; s <= bEnd; s += bucketStep) {
+    const e = s + bucketStep - 1;
+    if (!isBucketActualized(s, e)) validInSpan.push({ start: s, end: e });
+  }
+  if (validInSpan.length > 0) {
+    return {
+      from: numToMonthLabel(validInSpan[0].start),
+      to: numToMonthLabel(validInSpan[validInSpan.length - 1].end),
+      weeks: [],
+    };
+  }
+
+  // Nearest valid forecast bucket in the data range
+  const candidates = getGrainPeriods(grain)
+    .map((p) => {
+      const s = monthLabelToNum(periodToMonthYear(p, 'start'));
+      const e = monthLabelToNum(periodToMonthYear(p, 'end'));
+      return s !== null && e !== null && !isBucketActualized(s, e) ? { start: s, end: e } : null;
+    })
+    .filter((b): b is { start: number; end: number } => b !== null);
+
+  if (candidates.length === 0) return { from: '', to: '', weeks: [] };
+
+  const targetMid = (lo + hi) / 2;
+  candidates.sort((a, b) => Math.abs((a.start + a.end) / 2 - targetMid) - Math.abs((b.start + b.end) / 2 - targetMid));
+  return {
+    from: numToMonthLabel(candidates[0].start),
+    to: numToMonthLabel(candidates[0].end),
+    weeks: [],
+  };
 }
 
 interface ActivityDetailsModalProps {
@@ -89,6 +172,7 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
   const [selectedApgs, setSelectedApgs] = useState<string[]>([]);
   const [periodFrom, setPeriodFrom] = useState('');
   const [periodTo, setPeriodTo] = useState('');
+  const [selectedWeeks, setSelectedWeeks] = useState<string[]>([]);
   const [selectedTimeGrain, setSelectedTimeGrain] = useState<TimeGrain>(timeGrain);
 
   // Change % and R/O fields
@@ -135,31 +219,27 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
         ? ''
         : clipped.clippedTo
       : '';
-    setPeriodFrom(initFrom);
-    setPeriodTo(initTo);
-
-    const nextGrain =
-      initFrom && isTimeGrainDisabled(initFrom, initTo || initFrom, timeGrain)
-        ? 'month'
-        : timeGrain;
+    const nextGrain = hasAnyForecastBucket(timeGrain) ? timeGrain : 'month';
+    const snapped = snapRangeToGrain(initFrom, initTo, nextGrain);
     setSelectedTimeGrain(nextGrain);
+    setPeriodFrom(snapped.from);
+    setPeriodTo(snapped.to);
+    setSelectedWeeks(snapped.weeks);
   }, [isOpen, initialKind]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-fallback to 'month' if selected range makes current grain invalid
-  useEffect(() => {
-    if (!isOpen || !periodFrom) return;
-    if (isTimeGrainDisabled(periodFrom, periodTo || periodFrom, selectedTimeGrain)) {
-      if (!isTimeGrainDisabled(periodFrom, periodTo || periodFrom, 'month')) {
-        setSelectedTimeGrain('month');
-      }
-    }
-  }, [isOpen, periodFrom, periodTo, selectedTimeGrain]);
-
   const effectiveScopePeriods = useMemo(() => {
+    if (selectedTimeGrain === 'week' && selectedWeeks.length > 0) {
+      return selectedWeeks.filter((w) => !isPeriodActualized(w, 'week').actualized);
+    }
     if (!periodFrom) return [];
     const overlapping = getOverlappingPeriods(periodFrom, periodTo || periodFrom, selectedTimeGrain);
     return overlapping.filter((p) => !isPeriodActualized(p, selectedTimeGrain).actualized);
-  }, [periodFrom, periodTo, selectedTimeGrain]);
+  }, [periodFrom, periodTo, selectedTimeGrain, selectedWeeks]);
+
+  const periodSummary = useMemo(
+    () => formatPeriodSummary(periodFrom, periodTo, selectedTimeGrain, selectedWeeks),
+    [periodFrom, periodTo, selectedTimeGrain, selectedWeeks]
+  );
 
   const effectiveNodeIds = useMemo(() => {
     if (selectedNodeIds.length > 0) return selectedNodeIds;
@@ -488,26 +568,13 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
                 allLabel={l.allApgs}
               />
 
-              <PeriodRangePicker
-                label={l.periodLabel}
-                periodFrom={periodFrom}
-                periodTo={periodTo}
-                clearLabel={l.periodClear}
-                onChange={(from, to) => {
-                  setPeriodFrom(from);
-                  setPeriodTo(to);
-                  if (periodError) setPeriodError(null);
-                }}
-              />
-              {periodError && <p className="text-xs text-negative -mt-2">{periodError}</p>}
-
               <div>
                 <label className="block text-[11px] font-semibold text-text-secondary uppercase tracking-wider mb-1.5">
                   {l.timeViewLabel}
                 </label>
-                <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label={l.timeViewLabel}>
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1" role="radiogroup" aria-label={l.timeViewLabel}>
                   {TIME_VIEW_OPTIONS.map((g) => {
-                    const disabled = isTimeGrainDisabled(periodFrom, periodTo || periodFrom, g);
+                    const disabled = !hasAnyForecastBucket(g);
                     const active = selectedTimeGrain === g && !disabled;
                     return (
                       <button
@@ -517,7 +584,15 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
                         aria-checked={active}
                         disabled={disabled}
                         title={disabled ? l.timeViewActualizedTooltip : l.timeViewOptions[g]}
-                        onClick={() => setSelectedTimeGrain(g)}
+                        onClick={() => {
+                          if (g === selectedTimeGrain) return;
+                          const snapped = snapRangeToGrain(periodFrom, periodTo, g);
+                          setSelectedTimeGrain(g);
+                          setPeriodFrom(snapped.from);
+                          setPeriodTo(snapped.to);
+                          setSelectedWeeks(snapped.weeks);
+                          if (periodError) setPeriodError(null);
+                        }}
                         className={`py-1.5 px-1 text-[11px] font-medium rounded-card border transition-colors ${
                           disabled
                             ? 'opacity-35 bg-bg-subtle text-text-secondary border-border cursor-not-allowed'
@@ -532,6 +607,39 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
                   })}
                 </div>
               </div>
+
+              <PeriodRangePicker
+                label={l.periodLabel}
+                periodFrom={periodFrom}
+                periodTo={periodTo}
+                grain={selectedTimeGrain}
+                selectedWeeks={selectedWeeks}
+                onWeeksChange={(weeks) => {
+                  setSelectedWeeks(weeks);
+                  if (periodError) setPeriodError(null);
+                }}
+                summaryText={periodSummary}
+                clearLabel={l.periodClear}
+                prevYearLabel={l.periodPrevYear}
+                nextYearLabel={l.periodNextYear}
+                weeksHeading={l.periodWeeksHeading}
+                noWeeksLabel={l.periodNoWeeks}
+                actualizedBucketTooltip={l.periodActualizedBucketTooltip}
+                onChange={(from, to) => {
+                  setPeriodFrom(from);
+                  setPeriodTo(to);
+                  if (selectedTimeGrain === 'week') {
+                    const nextWeeks = from
+                      ? getWeeksForMonthRange(from, to || from).filter(
+                          (w) => !isPeriodActualized(w, 'week').actualized
+                        )
+                      : [];
+                    setSelectedWeeks(nextWeeks);
+                  }
+                  if (periodError) setPeriodError(null);
+                }}
+              />
+              {periodError && <p className="text-xs text-negative -mt-2">{periodError}</p>}
             </div>
 
             {/* R/O specific fields: Type & Likelihood */}
