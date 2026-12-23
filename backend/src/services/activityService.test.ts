@@ -393,6 +393,136 @@ async function runTests() {
     `Planning table total change (${postFgTotalTa - preFgTotalTa}) must equal rounded confirm dialog total (${Math.round(confirmDialogTotal)})`
   );
 
+  // 7. Persisting leafDeltas + view metadata, versioning on edit, old-item fallback, and quarter->month pro-rata
+  console.log('7. Testing leafDeltas persistence, versioning, fallback, and quarter->month pro-rata...');
+  const rtScope = {
+    productLevel: 3 as const,
+    nodeIds: ['br_dove'],
+    apgs: ['Modern Trade'],
+    timeGrain: 'month' as const,
+    monthRange: { from: 'Nov 26', to: 'Dec 26' },
+  };
+  const rtHeadlineUplift = {
+    mode: 'pct' as const,
+    sameInAllPeriods: false,
+    byPeriod: { 'Nov 26': 15, 'Dec 26': 15 },
+    byRow: {},
+  };
+  const basePreview = await activityService.previewActivity(
+    { scope: rtScope, inputLevel: 3, uplift: rtHeadlineUplift, measure: 'units' },
+    TEST_USER.id
+  );
+  const seedItems = basePreview.leafSeed!.items;
+  assert.ok(seedItems.length >= 2, 'Expected >= 2 leaf items for br_dove Modern Trade');
+  const [it0, it1] = seedItems;
+  const v1LeafDeltas = seedItems.map((it, idx) => {
+    const novBase = it.baseByMonth['Nov 26'] || 0;
+    const decBase = it.baseByMonth['Dec 26'] || 0;
+    const novPct = idx === 0 ? 5 : idx === 1 ? 17 : 15;
+    const decPct = idx === 0 ? 14 : 15;
+    return [
+      { fuId: it.fuId, apg: it.apg, period: 'Nov 26', grain: 'month', deltaUnits: novBase * (novPct / 100) },
+      { fuId: it.fuId, apg: it.apg, period: 'Dec 26', grain: 'month', deltaUnits: decBase * (decPct / 100) },
+    ];
+  }).flat();
+
+  const savedV1 = await activityService.createActivity(TEST_USER, {
+    kind: 'adjustment',
+    name: 'RO Headline 15% Custom',
+    scope: rtScope,
+    inputLevel: 5,
+    viewTimeGrain: 'month',
+    viewProductLevel: 5,
+    uplift: rtHeadlineUplift,
+    leafDeltas: v1LeafDeltas,
+    likelihood: 60,
+    measure: 'units',
+    acknowledgeWarnings: true,
+  });
+  assert.strictEqual(savedV1.viewTimeGrain, 'month');
+  assert.strictEqual(savedV1.viewProductLevel, 5);
+  assert.strictEqual(savedV1.likelihood, 60);
+  assert.ok(Array.isArray(savedV1.leafDeltas) && savedV1.leafDeltas.length === v1LeafDeltas.length, 'leafDeltas must be persisted on Activity');
+
+  // Edit preview with saved leafDeltas restores 5/14/17, NOT headline 15%
+  const editPreview = await activityService.previewActivity(
+    {
+      scope: savedV1.scope,
+      inputLevel: savedV1.inputLevel,
+      uplift: savedV1.uplift,
+      leafDeltas: savedV1.leafDeltas,
+      measure: 'units',
+      editingActivityId: savedV1.id,
+    },
+    TEST_USER.id
+  );
+  const e0 = editPreview.leafSeed!.items.find((x) => x.fuId === it0.fuId && x.apg === it0.apg)!;
+  const e1 = editPreview.leafSeed!.items.find((x) => x.fuId === it1.fuId && x.apg === it1.apg)!;
+  assert.ok(Math.abs((e0.deltaByMonth['Nov 26'] / e0.baseByMonth['Nov 26']) * 100 - 5) < 1e-6, 'it0 Nov must be 5%');
+  assert.ok(Math.abs((e0.deltaByMonth['Dec 26'] / e0.baseByMonth['Dec 26']) * 100 - 14) < 1e-6, 'it0 Dec must be 14%');
+  assert.ok(Math.abs((e1.deltaByMonth['Nov 26'] / e1.baseByMonth['Nov 26']) * 100 - 17) < 1e-6, 'it1 Nov must be 17%');
+
+  // Saving an edit creates v2 while keeping v1 snapshot with old leafDeltas intact
+  const v2LeafDeltas = v1LeafDeltas.map((d) => ({ ...d, deltaUnits: d.deltaUnits * 2 }));
+  const savedV2 = await activityService.updateActivity(savedV1.id, TEST_USER, {
+    kind: 'adjustment',
+    name: 'RO Headline 15% Custom',
+    scope: savedV1.scope,
+    inputLevel: 5,
+    viewTimeGrain: 'quarter',
+    viewProductLevel: 4,
+    uplift: { ...rtHeadlineUplift, mode: 'abs' },
+    leafDeltas: v2LeafDeltas,
+    likelihood: 80,
+    measure: 'units',
+    acknowledgeWarnings: true,
+  });
+  assert.strictEqual(savedV2.version, 2);
+  assert.strictEqual(savedV2.versions.length, 2);
+  assert.strictEqual(savedV2.versions[0].version, 1);
+  assert.strictEqual(savedV2.versions[0].likelihood, 60);
+  assert.strictEqual(savedV2.versions[0].leafDeltas![0].deltaUnits, v1LeafDeltas[0].deltaUnits);
+  assert.strictEqual(savedV2.versions[1].version, 2);
+  assert.strictEqual(savedV2.versions[1].viewTimeGrain, 'quarter');
+  assert.strictEqual(savedV2.versions[1].viewProductLevel, 4);
+  assert.strictEqual(savedV2.versions[1].likelihood, 80);
+
+  // Old item without leafDeltas still rebuilds from headline 15%
+  const fallbackPreview = await activityService.previewActivity(
+    { scope: rtScope, inputLevel: 3, uplift: rtHeadlineUplift, measure: 'units' },
+    TEST_USER.id
+  );
+  const f0 = fallbackPreview.leafSeed!.items.find((x) => x.fuId === it0.fuId && x.apg === it0.apg)!;
+  assert.ok(Math.abs((f0.deltaByMonth['Nov 26'] / f0.baseByMonth['Nov 26']) * 100 - 15) < 1e-6, 'Legacy item without leafDeltas must rebuild from headline 15%');
+
+  // Quarter-grain leafDeltas expands pro-rata across non-actualized months
+  const qScope = {
+    productLevel: 3 as const,
+    nodeIds: ['br_dove'],
+    apgs: ['Modern Trade'],
+    timeGrain: 'quarter' as const,
+    monthRange: { from: 'Q1 27', to: 'Q1 27' },
+  };
+  const qPreview = await activityService.previewActivity(
+    {
+      scope: qScope,
+      inputLevel: 5,
+      uplift: { mode: 'abs', sameInAllPeriods: true, byPeriod: {} },
+      leafDeltas: [{ fuId: it0.fuId, apg: it0.apg, period: 'Q1 27', grain: 'quarter', deltaUnits: 300 }],
+      measure: 'units',
+    },
+    TEST_USER.id
+  );
+  const qItem = qPreview.leafSeed!.items.find((x) => x.fuId === it0.fuId && x.apg === it0.apg)!;
+  const editableQMonths = qPreview.leafSeed!.months.filter((m) => !qPreview.leafSeed!.isActualByMonth[m]);
+  const qBaseSum = editableQMonths.reduce((s, m) => s + (qItem.baseByMonth[m] || 0), 0);
+  const qDeltaSum = editableQMonths.reduce((s, m) => s + (qItem.deltaByMonth[m] || 0), 0);
+  assert.ok(Math.abs(qDeltaSum - 300) < 1e-6, 'Quarter delta must sum to 300 across editable months');
+  for (const m of editableQMonths) {
+    const expected = qBaseSum > 0 ? 300 * ((qItem.baseByMonth[m] || 0) / qBaseSum) : 300 / editableQMonths.length;
+    assert.ok(Math.abs((qItem.deltaByMonth[m] || 0) - expected) < 1e-6, `Month ${m} must receive quarter delta pro-rata`);
+  }
+
   clearUserActivities();
   console.log('✓ All activity & adjustment disaggregation, reconciliation, grain, bridge, and overlap tests passed!');
 }

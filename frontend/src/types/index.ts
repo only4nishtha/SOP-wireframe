@@ -775,8 +775,11 @@ export interface ActivityVersionSnapshot {
   notes: string;
   scope: ActivityScope;
   inputLevel: ProductLevelNum;
+  viewTimeGrain?: TimeGrain;
+  viewProductLevel?: ProductLevelNum;
   uplift: ActivityUplift;
   overrides: ActivityOverride[];
+  leafDeltas?: ActivityLeafDeltaDto[];
   likelihood?: number;
 }
 
@@ -789,8 +792,11 @@ export interface Activity {
   ownerUserId: string;
   scope: ActivityScope;
   inputLevel: ProductLevelNum;
+  viewTimeGrain?: TimeGrain;
+  viewProductLevel?: ProductLevelNum;
   uplift: ActivityUplift;
   overrides: ActivityOverride[];
+  leafDeltas?: ActivityLeafDeltaDto[];
   enabled: boolean;
   status: string;
   version: number;
@@ -923,6 +929,8 @@ export interface CreateActivityDto {
   notes?: string;
   scope: ActivityScope;
   inputLevel?: ProductLevelNum;
+  viewTimeGrain?: TimeGrain;
+  viewProductLevel?: ProductLevelNum;
   uplift: ActivityUplift;
   overrides?: ActivityOverride[];
   leafDeltas?: ActivityLeafDeltaDto[];
@@ -953,8 +961,11 @@ export interface ActivityDraft {
   notes: string;
   scope: ActivityScope | null;
   inputLevel: ProductLevelNum | null;
+  viewTimeGrain?: TimeGrain;
+  viewProductLevel?: ProductLevelNum;
   uplift: ActivityUplift;
   overrides: ActivityOverride[];
+  leafDeltas?: ActivityLeafDeltaDto[];
   likelihood?: number;
 }
 

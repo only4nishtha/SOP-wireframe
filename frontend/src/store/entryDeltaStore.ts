@@ -694,6 +694,77 @@ export function buildLeafDeltasPayload(state: EntryDeltaSnapshot): ActivityLeafD
   return out;
 }
 
+/**
+ * Rebuild a seed's deltaByMonth map from a persisted per-cell delta map (`leafDeltas`).
+ * Supports canonical monthly deltas directly and expands coarse-grain (quarter/half/year)
+ * deltas across non-actualized months pro-rata to base (equal split when base is 0).
+ */
+export function applyLeafDeltasToSeed(
+  seed: ActivityLeafSeed,
+  leafDeltas: ActivityLeafDeltaDto[]
+): ActivityLeafSeed {
+  const deltaByKeyMonth = new Map<string, Record<string, number>>();
+  for (const it of seed.items) {
+    const zero: Record<string, number> = {};
+    for (const m of seed.months) zero[m] = 0;
+    deltaByKeyMonth.set(`${it.fuId}__${it.apg}`, zero);
+  }
+  const baseByKeyMonth = new Map<string, Record<string, number>>();
+  for (const it of seed.items) {
+    baseByKeyMonth.set(`${it.fuId}__${it.apg}`, it.baseByMonth);
+  }
+
+  for (const ld of leafDeltas) {
+    const dVal = Number(ld.deltaUnits) || 0;
+    if (Math.abs(dVal) <= EPS) continue;
+    const itemKey = `${ld.fuId}__${ld.apg}`;
+    const dMap = deltaByKeyMonth.get(itemKey);
+    if (!dMap) continue;
+
+    if (ld.period in dMap) {
+      if (!seed.isActualByMonth[ld.period]) {
+        dMap[ld.period] = (dMap[ld.period] || 0) + dVal;
+      }
+      continue;
+    }
+
+    const grain: TimeGrain =
+      ld.grain === 'quarter' || ld.grain === 'half' || ld.grain === 'year'
+        ? ld.grain
+        : /^Q[1-4]\s/i.test(ld.period)
+          ? 'quarter'
+          : /^H[12]\s/i.test(ld.period)
+            ? 'half'
+            : /^FY\s?\d/i.test(ld.period)
+              ? 'year'
+              : 'month';
+    if (grain === 'month') continue;
+
+    const targetMonths = seed.months.filter(
+      (m) => !seed.isActualByMonth[m] && getCoarsePeriodLabel(m, grain) === ld.period
+    );
+    if (targetMonths.length === 0) continue;
+
+    const bMap = baseByKeyMonth.get(itemKey) || {};
+    const baseSum = targetMonths.reduce((s, m) => s + Math.max(0, bMap[m] || 0), 0);
+    let assigned = 0;
+    targetMonths.forEach((m, idx) => {
+      const share = baseSum > PROP_EPS ? Math.max(0, bMap[m] || 0) / baseSum : 1 / targetMonths.length;
+      const part = idx === targetMonths.length - 1 ? dVal - assigned : dVal * share;
+      assigned += part;
+      dMap[m] = (dMap[m] || 0) + part;
+    });
+  }
+
+  return {
+    ...seed,
+    items: seed.items.map((it) => ({
+      ...it,
+      deltaByMonth: deltaByKeyMonth.get(`${it.fuId}__${it.apg}`) || {},
+    })),
+  };
+}
+
 /** Convert an ActivityLeafSeed from backend preview into an initial store snapshot. */
 export function snapshotFromLeafSeed(params: {
   sessionKey: string;

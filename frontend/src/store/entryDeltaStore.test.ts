@@ -3,6 +3,7 @@ import { computeEntryMath } from '@shared/activityDisaggregation';
 import { ActivityLeafSeed } from '../types';
 import {
   aggregateEntryRows,
+  applyLeafDeltasToSeed,
   buildLeafDeltasPayload,
   buildPreviewFuLines,
   cellKey,
@@ -307,5 +308,181 @@ describe('entryDeltaStore (single source of truth)', () => {
     useEntryDeltaStore.getState().clearSession();
     expect(useEntryDeltaStore.getState().sessionKey).toBeNull();
     expect(Object.keys(useEntryDeltaStore.getState().deltaByCell)).toHaveLength(0);
+  });
+
+  it('save/edit round-trip: 15% entry with 3 cells edited to 5/14/17 restores exact cells, group/brand aggregate, and Total chip === confirm dialog', () => {
+    const seed = makeSeed();
+    useEntryDeltaStore.getState().initSession({
+      sessionKey: 'rt-create',
+      seed,
+      mode: 'pct',
+      sameInAllPeriods: true,
+    });
+
+    // Initial headline 15% on both units across editable periods
+    for (const fuId of ['fu_1', 'fu_2']) {
+      useEntryDeltaStore.getState().commitRowUniform({
+        level: 5,
+        nodeId: fuId,
+        apg: 'Modern Trade',
+        grain: 'month',
+        typed: 15,
+        measure: 'units',
+        currency: 'INR',
+      });
+    }
+
+    // Edit 3 cells to 5%, 14%, 17% (leave fu_2 Dec 26 at 15%)
+    useEntryDeltaStore.getState().setSameInAllPeriods(false);
+    useEntryDeltaStore.getState().commitCell({
+      level: 5,
+      nodeId: 'fu_1',
+      apg: 'Modern Trade',
+      period: 'Nov 26',
+      grain: 'month',
+      typed: 5,
+      measure: 'units',
+      currency: 'INR',
+    });
+    useEntryDeltaStore.getState().commitCell({
+      level: 5,
+      nodeId: 'fu_1',
+      apg: 'Modern Trade',
+      period: 'Dec 26',
+      grain: 'month',
+      typed: 14,
+      measure: 'units',
+      currency: 'INR',
+    });
+    useEntryDeltaStore.getState().commitCell({
+      level: 5,
+      nodeId: 'fu_2',
+      apg: 'Modern Trade',
+      period: 'Nov 26',
+      grain: 'month',
+      typed: 17,
+      measure: 'units',
+      currency: 'INR',
+    });
+
+    // Persist delta map (headline uplift stays 15%, only a label)
+    const savedLeafDeltas = buildLeafDeltasPayload(useEntryDeltaStore.getState());
+    const expectedTotalDelta = 60 * 0.05 + 100 * 0.14 + 40 * 0.17 + 100 * 0.15; // 3 + 14 + 6.8 + 15 = 38.8
+    expect(savedLeafDeltas.reduce((s, d) => s + d.deltaUnits, 0)).toBeCloseTo(expectedTotalDelta, 9);
+
+    // Close and reopen in Edit from saved leafDeltas (NOT headline 15%)
+    useEntryDeltaStore.getState().clearSession();
+    const rebuiltSeed = applyLeafDeltasToSeed(makeSeed(), savedLeafDeltas);
+    useEntryDeltaStore.getState().initSession({
+      sessionKey: 'rt-edit::v1',
+      seed: rebuiltSeed,
+      mode: 'pct',
+      sameInAllPeriods: false,
+    });
+
+    const cur = useEntryDeltaStore.getState();
+    expect(cur.deltaByCell[cellKey('fu_1', 'Modern Trade', 'Oct 26')]).toBe(0);
+    expect(cur.deltaByCell[cellKey('fu_1', 'Modern Trade', 'Nov 26')]).toBeCloseTo(3, 9);
+    expect(cur.deltaByCell[cellKey('fu_1', 'Modern Trade', 'Dec 26')]).toBeCloseTo(14, 9);
+    expect(cur.deltaByCell[cellKey('fu_2', 'Modern Trade', 'Nov 26')]).toBeCloseTo(6.8, 9);
+    expect(cur.deltaByCell[cellKey('fu_2', 'Modern Trade', 'Dec 26')]).toBeCloseTo(15, 9);
+
+    // Verify exact cell values (5/14/17/15) + aggregates at Group (4) & Brand (3) across all 3 modes
+    for (const mode of ['pct', 'abs', 'new_value'] as const) {
+      useEntryDeltaStore.getState().setMode(mode);
+      const state = useEntryDeltaStore.getState();
+
+      const unitAgg = aggregateEntryRows(state, { level: 5, grain: 'month', measure: 'units', currency: 'INR' });
+      const fu1 = unitAgg.rows.find((r) => r.nodeId === 'fu_1')!;
+      const fu2 = unitAgg.rows.find((r) => r.nodeId === 'fu_2')!;
+      expect(computeEntryMath({ mode, base: fu1.baseByPeriod['Nov 26'], delta: fu1.deltaByPeriod['Nov 26'] }).deltaPct).toBeCloseTo(5, 9);
+      expect(computeEntryMath({ mode, base: fu1.baseByPeriod['Dec 26'], delta: fu1.deltaByPeriod['Dec 26'] }).deltaPct).toBeCloseTo(14, 9);
+      expect(computeEntryMath({ mode, base: fu2.baseByPeriod['Nov 26'], delta: fu2.deltaByPeriod['Nov 26'] }).deltaPct).toBeCloseTo(17, 9);
+      expect(computeEntryMath({ mode, base: fu2.baseByPeriod['Dec 26'], delta: fu2.deltaByPeriod['Dec 26'] }).deltaPct).toBeCloseTo(15, 9);
+
+      for (const aggLevel of [4, 3] as const) {
+        const agg = aggregateEntryRows(state, { level: aggLevel, grain: 'month', measure: 'units', currency: 'INR' });
+        expect(agg.rows).toHaveLength(1);
+        expect(agg.rows[0].deltaByPeriod['Nov 26']).toBeCloseTo(9.8, 9);
+        expect(agg.rows[0].deltaByPeriod['Dec 26']).toBeCloseTo(29, 9);
+        expect(agg.totalDelta).toBeCloseTo(expectedTotalDelta, 9);
+
+        // Total chip math === Confirm dialog math (sum over non-actualized periods)
+        const totalChipMath = computeEntryMath({ mode, base: agg.totalBase, delta: agg.totalDelta });
+        const editablePeriods = agg.periods.filter((p) => !agg.isActualByPeriod[p]);
+        const confirmBase = agg.rows.reduce((s, r) => s + editablePeriods.reduce((ps, p) => ps + r.baseByPeriod[p], 0), 0);
+        const confirmDelta = agg.rows.reduce((s, r) => s + editablePeriods.reduce((ps, p) => ps + r.deltaByPeriod[p], 0), 0);
+        const confirmMath = computeEntryMath({ mode, base: confirmBase, delta: confirmDelta });
+        expect(totalChipMath.delta).toBeCloseTo(confirmMath.delta, 9);
+        expect(totalChipMath.deltaPct).toBeCloseTo(confirmMath.deltaPct!, 9);
+        expect(totalChipMath.display.deltaPctText).toBe(confirmMath.display.deltaPctText);
+      }
+    }
+  });
+
+  it('save in Quarter view and edit in Month view carries quarter delta pro-rata across non-actualized months', () => {
+    const seed = makeSeed();
+    useEntryDeltaStore.getState().initSession({
+      sessionKey: 'qtr-create',
+      seed,
+      mode: 'abs',
+      sameInAllPeriods: false,
+    });
+
+    // Enter +80 at Group level in Q4 26 (non-actualized months: Nov 26 base 100, Dec 26 base 200 -> 1/3 and 2/3)
+    useEntryDeltaStore.getState().commitCell({
+      level: 4,
+      nodeId: 'fg_1',
+      apg: 'Modern Trade',
+      period: 'Q4 26',
+      grain: 'quarter',
+      typed: 90,
+      measure: 'units',
+      currency: 'INR',
+    });
+
+    const savedMonthly = buildLeafDeltasPayload(useEntryDeltaStore.getState());
+    useEntryDeltaStore.getState().clearSession();
+
+    // Edit in Month view from saved monthly map
+    const rebuiltFromMonthly = applyLeafDeltasToSeed(makeSeed(), savedMonthly);
+    useEntryDeltaStore.getState().initSession({
+      sessionKey: 'qtr-edit-month-1',
+      seed: rebuiltFromMonthly,
+      mode: 'abs',
+      sameInAllPeriods: false,
+    });
+    const mAgg1 = aggregateEntryRows(useEntryDeltaStore.getState(), {
+      level: 4,
+      grain: 'month',
+      measure: 'units',
+      currency: 'INR',
+    });
+    expect(mAgg1.rows[0].deltaByPeriod['Oct 26']).toBe(0); // actualized
+    expect(mAgg1.rows[0].deltaByPeriod['Nov 26']).toBeCloseTo(30, 9); // 100/300 * 90
+    expect(mAgg1.rows[0].deltaByPeriod['Dec 26']).toBeCloseTo(60, 9); // 200/300 * 90
+    expect(mAgg1.totalDelta).toBeCloseTo(90, 9);
+
+    // Also verify quarter-grain leafDeltas entry expands pro-rata when rebuilt in Month view
+    useEntryDeltaStore.getState().clearSession();
+    const rebuiltFromQtr = applyLeafDeltasToSeed(makeSeed(), [
+      { fuId: 'fu_1', apg: 'Modern Trade', period: 'Q4 26', grain: 'quarter', deltaUnits: 80 },
+    ]);
+    useEntryDeltaStore.getState().initSession({
+      sessionKey: 'qtr-edit-month-2',
+      seed: rebuiltFromQtr,
+      mode: 'abs',
+      sameInAllPeriods: false,
+    });
+    const fu1Agg = aggregateEntryRows(useEntryDeltaStore.getState(), {
+      level: 5,
+      grain: 'month',
+      measure: 'units',
+      currency: 'INR',
+    }).rows.find((r) => r.nodeId === 'fu_1')!;
+    // fu_1 bases: Nov 60, Dec 100 (total 160) -> 30 and 50
+    expect(fu1Agg.deltaByPeriod['Oct 26']).toBe(0);
+    expect(fu1Agg.deltaByPeriod['Nov 26']).toBeCloseTo(30, 9);
+    expect(fu1Agg.deltaByPeriod['Dec 26']).toBeCloseTo(50, 9);
   });
 });

@@ -438,35 +438,6 @@ export class ActivityService {
       });
     }
 
-    const fuDeltas: ActivityFuDeltaEntry[] =
-      req.leafDeltas && Array.isArray(req.leafDeltas)
-        ? req.leafDeltas
-            .filter((ld) => {
-              const normM = parsePeriodLabelForGrain(ld.period, 'month', new Set(allMonthPeriods.map((mp) => mp.label)));
-              if (!normM) return false;
-              const mp = allMonthPeriods.find((x) => x.label === normM);
-              if (!mp) return false;
-              const isAct = snapshot ? isMonthActualInSnapshot(mp.start.slice(0, 7), snapshot) : Boolean(mp.isActual);
-              return !isAct && Math.abs(Number(ld.deltaUnits) || 0) > 1e-12;
-            })
-            .map((ld) => ({
-              fuId: ld.fuId,
-              apg: ld.apg,
-              period: parsePeriodLabelForGrain(ld.period, 'month', new Set(allMonthPeriods.map((mp) => mp.label)))!,
-              grain: 'month',
-              deltaUnits: Number(ld.deltaUnits) || 0,
-            }))
-        : fuLines.map((line) => {
-            const it = itemByKey.get(`${line.fuId}__${line.apg}`);
-            return {
-              fuId: line.fuId,
-              apg: line.apg,
-              period: line.period,
-              grain,
-              deltaUnits: toBaseUnits(line.delta, it),
-            };
-          });
-
     // Build leafSeed (lowest-level FU × APG × canonical month in base units) for the single-source-of-truth entry store
     const coveredMonths = allMonthPeriods.filter((mp) =>
       rawActivePeriods.some((ap) => mp.end >= ap.start && mp.start <= ap.end)
@@ -550,44 +521,134 @@ export class ActivityService {
       for (const mp of coveredMonths) zero[mp.label] = 0;
       seedDeltaByItemMonth.set(`${it.fuId}__${it.apg}`, zero);
     }
+
+    const fuDeltas: ActivityFuDeltaEntry[] = [];
     if (req.leafDeltas && Array.isArray(req.leafDeltas)) {
-      for (const d of fuDeltas) {
-        const map = seedDeltaByItemMonth.get(`${d.fuId}__${d.apg}`);
-        if (map && d.period in map && !isActualByMonth[d.period]) {
-          map[d.period] = (map[d.period] || 0) + d.deltaUnits;
+      const monthLabelSet = new Set(allMonthPeriods.map((mp) => mp.label));
+      const monthPeriodByLabel = new Map(allMonthPeriods.map((mp) => [mp.label, mp]));
+      const periodCache = new Map<string, ReturnType<typeof getPeriodsForGrain>['allPeriods']>();
+      const getCachedPeriods = (g: 'year' | 'half' | 'quarter' | 'month' | 'week') => {
+        let list = periodCache.get(g);
+        if (!list) {
+          list = getPeriodsForGrain(g).allPeriods;
+          periodCache.set(g, list);
         }
-      }
-    } else if (grain === 'month') {
-      for (const line of fuLines) {
-        const it = itemByKey.get(`${line.fuId}__${line.apg}`);
-        const map = seedDeltaByItemMonth.get(`${line.fuId}__${line.apg}`);
-        if (it && map && line.period in map && !isActualByMonth[line.period]) {
-          map[line.period] = (map[line.period] || 0) + toBaseUnits(line.delta, it);
-        }
-      }
-    } else {
-      // Split non-month grain initial deltas across their non-actualized months pro-rata to base
-      const activeByLabel = new Map(activePeriods.map((ap) => [ap.label, ap]));
-      for (const line of fuLines) {
-        const ap = activeByLabel.get(line.period);
-        const it = itemByKey.get(`${line.fuId}__${line.apg}`);
-        const dMap = seedDeltaByItemMonth.get(`${line.fuId}__${line.apg}`);
-        const bMap = seedBaseByItemMonth.get(`${line.fuId}__${line.apg}`);
-        if (!ap || !it || !dMap || !bMap) continue;
-        const deltaUnits = toBaseUnits(line.delta, it);
+        return list;
+      };
+      const addMonthlyDelta = (fuId: string, apg: string, period: string, deltaUnits: number) => {
+        if (isActualByMonth[period] || Math.abs(deltaUnits) <= 1e-12) return;
+        const dMap = seedDeltaByItemMonth.get(`${fuId}__${apg}`);
+        if (!dMap || !(period in dMap)) return;
+        dMap[period] = (dMap[period] || 0) + deltaUnits;
+      };
+
+      for (const ld of req.leafDeltas) {
+        const deltaUnits = Number(ld.deltaUnits) || 0;
         if (Math.abs(deltaUnits) <= 1e-12) continue;
+
+        const normM = parsePeriodLabelForGrain(ld.period, 'month', monthLabelSet);
+        if (normM) {
+          const mp = monthPeriodByLabel.get(normM);
+          if (mp && !isActualByMonth[normM]) {
+            addMonthlyDelta(ld.fuId, ld.apg, normM, deltaUnits);
+          }
+          continue;
+        }
+
+        // Expand non-month leaf delta (e.g. quarter/half/year) across non-actualized months pro-rata to base
+        const candidateGrains: Array<'year' | 'half' | 'quarter' | 'month' | 'week'> = [
+          normalizeGrain(ld.grain || grain),
+          'quarter',
+          'half',
+          'year',
+        ];
+        const seen = new Set<string>();
+        let matchedPeriod: { start: string; end: string } | undefined;
+        for (const cg of candidateGrains) {
+          if (seen.has(cg) || cg === 'month') continue;
+          seen.add(cg);
+          const allP = getCachedPeriods(cg);
+          const lbl = parsePeriodLabelForGrain(ld.period, cg, new Set(allP.map((x) => x.label)));
+          if (lbl) {
+            matchedPeriod = allP.find((x) => x.label === lbl);
+            break;
+          }
+        }
+        if (!matchedPeriod) continue;
         const targetMonths = coveredMonths.filter(
-          (mp) => !isActualByMonth[mp.label] && mp.end >= ap.start && mp.start <= ap.end
+          (mp) => !isActualByMonth[mp.label] && mp.end >= matchedPeriod!.start && mp.start <= matchedPeriod!.end
         );
         if (targetMonths.length === 0) continue;
+        const bMap = seedBaseByItemMonth.get(`${ld.fuId}__${ld.apg}`) || {};
         const baseSum = targetMonths.reduce((s, mp) => s + Math.max(0, bMap[mp.label] || 0), 0);
         let assigned = 0;
         targetMonths.forEach((mp, idx) => {
           const share = baseSum > 0 ? Math.max(0, bMap[mp.label] || 0) / baseSum : 1 / targetMonths.length;
           const part = idx === targetMonths.length - 1 ? deltaUnits - assigned : deltaUnits * share;
           assigned += part;
-          dMap[mp.label] = (dMap[mp.label] || 0) + part;
+          addMonthlyDelta(ld.fuId, ld.apg, mp.label, part);
         });
+      }
+
+      for (const it of matchingItems) {
+        const dMap = seedDeltaByItemMonth.get(`${it.fuId}__${it.apg}`);
+        if (!dMap) continue;
+        for (const mp of coveredMonths) {
+          const val = dMap[mp.label] || 0;
+          if (!isActualByMonth[mp.label] && Math.abs(val) > 1e-12) {
+            fuDeltas.push({
+              fuId: it.fuId,
+              apg: it.apg,
+              period: mp.label,
+              grain: 'month',
+              deltaUnits: val,
+            });
+          }
+        }
+      }
+    } else {
+      for (const line of fuLines) {
+        const it = itemByKey.get(`${line.fuId}__${line.apg}`);
+        fuDeltas.push({
+          fuId: line.fuId,
+          apg: line.apg,
+          period: line.period,
+          grain,
+          deltaUnits: toBaseUnits(line.delta, it),
+        });
+      }
+      if (grain === 'month') {
+        for (const line of fuLines) {
+          const it = itemByKey.get(`${line.fuId}__${line.apg}`);
+          const map = seedDeltaByItemMonth.get(`${line.fuId}__${line.apg}`);
+          if (it && map && line.period in map && !isActualByMonth[line.period]) {
+            map[line.period] = (map[line.period] || 0) + toBaseUnits(line.delta, it);
+          }
+        }
+      } else {
+        // Split non-month grain initial deltas across their non-actualized months pro-rata to base
+        const activeByLabel = new Map(activePeriods.map((ap) => [ap.label, ap]));
+        for (const line of fuLines) {
+          const ap = activeByLabel.get(line.period);
+          const it = itemByKey.get(`${line.fuId}__${line.apg}`);
+          const dMap = seedDeltaByItemMonth.get(`${line.fuId}__${line.apg}`);
+          const bMap = seedBaseByItemMonth.get(`${line.fuId}__${line.apg}`);
+          if (!ap || !it || !dMap || !bMap) continue;
+          const deltaUnits = toBaseUnits(line.delta, it);
+          if (Math.abs(deltaUnits) <= 1e-12) continue;
+          const targetMonths = coveredMonths.filter(
+            (mp) => !isActualByMonth[mp.label] && mp.end >= ap.start && mp.start <= ap.end
+          );
+          if (targetMonths.length === 0) continue;
+          const baseSum = targetMonths.reduce((s, mp) => s + Math.max(0, bMap[mp.label] || 0), 0);
+          let assigned = 0;
+          targetMonths.forEach((mp, idx) => {
+            const share = baseSum > 0 ? Math.max(0, bMap[mp.label] || 0) / baseSum : 1 / targetMonths.length;
+            const part = idx === targetMonths.length - 1 ? deltaUnits - assigned : deltaUnits * share;
+            assigned += part;
+            dMap[mp.label] = (dMap[mp.label] || 0) + part;
+          });
+        }
       }
     }
 

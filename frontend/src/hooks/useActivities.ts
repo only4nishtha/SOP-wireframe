@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { activityService } from '../services/activityService';
-import { ActivityPreviewRequest, CreateActivityDto, UpdateActivityDto } from '../types';
+import { Activity, ActivityPreviewRequest, CreateActivityDto, UpdateActivityDto } from '../types';
 
 export function useActivities() {
   const queryClient = useQueryClient();
@@ -35,7 +35,12 @@ export function useActivities() {
 
   const createMutation = useMutation({
     mutationFn: (payload: CreateActivityDto) => activityService.create(payload),
-    onSuccess: invalidateAll,
+    onSuccess: (created) => {
+      queryClient.setQueryData<Activity[]>(['activities'], (prev) =>
+        prev ? [created, ...prev.filter((a) => a.id !== created.id)] : [created]
+      );
+      invalidateAll();
+    },
   });
 
   const bulkCreateMutation = useMutation({
@@ -47,7 +52,10 @@ export function useActivities() {
   const updateMutation = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: UpdateActivityDto }) =>
       activityService.update(id, payload),
-    onSuccess: (_data, vars) => {
+    onSuccess: (updated, vars) => {
+      queryClient.setQueryData<Activity[]>(['activities'], (prev) =>
+        prev ? prev.map((a) => (a.id === updated.id ? updated : a)) : [updated]
+      );
       invalidateAll();
       queryClient.invalidateQueries({ queryKey: ['activity-versions', vars.id] });
     },

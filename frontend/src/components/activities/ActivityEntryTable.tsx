@@ -314,7 +314,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const isOpen = activityMode === 'edit' && Boolean(activityDraft?.scope);
   const activeSessionKey =
     isOpen && activityDraft?.scope
-      ? `${activityDraft.editingActivityId ?? 'new'}::${activityDraft.name}::${JSON.stringify(activityDraft.scope)}`
+      ? `${activityDraft.editingActivityId ?? activityDraft.convertingFromAssumptionId ?? 'new'}::v${activityDraft.editingVersion ?? ''}::b${activityDraft.baseVersion ?? ''}::${activityDraft.name}::${JSON.stringify(activityDraft.scope)}`
       : null;
 
   useEffect(() => {
@@ -436,6 +436,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
           inputLevel: target.inputLevel || target.scope.productLevel,
           uplift: target.uplift,
           overrides: target.overrides,
+          ...(target.leafDeltas !== undefined ? { leafDeltas: target.leafDeltas } : {}),
           measure,
           currency,
           planningCycle: effectivePlanningCycle,
@@ -738,7 +739,9 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const handleSave = async (acknowledgeWarnings = false) => {
     if (!activityDraft.scope) return;
     setSaveError(null);
-    const leafDeltas = isStoreReady ? buildLeafDeltasPayload(useEntryDeltaStore.getState()) : undefined;
+    const leafDeltas = isStoreReady
+      ? buildLeafDeltasPayload(useEntryDeltaStore.getState())
+      : activityDraft.leafDeltas;
     const payload = {
       kind: activityDraft.kind,
       name: activityDraft.name,
@@ -746,13 +749,15 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       notes: activityDraft.notes,
       scope: activityDraft.scope,
       inputLevel: entryLevel,
+      viewTimeGrain: effectiveGrain,
+      viewProductLevel: productLevel,
       uplift: {
         ...activityDraft.uplift,
         mode: inputMode,
         sameInAllPeriods,
       },
       overrides: activityDraft.overrides,
-      ...(leafDeltas ? { leafDeltas } : {}),
+      ...(leafDeltas !== undefined ? { leafDeltas } : {}),
       measure,
       currency,
       planningCycle: effectivePlanningCycle,
@@ -861,9 +866,22 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
             <Pencil className="w-3 h-3 text-text-secondary shrink-0" />
           </span>
           {driverLabel && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-surface text-text-primary border border-border whitespace-nowrap">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-surface text-text-primary border border-border whitespace-nowrap shrink-0">
               <DriverIcon className="w-3 h-3 text-primary-700 shrink-0" />
               <span>{driverLabel}</span>
+            </span>
+          )}
+          {activityDraft.kind === 'adjustment' && activityDraft.likelihood !== undefined && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-surface text-text-primary border border-border whitespace-nowrap tabular-nums shrink-0">
+              {labels.activity.editBar.likelihoodBadge(activityDraft.likelihood)}
+            </span>
+          )}
+          {activityDraft.editingActivityId && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-primary-100 text-primary-900 border border-primary-700/20 whitespace-nowrap tabular-nums shrink-0">
+              {labels.activity.editBar.editingBadge(
+                activityDraft.baseVersion ?? activityDraft.editingVersion ?? 1,
+                (activityDraft.editingVersion ?? 1) + 1
+              )}
             </span>
           )}
           <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-surface text-text-secondary border border-border whitespace-nowrap">

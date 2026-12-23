@@ -34,6 +34,14 @@ export interface SharedActivityOverride {
 
 export type SharedActivityKind = 'activity' | 'adjustment';
 
+export interface SharedActivityLeafDelta {
+  fuId: string;
+  apg: string;
+  period: string;
+  grain?: string;
+  deltaUnits: number;
+}
+
 export interface SharedActivityVersionSnapshot {
   version: number;
   savedAt: string;
@@ -45,8 +53,11 @@ export interface SharedActivityVersionSnapshot {
   notes: string;
   scope: SharedActivityScope;
   inputLevel: 1 | 2 | 3 | 4 | 5;
+  viewTimeGrain?: 'year' | 'half' | 'half_year' | 'quarter' | 'month' | 'week';
+  viewProductLevel?: 1 | 2 | 3 | 4 | 5;
   uplift: SharedActivityUplift;
   overrides: SharedActivityOverride[];
+  leafDeltas?: SharedActivityLeafDelta[];
   likelihood?: number;
 }
 
@@ -59,8 +70,11 @@ export interface SharedActivityRecord {
   ownerUserId: string;
   scope: SharedActivityScope;
   inputLevel: 1 | 2 | 3 | 4 | 5;
+  viewTimeGrain?: 'year' | 'half' | 'half_year' | 'quarter' | 'month' | 'week';
+  viewProductLevel?: 1 | 2 | 3 | 4 | 5;
   uplift: SharedActivityUplift;
   overrides: SharedActivityOverride[];
+  leafDeltas?: SharedActivityLeafDelta[];
   enabled: boolean;
   status: string;
   version: number;
@@ -80,8 +94,11 @@ export interface ActivityPayloadInput {
   notes?: string;
   scope: SharedActivityScope;
   inputLevel?: 1 | 2 | 3 | 4 | 5;
+  viewTimeGrain?: 'year' | 'half' | 'half_year' | 'quarter' | 'month' | 'week';
+  viewProductLevel?: 1 | 2 | 3 | 4 | 5;
   uplift: SharedActivityUplift;
   overrides?: SharedActivityOverride[];
+  leafDeltas?: SharedActivityLeafDelta[];
   enabled?: boolean;
   status?: string;
   note?: string;
@@ -128,6 +145,13 @@ function cloneOverrides(overrides?: SharedActivityOverride[]): SharedActivityOve
   return (overrides || []).map((o) => ({ ...o }));
 }
 
+function cloneLeafDeltas(
+  leafDeltas?: SharedActivityLeafDelta[]
+): SharedActivityLeafDelta[] | undefined {
+  if (leafDeltas === undefined) return undefined;
+  return leafDeltas.map((d) => ({ ...d }));
+}
+
 export function createVersionedActivity<T extends SharedActivityRecord>(
   id: string,
   input: ActivityPayloadInput,
@@ -142,8 +166,11 @@ export function createVersionedActivity<T extends SharedActivityRecord>(
   const notes = input.notes || '';
   const scope = cloneScope(input.scope);
   const inputLevel = input.inputLevel || scope.productLevel || 3;
+  const viewTimeGrain = input.viewTimeGrain || scope.timeGrain;
+  const viewProductLevel = input.viewProductLevel || inputLevel;
   const uplift = cloneUplift(input.uplift);
   const overrides = cloneOverrides(input.overrides);
+  const leafDeltas = cloneLeafDeltas(input.leafDeltas);
   const likelihood =
     input.likelihood !== undefined && Number.isFinite(Number(input.likelihood))
       ? Math.min(100, Math.max(0, Number(input.likelihood)))
@@ -160,8 +187,11 @@ export function createVersionedActivity<T extends SharedActivityRecord>(
     notes,
     scope: cloneScope(scope),
     inputLevel,
+    ...(viewTimeGrain ? { viewTimeGrain } : {}),
+    viewProductLevel,
     uplift: cloneUplift(uplift),
     overrides: cloneOverrides(overrides),
+    ...(leafDeltas !== undefined ? { leafDeltas: cloneLeafDeltas(leafDeltas) } : {}),
     ...(likelihood !== undefined ? { likelihood } : {}),
   };
 
@@ -174,8 +204,11 @@ export function createVersionedActivity<T extends SharedActivityRecord>(
     ownerUserId,
     scope,
     inputLevel,
+    ...(viewTimeGrain ? { viewTimeGrain } : {}),
+    viewProductLevel,
     uplift,
     overrides,
+    ...(leafDeltas !== undefined ? { leafDeltas } : {}),
     enabled: input.enabled !== undefined ? Boolean(input.enabled) : true,
     status: input.status || 'saved',
     version: 1,
@@ -204,8 +237,11 @@ export function applyActivityVersion<T extends SharedActivityRecord>(
   const notes = input.notes || '';
   const scope = cloneScope(input.scope);
   const inputLevel = input.inputLevel || scope.productLevel || 3;
+  const viewTimeGrain = input.viewTimeGrain || scope.timeGrain || existing.viewTimeGrain;
+  const viewProductLevel = input.viewProductLevel || inputLevel;
   const uplift = cloneUplift(input.uplift);
   const overrides = cloneOverrides(input.overrides);
+  const leafDeltas = cloneLeafDeltas(input.leafDeltas);
   const likelihood =
     input.likelihood !== undefined && Number.isFinite(Number(input.likelihood))
       ? Math.min(100, Math.max(0, Number(input.likelihood)))
@@ -222,8 +258,11 @@ export function applyActivityVersion<T extends SharedActivityRecord>(
     notes,
     scope: cloneScope(scope),
     inputLevel,
+    ...(viewTimeGrain ? { viewTimeGrain } : {}),
+    viewProductLevel,
     uplift: cloneUplift(uplift),
     overrides: cloneOverrides(overrides),
+    ...(leafDeltas !== undefined ? { leafDeltas: cloneLeafDeltas(leafDeltas) } : {}),
     ...(likelihood !== undefined ? { likelihood } : {}),
   };
 
@@ -235,8 +274,11 @@ export function applyActivityVersion<T extends SharedActivityRecord>(
     notes,
     scope,
     inputLevel,
+    ...(viewTimeGrain ? { viewTimeGrain } : {}),
+    viewProductLevel,
     uplift,
     overrides,
+    leafDeltas,
     version: nextVersion,
     versions: [...existingVersions, snapshot],
     totalUpliftUnits: summary?.totalUpliftUnits ?? existing.totalUpliftUnits ?? 0,
@@ -255,8 +297,12 @@ export function duplicateActivity<T extends SharedActivityRecord>(
   const kind: SharedActivityKind = existing.kind || 'activity';
   const copyName = `${existing.name} (copy)`;
   const scope = cloneScope(existing.scope);
+  const inputLevel = existing.inputLevel || scope.productLevel || 3;
+  const viewTimeGrain = existing.viewTimeGrain || scope.timeGrain;
+  const viewProductLevel = existing.viewProductLevel || inputLevel;
   const uplift = cloneUplift(existing.uplift);
   const overrides = cloneOverrides(existing.overrides);
+  const leafDeltas = cloneLeafDeltas(existing.leafDeltas);
   const driverIds = existing.driverIds && existing.driverIds.length > 0 ? [existing.driverIds[0]] : [];
 
   const snapshot: SharedActivityVersionSnapshot = {
@@ -269,9 +315,13 @@ export function duplicateActivity<T extends SharedActivityRecord>(
     driverIds: [...driverIds],
     notes: existing.notes || '',
     scope: cloneScope(scope),
-    inputLevel: existing.inputLevel || scope.productLevel || 3,
+    inputLevel,
+    ...(viewTimeGrain ? { viewTimeGrain } : {}),
+    viewProductLevel,
     uplift: cloneUplift(uplift),
     overrides: cloneOverrides(overrides),
+    ...(leafDeltas !== undefined ? { leafDeltas: cloneLeafDeltas(leafDeltas) } : {}),
+    ...(existing.likelihood !== undefined ? { likelihood: existing.likelihood } : {}),
   };
 
   return {
@@ -281,8 +331,13 @@ export function duplicateActivity<T extends SharedActivityRecord>(
     name: copyName,
     driverIds,
     scope,
+    inputLevel,
+    ...(viewTimeGrain ? { viewTimeGrain } : {}),
+    viewProductLevel,
     uplift,
     overrides,
+    ...(leafDeltas !== undefined ? { leafDeltas } : {}),
+    ...(existing.likelihood !== undefined ? { likelihood: existing.likelihood } : {}),
     version: 1,
     versions: [snapshot],
     createdAt: now,

@@ -730,6 +730,9 @@ export const labels = {
         `${kind === 'adjustment' ? 'Assumption (R/O)' : 'Adjustment'}: ${name}`,
       editingBanner: (name: string, baseVersion: number, nextVersion: number) =>
         `Editing ${name} v${baseVersion}, saving creates v${nextVersion}`,
+      editingBadge: (baseVersion: number, nextVersion: number) =>
+        `v${baseVersion} → v${nextVersion}`,
+      likelihoodBadge: (pct: number) => `${pct}% likely`,
       modeChangePct: 'Change %',
       modeChangeAbs: 'Change (abs)',
       modeNewValue: 'New value (abs)',
