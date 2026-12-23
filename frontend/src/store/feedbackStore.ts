@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { CURRENT_VERSION } from '../constants/changelog';
 import { feedbackSyncConfig, isFeedbackSyncEnabled } from '../config/feedbackSync';
+import { labels } from '../constants/labels';
+import { useUiStore } from './uiStore';
 
 export type FeedbackType = 'Change' | 'Question' | 'Looks good';
 export type FeedbackStatus = 'Open' | 'Done';
@@ -204,6 +206,7 @@ interface FeedbackState {
   updateEntryComment: (id: string, comment: string) => void;
   deleteEntry: (id: string) => void;
   syncPending: () => Promise<FeedbackSyncResult>;
+  submitPending: () => Promise<void>;
   syncPendingBeacon: () => void;
 }
 
@@ -318,6 +321,28 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
     })();
 
     return inFlightSync;
+  },
+
+  submitPending: async () => {
+    const f = labels.feedback;
+    const { isSyncing, entries, setFeedbackMode, setTrackerOpen, syncPending } = get();
+    if (isSyncing || inFlightSync) return;
+    if (entries.length === 0) {
+      setTrackerOpen(false);
+      setFeedbackMode(false);
+      return;
+    }
+    const result = await syncPending();
+    if (result.status === 'synced') {
+      useUiStore.getState().addToast(f.sentToast(result.count), 'success');
+      setTrackerOpen(false);
+      setFeedbackMode(false);
+    } else if (result.status === 'skipped') {
+      setTrackerOpen(false);
+      setFeedbackMode(false);
+    } else {
+      useUiStore.getState().addToast(f.sendFailedToast, 'error');
+    }
   },
 
   syncPendingBeacon: () => {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTableStore } from '../../store/tableStore';
+import { useFeedbackStore } from '../../store/feedbackStore';
 
 interface ScrollRegionProps {
   children: React.ReactNode;
@@ -15,7 +16,9 @@ export const ScrollRegion: React.FC<ScrollRegionProps> = ({
   bottomDockPadding = 0,
 }) => {
   const dockHeight = useTableStore((s) => s.dockHeight);
-  const resolvedPad = bottomDockPadding > 0 ? bottomDockPadding : hasBottomDock ? dockHeight : 0;
+  const isFeedbackMode = useFeedbackStore((s) => s.isFeedbackMode);
+  const basePad = bottomDockPadding > 0 ? bottomDockPadding : hasBottomDock ? dockHeight : 0;
+  const resolvedPad = Math.max(basePad, isFeedbackMode ? 64 : 0);
   return (
     <main
       style={resolvedPad > 0 ? { paddingBottom: `${resolvedPad + 24}px` } : undefined}

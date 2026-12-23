@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Pencil, Trash2 } from 'lucide-react';
+import { Download, Pencil, Send, Trash2 } from 'lucide-react';
 import { Drawer } from '../layout/Drawer';
 import { FeedbackType, useFeedbackStore } from '../../store/feedbackStore';
 import { useUiStore } from '../../store/uiStore';
@@ -18,9 +18,11 @@ export const FeedbackTrackerDrawer: React.FC = () => {
     isTrackerOpen,
     setTrackerOpen,
     entries,
+    isSyncing,
     lastSyncFailed,
     updateEntryComment,
     deleteEntry,
+    submitPending,
   } = useFeedbackStore();
   const addToast = useUiStore((s) => s.addToast);
   const f = labels.feedback;
@@ -64,16 +66,35 @@ export const FeedbackTrackerDrawer: React.FC = () => {
     setEditingComment('');
   };
 
+  const submitLabel = isSyncing
+    ? f.sending
+    : entries.length > 0
+      ? f.submitCount(entries.length)
+      : f.submit;
+
   return (
     <Drawer
       isOpen={isTrackerOpen}
       onClose={handleClose}
       title={f.trackerTitle}
+      footer={
+        <button
+          type="button"
+          onClick={submitPending}
+          disabled={isSyncing || entries.length === 0}
+          className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-sm bg-primary-700 hover:bg-primary-600 disabled:opacity-50 text-surface text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-primary-500 ${
+            isSyncing ? 'disabled:cursor-wait' : 'disabled:cursor-not-allowed'
+          }`}
+        >
+          <Send className="w-3.5 h-3.5 shrink-0" />
+          <span>{submitLabel}</span>
+        </button>
+      }
     >
       <div className="space-y-4">
-        <div className="rounded-card border border-primary-100 bg-primary-50/70 px-3 py-2 text-xs text-text-secondary">
+        <p className="text-xs text-text-secondary">
           {syncEnabled ? f.syncNote : f.localNote}
-        </div>
+        </p>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span
