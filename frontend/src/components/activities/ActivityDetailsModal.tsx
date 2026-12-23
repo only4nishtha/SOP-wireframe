@@ -421,6 +421,7 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
         byRow: {},
       },
       overrides: [],
+      roType: kind === 'adjustment' ? roType : (signedPct < 0 ? 'risk' : 'opportunity'),
       ...(likelihoodValue !== undefined ? { likelihood: likelihoodValue } : {}),
     });
 

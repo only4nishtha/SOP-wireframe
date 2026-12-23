@@ -3,6 +3,7 @@ export const RECONCILIATION_EPSILON = 0.01;
 
 export type ProductLevelNum = 1 | 2 | 3 | 4 | 5;
 export type EntryMode = 'pct' | 'abs' | 'new_value';
+export type EntryRowType = 'opportunity' | 'risk';
 
 export const ENTRY_CHANGE_RAG_THRESHOLDS = {
   amberPct: 10,
@@ -231,6 +232,8 @@ export interface ActivityEntryTableRow {
   diffByPeriod: Record<string, number>;
   hasMismatch: boolean;
   overriddenPeriods: string[];
+  rowType?: EntryRowType | 'mixed';
+  likelihood?: number | null;
 }
 
 export interface ActivityReconciliationCell {

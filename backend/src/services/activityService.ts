@@ -516,6 +516,8 @@ export class ActivityService {
     }
 
     const seedDeltaByItemMonth = new Map<string, Record<string, number>>();
+    const seedRoTypeByItemMonth = new Map<string, Record<string, 'opportunity' | 'risk'>>();
+    const seedLikelihoodByItemMonth = new Map<string, Record<string, number>>();
     for (const it of matchingItems) {
       const zero: Record<string, number> = {};
       for (const mp of coveredMonths) zero[mp.label] = 0;
@@ -541,16 +543,49 @@ export class ActivityService {
         if (!dMap || !(period in dMap)) return;
         dMap[period] = (dMap[period] || 0) + deltaUnits;
       };
+      const setMonthlyMeta = (
+        fuId: string,
+        apg: string,
+        period: string,
+        roType?: 'opportunity' | 'risk',
+        likelihood?: number
+      ) => {
+        if (isActualByMonth[period]) return;
+        const key = `${fuId}__${apg}`;
+        const dMap = seedDeltaByItemMonth.get(key);
+        if (!dMap || !(period in dMap)) return;
+        if (roType === 'opportunity' || roType === 'risk') {
+          let rMap = seedRoTypeByItemMonth.get(key);
+          if (!rMap) {
+            rMap = {};
+            seedRoTypeByItemMonth.set(key, rMap);
+          }
+          rMap[period] = roType;
+        }
+        if (likelihood !== undefined && Number.isFinite(Number(likelihood))) {
+          let lMap = seedLikelihoodByItemMonth.get(key);
+          if (!lMap) {
+            lMap = {};
+            seedLikelihoodByItemMonth.set(key, lMap);
+          }
+          lMap[period] = Math.min(100, Math.max(0, Number(likelihood)));
+        }
+      };
 
       for (const ld of req.leafDeltas) {
         const deltaUnits = Number(ld.deltaUnits) || 0;
-        if (Math.abs(deltaUnits) <= 1e-12) continue;
+        const hasMeta =
+          ld.roType === 'opportunity' ||
+          ld.roType === 'risk' ||
+          (ld.likelihood !== undefined && Number.isFinite(Number(ld.likelihood)));
+        if (Math.abs(deltaUnits) <= 1e-12 && !hasMeta) continue;
 
         const normM = parsePeriodLabelForGrain(ld.period, 'month', monthLabelSet);
         if (normM) {
           const mp = monthPeriodByLabel.get(normM);
           if (mp && !isActualByMonth[normM]) {
             addMonthlyDelta(ld.fuId, ld.apg, normM, deltaUnits);
+            if (hasMeta) setMonthlyMeta(ld.fuId, ld.apg, normM, ld.roType, ld.likelihood);
           }
           continue;
         }
@@ -587,6 +622,7 @@ export class ActivityService {
           const part = idx === targetMonths.length - 1 ? deltaUnits - assigned : deltaUnits * share;
           assigned += part;
           addMonthlyDelta(ld.fuId, ld.apg, mp.label, part);
+          if (hasMeta) setMonthlyMeta(ld.fuId, ld.apg, mp.label, ld.roType, ld.likelihood);
         });
       }
 
@@ -671,6 +707,8 @@ export class ActivityService {
         price: Number(it.price) || 100,
         baseByMonth: seedBaseByItemMonth.get(k) || {},
         deltaByMonth: seedDeltaByItemMonth.get(k) || {},
+        ...(seedRoTypeByItemMonth.has(k) ? { roTypeByMonth: seedRoTypeByItemMonth.get(k) } : {}),
+        ...(seedLikelihoodByItemMonth.has(k) ? { likelihoodByMonth: seedLikelihoodByItemMonth.get(k) } : {}),
       };
     });
 

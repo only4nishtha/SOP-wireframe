@@ -785,6 +785,7 @@ export interface ActivityVersionSnapshot {
   uplift: ActivityUplift;
   overrides: ActivityOverride[];
   leafDeltas?: ActivityLeafDeltaDto[];
+  roType?: 'opportunity' | 'risk';
   likelihood?: number;
 }
 
@@ -808,6 +809,7 @@ export interface Activity {
   versions: ActivityVersionSnapshot[];
   totalUpliftUnits?: number;
   totalUpliftPct?: number;
+  roType?: 'opportunity' | 'risk';
   likelihood?: number;
   batchId?: string;
   convertedToActivityId?: string;
@@ -863,6 +865,8 @@ export interface ActivityLeafDeltaDto {
   period: string;
   grain?: string;
   deltaUnits: number;
+  roType?: 'opportunity' | 'risk';
+  likelihood?: number;
 }
 
 export interface ActivityLeafSeedItem {
@@ -882,6 +886,8 @@ export interface ActivityLeafSeedItem {
   price: number;
   baseByMonth: Record<string, number>;
   deltaByMonth: Record<string, number>;
+  roTypeByMonth?: Record<string, 'opportunity' | 'risk'>;
+  likelihoodByMonth?: Record<string, number>;
 }
 
 export interface ActivityLeafWeekWeight {
@@ -946,6 +952,7 @@ export interface CreateActivityDto {
   currency?: string;
   planningCycle?: string;
   note?: string;
+  roType?: 'opportunity' | 'risk';
   likelihood?: number;
   batchId?: string;
 }
@@ -971,6 +978,7 @@ export interface ActivityDraft {
   uplift: ActivityUplift;
   overrides: ActivityOverride[];
   leafDeltas?: ActivityLeafDeltaDto[];
+  roType?: 'opportunity' | 'risk';
   likelihood?: number;
 }
 

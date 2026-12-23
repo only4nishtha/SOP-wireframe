@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertOctagon,
   AlertTriangle,
+  ArrowLeftRight,
   Briefcase,
   Check,
   ChevronDown,
@@ -9,6 +10,7 @@ import {
   CircleDot,
   DollarSign,
   Megaphone,
+  MoreVertical,
   Pencil,
   Rocket,
   RotateCcw,
@@ -16,11 +18,14 @@ import {
   Sparkles,
   Tag,
   Target,
+  TrendingDown,
+  TrendingUp,
 } from 'lucide-react';
 import {
   ActivityEntryTableRow,
   ActivityReconciliationSummary,
   EntryMode,
+  EntryRowType,
   computeEntryMath,
 } from '@shared/activityDisaggregation';
 import {
@@ -48,6 +53,7 @@ import {
   aggregateEntryRows,
   buildLeafDeltasPayload,
   buildPreviewFuLines,
+  computeRowMetaChanges,
   useEntryDeltaStore,
 } from '../../store/entryDeltaStore';
 import { useActivities } from '../../hooks/useActivities';
@@ -97,6 +103,7 @@ interface InlineNumberCellProps {
   tooltip?: string;
   disabled?: boolean;
   highlight?: 'overridden' | EntryChangeRag;
+  signTextClass?: string;
   hasIndicator?: boolean;
   onCommit: (nextVal: number) => void;
   onRevert?: () => void;
@@ -108,6 +115,7 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
   tooltip,
   disabled = false,
   highlight = 'none',
+  signTextClass,
   hasIndicator = false,
   onCommit,
   onRevert,
@@ -137,12 +145,19 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
     ) : null;
 
   if (disabled) {
+    const textCls = signTextClass || (
+      highlight === 'red'
+        ? 'text-status-red'
+        : highlight === 'amber'
+          ? 'text-status-amber'
+          : 'text-text-secondary'
+    );
     const disabledCls =
       highlight === 'red'
-        ? 'bg-status-red-bg border border-status-red text-status-red font-semibold'
+        ? `bg-status-red-bg border border-status-red font-semibold ${textCls}`
         : highlight === 'amber'
-          ? 'bg-status-amber-bg border border-status-amber text-status-amber font-semibold'
-          : 'text-text-secondary';
+          ? `bg-status-amber-bg border border-status-amber font-semibold ${textCls}`
+          : textCls;
     const node = (
       <span
         className={`flex items-center justify-end gap-1 px-1.5 py-1 rounded text-xs tabular-nums text-right select-none w-full ${disabledCls}`}
@@ -182,12 +197,12 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
 
   const bgCls =
     highlight === 'red'
-      ? 'bg-status-red-bg border-status-red text-status-red font-semibold'
+      ? `bg-status-red-bg border-status-red font-semibold ${signTextClass || 'text-status-red'}`
       : highlight === 'amber'
-        ? 'bg-status-amber-bg border-status-amber text-status-amber font-semibold'
+        ? `bg-status-amber-bg border-status-amber font-semibold ${signTextClass || 'text-status-amber'}`
         : highlight === 'overridden'
-          ? 'bg-primary-50 border-primary-500 text-primary-900 font-semibold'
-          : 'bg-surface border-border text-text-primary';
+          ? `bg-primary-50 border-primary-500 font-semibold ${signTextClass || 'text-primary-900'}`
+          : `bg-surface border-border ${signTextClass || 'text-text-primary'}`;
 
   if (!focused) {
     const box = (
@@ -250,6 +265,142 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
       }}
       className="w-full min-w-[68px] h-8 px-1.5 text-xs text-right tabular-nums rounded border border-primary-600 bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500/30"
     />
+  );
+};
+
+interface RowLikelihoodInputProps {
+  value: number | null | undefined;
+  ariaLabel: string;
+  onCommit: (next: number | null) => void;
+}
+
+const RowLikelihoodInput: React.FC<RowLikelihoodInputProps> = ({ value, ariaLabel, onCommit }) => {
+  const [draft, setDraft] = useState(() => (value != null ? String(Number(value.toFixed(1))) : ''));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) {
+      setDraft(value != null ? String(Number(value.toFixed(1))) : '');
+    }
+  }, [value, focused]);
+
+  const commit = () => {
+    const trimmed = draft.trim();
+    if (trimmed === '') {
+      onCommit(null);
+      return;
+    }
+    const num = Number(trimmed);
+    if (!Number.isFinite(num)) {
+      setDraft(value != null ? String(Number(value.toFixed(1))) : '');
+      return;
+    }
+    const clamped = Math.min(100, Math.max(0, num));
+    onCommit(clamped);
+    setDraft(String(Number(clamped.toFixed(1))));
+  };
+
+  return (
+    <div className="relative inline-flex items-center w-full max-w-[74px]">
+      <input
+        type="number"
+        min={0}
+        max={100}
+        step="any"
+        aria-label={ariaLabel}
+        placeholder={value === null ? labels.activity.editBar.likelihoodMixedPlaceholder : '—'}
+        value={draft}
+        onFocus={() => setFocused(true)}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          setFocused(false);
+          commit();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            (e.target as HTMLInputElement).blur();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            setDraft(value != null ? String(Number(value.toFixed(1))) : '');
+            setFocused(false);
+          }
+        }}
+        className="w-full h-7 pl-1.5 pr-4 text-xs text-right tabular-nums rounded border border-border bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500/30"
+      />
+      <span className="absolute right-1.5 text-[10px] text-text-secondary pointer-events-none">%</span>
+    </div>
+  );
+};
+
+interface RowTypeChipProps {
+  rowType: EntryRowType | 'mixed';
+  readOnly: boolean;
+  ariaLabel: string;
+  onChange: (next: EntryRowType) => void;
+}
+
+const RowTypeChip: React.FC<RowTypeChipProps> = ({ rowType, readOnly, ariaLabel, onChange }) => {
+  const el = labels.activity.editBar;
+  const Icon =
+    rowType === 'risk' ? TrendingDown : rowType === 'mixed' ? ArrowLeftRight : TrendingUp;
+  const labelText =
+    rowType === 'risk' ? el.typeRisk : rowType === 'mixed' ? el.typeMixed : el.typeOpportunity;
+  const cls =
+    rowType === 'risk'
+      ? 'bg-negative-bg text-negative border-negative/40'
+      : rowType === 'mixed'
+        ? 'bg-primary-100 text-text-primary border-border-strong'
+        : 'bg-positive-bg text-positive border-positive/40';
+
+  if (readOnly) {
+    return (
+      <Tooltip content={el.typeDerivedTooltip} wrap>
+        <span
+          aria-label={ariaLabel}
+          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap select-none ${cls}`}
+        >
+          <Icon className="w-3 h-3 shrink-0" aria-hidden="true" />
+          <span>{labelText}</span>
+        </span>
+      </Tooltip>
+    );
+  }
+
+  return (
+    <div className="relative inline-flex items-center">
+      <Icon
+        className={`w-3 h-3 shrink-0 absolute left-2 pointer-events-none ${
+          rowType === 'risk'
+            ? 'text-negative'
+            : rowType === 'mixed'
+              ? 'text-text-primary'
+              : 'text-positive'
+        }`}
+        aria-hidden="true"
+      />
+      <select
+        aria-label={ariaLabel}
+        value={rowType === 'mixed' ? '' : rowType}
+        onChange={(e) => {
+          const val = e.target.value;
+          if (val === 'opportunity' || val === 'risk') onChange(val);
+        }}
+        className={`h-7 pl-6 pr-5 rounded-full border text-[11px] font-semibold cursor-pointer appearance-none focus:outline-none focus:ring-2 focus:ring-primary-500/30 ${cls}`}
+      >
+        {rowType === 'mixed' && (
+          <option value="" disabled>
+            {el.typeMixed}
+          </option>
+        )}
+        <option value="opportunity">{el.typeOpportunity}</option>
+        <option value="risk">{el.typeRisk}</option>
+      </select>
+      <ChevronDown
+        className="w-3 h-3 shrink-0 absolute right-1.5 pointer-events-none opacity-70"
+        aria-hidden="true"
+      />
+    </div>
   );
 };
 
@@ -317,6 +468,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const [maxDragHeight, setMaxDragHeight] = useState<number>(() => getMaxDragHeight());
   const [panelProductLevel, setPanelProductLevel] = useState<ProductLevelNum>(productLevel);
   const [panelTimeGrain, setPanelTimeGrain] = useState<TimeGrain>(timeGrain);
+  const [openRowMenuKey, setOpenRowMenuKey] = useState<string | null>(null);
   const sectionRef = useRef<HTMLElement | null>(null);
   const reqSeqRef = useRef(0);
   const draftSessionKeyRef = useRef<string | null>(null);
@@ -460,11 +612,23 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         if (seq === reqSeqRef.current) {
           setPreviewData(res);
           if (seedKey && res.leafSeed) {
+            const draftPctSum = Object.values(target.uplift.byPeriod || {}).reduce(
+              (s, v) => s + (Number(v) || 0),
+              0
+            );
+            const defaultRoType: EntryRowType =
+              target.roType === 'risk' || target.roType === 'opportunity'
+                ? target.roType
+                : draftPctSum < 0
+                  ? 'risk'
+                  : 'opportunity';
             useEntryDeltaStore.getState().initSession({
               sessionKey: seedKey,
               seed: res.leafSeed,
               mode: target.uplift.mode || 'pct',
               sameInAllPeriods: target.uplift.sameInAllPeriods ?? true,
+              defaultRoType,
+              defaultLikelihood: target.likelihood,
             });
           }
         }
@@ -521,6 +685,10 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     entryStore.isActualByMonth,
     entryStore.deltaByCell,
     entryStore.overriddenCells,
+    entryStore.roTypeByCell,
+    entryStore.likelihoodByCell,
+    entryStore.defaultRoType,
+    entryStore.defaultLikelihood,
     panelProductLevel,
     effectiveGrain,
     measure,
@@ -554,6 +722,38 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const rows: ActivityEntryTableRow[] = aggregated.rows;
   const periods = aggregated.periods;
   const isActualByPeriod = aggregated.isActualByPeriod;
+
+  const getEffectiveRowType = useCallback(
+    (row: ActivityEntryTableRow): EntryRowType | 'mixed' => {
+      if (inputMode === 'new_value') {
+        const editable = periods.filter((p) => !isActualByPeriod[p]);
+        const dSum = editable.reduce((s, p) => s + (row.deltaByPeriod[p] || 0), 0);
+        if (dSum > 1e-12) return 'opportunity';
+        if (dSum < -1e-12) return 'risk';
+      }
+      return row.rowType ?? entryStore.defaultRoType;
+    },
+    [inputMode, periods, isActualByPeriod, entryStore.defaultRoType]
+  );
+
+  const headerRoType: EntryRowType | 'mixed' = useMemo(() => {
+    if (rows.length === 0) {
+      return activityDraft?.roType === 'risk' ? 'risk' : 'opportunity';
+    }
+    let seen: EntryRowType | null = null;
+    for (const r of rows) {
+      const rt = getEffectiveRowType(r);
+      if (rt === 'mixed') return 'mixed';
+      if (seen === null) seen = rt;
+      else if (seen !== rt) return 'mixed';
+    }
+    return seen ?? 'opportunity';
+  }, [rows, getEffectiveRowType, activityDraft?.roType]);
+
+  const rowMetaChanges = useMemo(() => {
+    if (!isStoreReady || !isSaveConfirmOpen) return [];
+    return computeRowMetaChanges(entryStore, panelProductLevel);
+  }, [isStoreReady, isSaveConfirmOpen, entryStore, panelProductLevel]);
 
   const tableScale: TableScale = useMemo(() => {
     let maxAbs = 0;
@@ -719,12 +919,20 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
 
   const handleRowUniformChange = (row: ActivityEntryTableRow, rawVal: number) => {
     if (!isStoreReady) return;
+    let signedVal = rawVal;
+    if (inputMode !== 'new_value') {
+      const rt = getEffectiveRowType(row);
+      const editable = periods.filter((p) => !isActualByPeriod[p]);
+      const dSum = editable.reduce((s, p) => s + (row.deltaByPeriod[p] || 0), 0);
+      const sign = rt === 'risk' ? -1 : rt === 'mixed' ? (dSum < 0 ? -1 : 1) : 1;
+      signedVal = Math.abs(rawVal) * sign;
+    }
     entryStore.commitRowUniform({
       level: panelProductLevel,
       nodeId: row.nodeId,
       apg: row.apg,
       grain: effectiveGrain,
-      typed: rawVal,
+      typed: signedVal,
       measure,
       currency,
     });
@@ -732,15 +940,42 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
 
   const handleCellChange = (row: ActivityEntryTableRow, period: string, rawVal: number) => {
     if (!isStoreReady || isActualByPeriod[period]) return;
+    let signedVal = rawVal;
+    if (inputMode !== 'new_value') {
+      const rt = getEffectiveRowType(row);
+      const pDelta = row.deltaByPeriod[period] || 0;
+      const sign = rt === 'risk' ? -1 : rt === 'mixed' ? (pDelta < 0 ? -1 : 1) : 1;
+      signedVal = Math.abs(rawVal) * sign;
+    }
     entryStore.commitCell({
       level: panelProductLevel,
       nodeId: row.nodeId,
       apg: row.apg,
       period,
       grain: effectiveGrain,
-      typed: rawVal,
+      typed: signedVal,
       measure,
       currency,
+    });
+  };
+
+  const handleRowTypeChange = (row: ActivityEntryTableRow, nextType: EntryRowType) => {
+    if (!isStoreReady || inputMode === 'new_value') return;
+    entryStore.setRowType({
+      level: panelProductLevel,
+      nodeId: row.nodeId,
+      apg: row.apg,
+      roType: nextType,
+    });
+  };
+
+  const handleRowLikelihoodChange = (row: ActivityEntryTableRow, nextLikelihood: number | null) => {
+    if (!isStoreReady) return;
+    entryStore.setRowLikelihood({
+      level: panelProductLevel,
+      nodeId: row.nodeId,
+      apg: row.apg,
+      likelihood: nextLikelihood,
     });
   };
 
@@ -794,6 +1029,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       planningCycle: effectivePlanningCycle,
       acknowledgeWarnings,
       note: '',
+      ...(headerRoType !== 'mixed' ? { roType: headerRoType } : activityDraft.roType ? { roType: activityDraft.roType } : {}),
       ...(activityDraft.likelihood !== undefined ? { likelihood: activityDraft.likelihood } : {}),
     };
     try {
@@ -905,6 +1141,30 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
               {labels.activity.editBar.likelihoodBadge(activityDraft.likelihood)}
             </span>
           )}
+          <span
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 ${
+              headerRoType === 'risk'
+                ? 'bg-negative-bg text-negative border-negative/40'
+                : headerRoType === 'mixed'
+                  ? 'bg-primary-100 text-text-primary border-border-strong'
+                  : 'bg-positive-bg text-positive border-positive/40'
+            }`}
+          >
+            {headerRoType === 'risk' ? (
+              <TrendingDown className="w-3 h-3 shrink-0" aria-hidden="true" />
+            ) : headerRoType === 'mixed' ? (
+              <ArrowLeftRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+            ) : (
+              <TrendingUp className="w-3 h-3 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {headerRoType === 'risk'
+                ? labels.activity.editBar.typeRisk
+                : headerRoType === 'mixed'
+                  ? labels.activity.editBar.typeMixed
+                  : labels.activity.editBar.typeOpportunity}
+            </span>
+          </span>
           {activityDraft.editingActivityId && (
             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-primary-100 text-primary-900 border border-primary-700/20 whitespace-nowrap tabular-nums shrink-0">
               {labels.activity.editBar.editingBadge(
@@ -1185,6 +1445,12 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                   >
                     {labels.activity.editBar.newCol}
                   </th>
+                  <th className="hidden sm:table-cell py-2 px-2 text-left whitespace-nowrap border-r border-primary-900/40 min-w-[118px]">
+                    {labels.activity.editBar.typeCol}
+                  </th>
+                  <th className="hidden sm:table-cell py-2 px-2 text-right whitespace-nowrap border-r border-primary-900/40 min-w-[84px]">
+                    {labels.activity.editBar.likelihoodCol}
+                  </th>
                   {sameInAllPeriods && !isReadOnlyLevel && (
                     <th className="py-2 px-2.5 text-right whitespace-nowrap bg-primary-900 border-r border-primary-900/40 min-w-[84px]">
                       All {pluralPeriods}
@@ -1208,7 +1474,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                 {rows.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={visibleLevels.length + (showApg ? 1 : 0) + 2 + (sameInAllPeriods && !isReadOnlyLevel ? 1 : 0) + periods.length}
+                      colSpan={visibleLevels.length + (showApg ? 1 : 0) + 4 + (sameInAllPeriods && !isReadOnlyLevel ? 1 : 0) + periods.length}
                       className="py-6 text-center text-xs text-text-secondary"
                     >
                       {isPreviewing ? labels.activity.editBar.previewing : labels.generic.noData}
@@ -1269,6 +1535,20 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                       : inputMode === 'new_value'
                         ? rowMath.display.newValueText
                         : rowMath.display.deltaText;
+                    const effRowType = getEffectiveRowType(row);
+                    const rowSignTextCls =
+                      effRowType === 'risk'
+                        ? 'text-negative'
+                        : effRowType === 'opportunity'
+                          ? 'text-positive'
+                          : 'text-text-primary';
+                    const isRowMenuOpen = openRowMenuKey === row.rowKey;
+                    const RowTypeIconSmall =
+                      effRowType === 'risk'
+                        ? TrendingDown
+                        : effRowType === 'mixed'
+                          ? ArrowLeftRight
+                          : TrendingUp;
 
                     return (
                       <tr key={row.rowKey} className="h-10 group hover:bg-[#F7F7FD] transition-colors">
@@ -1283,9 +1563,70 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                                 isLastLevel
                                   ? 'sticky z-10 left-0 sm:left-[var(--sticky-left)] w-[104px] min-w-[104px] sm:w-[130px] sm:min-w-[130px]'
                                   : 'hidden sm:table-cell sticky z-10 sm:left-[var(--sticky-left)] w-[130px] min-w-[130px]'
-                              } bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-2 sm:px-3 font-medium text-text-primary whitespace-nowrap border-r border-border truncate max-w-[160px]`}
+                              } bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-2 sm:px-3 font-medium text-text-primary whitespace-nowrap border-r border-border max-w-[160px]`}
                             >
-                              <div className="truncate">{getRowLevelValue(row, lvl.id)}</div>
+                              <div className="flex items-center justify-between gap-1 min-w-0">
+                                <span className="inline-flex items-center gap-1 min-w-0">
+                                  {isLastLevel && (
+                                    <RowTypeIconSmall
+                                      className={`sm:hidden w-3 h-3 shrink-0 ${rowSignTextCls}`}
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                  <span className="truncate">{getRowLevelValue(row, lvl.id)}</span>
+                                </span>
+                                {isLastLevel && (
+                                  <div className="relative sm:hidden shrink-0">
+                                    <button
+                                      type="button"
+                                      aria-label={labels.activity.editBar.rowMenuAria(row.name)}
+                                      onClick={() =>
+                                        setOpenRowMenuKey((prev) =>
+                                          prev === row.rowKey ? null : row.rowKey
+                                        )
+                                      }
+                                      className="p-0.5 rounded hover:bg-bg-subtle text-text-secondary cursor-pointer"
+                                    >
+                                      <MoreVertical className="w-3.5 h-3.5" />
+                                    </button>
+                                    {isRowMenuOpen && (
+                                      <div className="absolute left-0 top-6 z-50 w-48 p-2.5 rounded-card border border-border bg-surface shadow-lg space-y-2 text-xs">
+                                        <div className="flex items-center justify-between text-[11px] font-semibold text-text-secondary">
+                                          <span>{labels.activity.editBar.rowMenuTitle}</span>
+                                          <button
+                                            type="button"
+                                            onClick={() => setOpenRowMenuKey(null)}
+                                            className="text-text-secondary hover:text-text-primary cursor-pointer"
+                                          >
+                                            ×
+                                          </button>
+                                        </div>
+                                        <div className="space-y-1">
+                                          <div className="text-[10px] font-medium text-text-secondary">
+                                            {labels.activity.editBar.typeCol}
+                                          </div>
+                                          <RowTypeChip
+                                            rowType={effRowType}
+                                            readOnly={inputMode === 'new_value'}
+                                            ariaLabel={labels.activity.editBar.typeToggleAria(row.name)}
+                                            onChange={(next) => handleRowTypeChange(row, next)}
+                                          />
+                                        </div>
+                                        <div className="space-y-1">
+                                          <div className="text-[10px] font-medium text-text-secondary">
+                                            {labels.activity.editBar.likelihoodCol}
+                                          </div>
+                                          <RowLikelihoodInput
+                                            value={row.likelihood}
+                                            ariaLabel={labels.activity.editBar.likelihoodAria(row.name)}
+                                            onCommit={(next) => handleRowLikelihoodChange(row, next)}
+                                          />
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
                               {isLastLevel && row.hasMismatch && (
                                 <div
                                   className="text-[10px] font-normal text-status-amber truncate flex items-center gap-1"
@@ -1332,20 +1673,46 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                         {/* Read-only New column (always visible while scrolling) */}
                         <td
                           style={{ '--sticky-left': `${newColLeft}px` } as React.CSSProperties}
-                          className="sticky z-10 left-[104px] sm:left-[var(--sticky-left)] bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-2 sm:px-2.5 w-[72px] min-w-[72px] sm:w-[84px] sm:min-w-[84px] text-right tabular-nums font-medium text-text-primary whitespace-nowrap border-r border-border"
+                          className={`sticky z-10 left-[104px] sm:left-[var(--sticky-left)] bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-2 sm:px-2.5 w-[72px] min-w-[72px] sm:w-[84px] sm:min-w-[84px] text-right tabular-nums font-medium whitespace-nowrap border-r border-border ${
+                            totalDelta !== 0 ? rowSignTextCls : 'text-text-primary'
+                          }`}
                         >
                           <Tooltip content={formatEntryMathTooltip(rowMath, fullRowTooltip)} align="right" wrap className="w-full justify-end">
                             <span className="select-none">{rowMath.display.newValueText}</span>
                           </Tooltip>
                         </td>
 
+                        {/* Per-row Type dropdown chip (hidden on phone; moved to row menu) */}
+                        <td className="hidden sm:table-cell py-1 px-2 border-r border-border whitespace-nowrap">
+                          <RowTypeChip
+                            rowType={effRowType}
+                            readOnly={inputMode === 'new_value'}
+                            ariaLabel={labels.activity.editBar.typeToggleAria(row.name)}
+                            onChange={(next) => handleRowTypeChange(row, next)}
+                          />
+                        </td>
+
+                        {/* Per-row Likelihood % input (hidden on phone; moved to row menu) */}
+                        <td className="hidden sm:table-cell py-1 px-2 border-r border-border text-right whitespace-nowrap">
+                          <RowLikelihoodInput
+                            value={row.likelihood}
+                            ariaLabel={labels.activity.editBar.likelihoodAria(row.name)}
+                            onCommit={(next) => handleRowLikelihoodChange(row, next)}
+                          />
+                        </td>
+
                         {sameInAllPeriods && !isReadOnlyLevel && (
                           <td className="py-1 px-2 bg-primary-50/40 border-r border-border text-right">
                             <InlineNumberCell
-                              rawInputValue={scaleInputForCell(uniformMath.inputValue, isPctMode)}
+                              rawInputValue={
+                                inputMode === 'new_value'
+                                  ? scaleInputForCell(uniformMath.inputValue, false)
+                                  : Math.abs(scaleInputForCell(uniformMath.inputValue, isPctMode))
+                              }
                               displayText={formatCellDisplay(uniformMath)}
                               tooltip={formatEntryMathTooltip(uniformMath, `Avg per ${effectiveGrain}`)}
                               highlight={uniformMath.rag}
+                              signTextClass={uniformMath.delta !== 0 ? rowSignTextCls : undefined}
                               disabled={editablePeriods.length === 0}
                               onCommit={(val) => {
                                 const nextVal = unscaleInputFromCell(val, isPctMode);
@@ -1374,15 +1741,26 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                               : isOverridden
                                 ? 'overridden'
                                 : 'none';
+                          const cellSignTextCls =
+                            delta > 0
+                              ? 'text-positive'
+                              : delta < 0
+                                ? 'text-negative'
+                                : undefined;
 
                           return (
                             <td key={p} className="py-1 px-1.5 text-right">
                               <div className="flex items-center gap-0.5 justify-end">
                                 <InlineNumberCell
-                                  rawInputValue={scaleInputForCell(cellMath.inputValue, isPctMode)}
+                                  rawInputValue={
+                                    inputMode === 'new_value'
+                                      ? scaleInputForCell(cellMath.inputValue, false)
+                                      : Math.abs(scaleInputForCell(cellMath.inputValue, isPctMode))
+                                  }
                                   displayText={formatCellDisplay(cellMath)}
                                   disabled={cellDisabled}
                                   highlight={highlight}
+                                  signTextClass={cellSignTextCls}
                                   hasIndicator={isOverridden}
                                   tooltip={
                                     isPeriodActual
@@ -1440,6 +1818,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         }
         reconciliation={reconciliation}
         tableScale={tableScale}
+        rowMetaChanges={rowMetaChanges}
       />
 
       <ActivityWarningsDialog

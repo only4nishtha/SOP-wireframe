@@ -32,6 +32,13 @@ export function useLiveDraftOverlay(): {
       isActualByMonth,
       deltaByCell,
       overriddenCells: {},
+      defaultRoType: 'opportunity',
+      defaultLikelihood: null,
+      roTypeByCell: {},
+      likelihoodByCell: {},
+      initialRoTypeByCell: {},
+      initialLikelihoodByCell: {},
+      initialDeltaByCell: {},
     });
     if (leafDeltas.length === 0) {
       return { overlay: undefined, overlayKey: '' };

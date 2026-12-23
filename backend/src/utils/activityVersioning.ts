@@ -40,6 +40,8 @@ export interface SharedActivityLeafDelta {
   period: string;
   grain?: string;
   deltaUnits: number;
+  roType?: 'opportunity' | 'risk';
+  likelihood?: number;
 }
 
 export interface SharedActivityVersionSnapshot {
@@ -58,6 +60,7 @@ export interface SharedActivityVersionSnapshot {
   uplift: SharedActivityUplift;
   overrides: SharedActivityOverride[];
   leafDeltas?: SharedActivityLeafDelta[];
+  roType?: 'opportunity' | 'risk';
   likelihood?: number;
 }
 
@@ -81,6 +84,7 @@ export interface SharedActivityRecord {
   versions: SharedActivityVersionSnapshot[];
   totalUpliftUnits?: number;
   totalUpliftPct?: number;
+  roType?: 'opportunity' | 'risk';
   likelihood?: number;
   batchId?: string;
   createdAt: string;
@@ -102,6 +106,7 @@ export interface ActivityPayloadInput {
   enabled?: boolean;
   status?: string;
   note?: string;
+  roType?: 'opportunity' | 'risk';
   likelihood?: number;
   batchId?: string;
 }
@@ -171,6 +176,8 @@ export function createVersionedActivity<T extends SharedActivityRecord>(
   const uplift = cloneUplift(input.uplift);
   const overrides = cloneOverrides(input.overrides);
   const leafDeltas = cloneLeafDeltas(input.leafDeltas);
+  const roType: 'opportunity' | 'risk' | undefined =
+    input.roType === 'risk' || input.roType === 'opportunity' ? input.roType : undefined;
   const likelihood =
     input.likelihood !== undefined && Number.isFinite(Number(input.likelihood))
       ? Math.min(100, Math.max(0, Number(input.likelihood)))
@@ -192,6 +199,7 @@ export function createVersionedActivity<T extends SharedActivityRecord>(
     uplift: cloneUplift(uplift),
     overrides: cloneOverrides(overrides),
     ...(leafDeltas !== undefined ? { leafDeltas: cloneLeafDeltas(leafDeltas) } : {}),
+    ...(roType !== undefined ? { roType } : {}),
     ...(likelihood !== undefined ? { likelihood } : {}),
   };
 
@@ -215,6 +223,7 @@ export function createVersionedActivity<T extends SharedActivityRecord>(
     versions: [snapshot],
     totalUpliftUnits: summary?.totalUpliftUnits ?? 0,
     totalUpliftPct: summary?.totalUpliftPct ?? 0,
+    ...(roType !== undefined ? { roType } : {}),
     ...(likelihood !== undefined ? { likelihood } : {}),
     ...(input.batchId ? { batchId: input.batchId } : {}),
     createdAt: now,
@@ -242,6 +251,8 @@ export function applyActivityVersion<T extends SharedActivityRecord>(
   const uplift = cloneUplift(input.uplift);
   const overrides = cloneOverrides(input.overrides);
   const leafDeltas = cloneLeafDeltas(input.leafDeltas);
+  const roType: 'opportunity' | 'risk' | undefined =
+    input.roType === 'risk' || input.roType === 'opportunity' ? input.roType : existing.roType;
   const likelihood =
     input.likelihood !== undefined && Number.isFinite(Number(input.likelihood))
       ? Math.min(100, Math.max(0, Number(input.likelihood)))
@@ -263,6 +274,7 @@ export function applyActivityVersion<T extends SharedActivityRecord>(
     uplift: cloneUplift(uplift),
     overrides: cloneOverrides(overrides),
     ...(leafDeltas !== undefined ? { leafDeltas: cloneLeafDeltas(leafDeltas) } : {}),
+    ...(roType !== undefined ? { roType } : {}),
     ...(likelihood !== undefined ? { likelihood } : {}),
   };
 
@@ -283,6 +295,7 @@ export function applyActivityVersion<T extends SharedActivityRecord>(
     versions: [...existingVersions, snapshot],
     totalUpliftUnits: summary?.totalUpliftUnits ?? existing.totalUpliftUnits ?? 0,
     totalUpliftPct: summary?.totalUpliftPct ?? existing.totalUpliftPct ?? 0,
+    ...(roType !== undefined ? { roType } : {}),
     ...(likelihood !== undefined ? { likelihood } : {}),
     updatedAt: now,
   };
@@ -321,6 +334,7 @@ export function duplicateActivity<T extends SharedActivityRecord>(
     uplift: cloneUplift(uplift),
     overrides: cloneOverrides(overrides),
     ...(leafDeltas !== undefined ? { leafDeltas: cloneLeafDeltas(leafDeltas) } : {}),
+    ...(existing.roType !== undefined ? { roType: existing.roType } : {}),
     ...(existing.likelihood !== undefined ? { likelihood: existing.likelihood } : {}),
   };
 
@@ -337,6 +351,7 @@ export function duplicateActivity<T extends SharedActivityRecord>(
     uplift,
     overrides,
     ...(leafDeltas !== undefined ? { leafDeltas } : {}),
+    ...(existing.roType !== undefined ? { roType: existing.roType } : {}),
     ...(existing.likelihood !== undefined ? { likelihood: existing.likelihood } : {}),
     version: 1,
     versions: [snapshot],

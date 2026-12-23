@@ -83,6 +83,7 @@ export function loadActivityIntoEditor(
     uplift: activity.uplift,
     overrides: activity.overrides,
     leafDeltas: activity.leafDeltas,
+    roType: activity.roType,
     likelihood: activity.likelihood,
   };
 
@@ -124,6 +125,7 @@ export function loadActivityIntoEditor(
       )
     : {};
 
+  const roType = target.roType ?? activity.roType;
   const likelihood = target.likelihood;
 
   view.setActivityDraft({
@@ -154,6 +156,7 @@ export function loadActivityIntoEditor(
     ...(target.leafDeltas !== undefined
       ? { leafDeltas: target.leafDeltas.map((d) => ({ ...d })) }
       : {}),
+    ...(roType !== undefined ? { roType } : {}),
     ...(likelihood !== undefined ? { likelihood } : {}),
   });
   view.setActivityMode('edit');
