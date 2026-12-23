@@ -4,6 +4,7 @@ import { authenticateJwt } from '../middleware/auth';
 
 const router = Router();
 router.get('/', authenticateJwt, tableController.getTable.bind(tableController));
+router.post('/', authenticateJwt, tableController.getTable.bind(tableController));
 router.post('/desegregate', authenticateJwt, tableController.desegregate.bind(tableController));
 
 export default router;

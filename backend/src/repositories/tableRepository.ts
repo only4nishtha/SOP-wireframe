@@ -7,7 +7,7 @@ import {
   resolveCompareSnapshot,
 } from '../shared/snapshots';
 import { DEMAND_LAYER_IDS } from '../shared/demandLayers';
-import { TableResponse, PlanningTableRow, DraftEditOverlay } from '../types';
+import { TableResponse, PlanningTableRow, DraftEditOverlay, ActivityLeafDeltaDto } from '../types';
 import { TABLE_LINE_ROWS_CONFIG, TableLineKey, resolveDynamicLabels } from '../constants/buildupConfig';
 
 function mapProductLevel(n: number): 'brand' | 'product' {
@@ -36,6 +36,9 @@ export class TableRepository {
     layerScope?: string;
     userId?: string;
     edits?: DraftEditOverlay[] | Record<string, DraftEditOverlay>;
+    activityOverlay?: ActivityLeafDeltaDto[];
+    overlayKind?: 'activity' | 'adjustment';
+    excludeActivityId?: string;
     filters?: any;
   }): Promise<TableResponse> {
     if (params.compareTo) {
@@ -137,6 +140,9 @@ export class TableRepository {
       abcd: params.abcd,
       layerScope: params.layerScope,
       edits: params.edits,
+      activityOverlay: params.activityOverlay,
+      overlayKind: params.overlayKind,
+      excludeActivityId: params.excludeActivityId,
     });
 
     const rows: PlanningTableRow[] = groups.map(g => {

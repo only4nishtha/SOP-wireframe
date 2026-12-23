@@ -4,6 +4,17 @@ import { DataParams } from './chartService';
 
 export const tableService = {
   async getTable(params: DataParams = {}): Promise<TableResponse> {
+    if (params.activityOverlay && params.activityOverlay.length > 0) {
+      return request<TableResponse>('/table', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...params,
+          promo: params.promo && params.promo !== 'all' ? params.promo : undefined,
+          abcd: params.abcd && params.abcd !== 'all' ? params.abcd : undefined,
+          layerScope: params.layerScope && params.layerScope !== 'all' ? params.layerScope : undefined,
+        }),
+      });
+    }
     const p = new URLSearchParams();
     if (params.productLevel !== undefined) p.set('productLevel', String(params.productLevel));
     if (params.scope) p.set('scope', params.scope);
@@ -25,6 +36,7 @@ export const tableService = {
     if (params.promo && params.promo !== 'all') p.set('promo', params.promo);
     if (params.abcd && params.abcd !== 'all') p.set('abcd', params.abcd);
     if (params.layerScope && params.layerScope !== 'all') p.set('layerScope', params.layerScope);
+    if (params.excludeActivityId) p.set('excludeActivityId', params.excludeActivityId);
     const qs = p.toString() ? `?${p.toString()}` : '';
     return request<TableResponse>(`/table${qs}`);
   },

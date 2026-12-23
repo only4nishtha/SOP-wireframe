@@ -1,5 +1,5 @@
 import { tableRepository } from '../repositories/tableRepository';
-import { TableResponse, DraftEditOverlay } from '../types';
+import { TableResponse, DraftEditOverlay, ActivityLeafDeltaDto } from '../types';
 
 export class TableService {
   async getTable(params: {
@@ -23,6 +23,9 @@ export class TableService {
     excludeCommitted?: boolean;
     userId?: string;
     edits?: DraftEditOverlay[] | Record<string, DraftEditOverlay>;
+    activityOverlay?: ActivityLeafDeltaDto[];
+    overlayKind?: 'activity' | 'adjustment';
+    excludeActivityId?: string;
     filters?: any;
   }): Promise<TableResponse> {
     return tableRepository.getTable(params);

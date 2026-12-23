@@ -48,6 +48,7 @@ import {
 import { labels } from '../../constants/labels';
 import { useViewStore } from '../../store/viewStore';
 import { useFilterStore } from '../../store/filterStore';
+import { useScenarioStore } from '../../store/scenarioStore';
 import { useUiStore } from '../../store/uiStore';
 import {
   aggregateEntryRows,
@@ -57,12 +58,14 @@ import {
   useEntryDeltaStore,
 } from '../../store/entryDeltaStore';
 import { useActivities } from '../../hooks/useActivities';
+import { useLiveDraftOverlay } from '../../hooks/useLiveDraftOverlay';
 import { TableScale } from '../../utils/tableScale';
 import { Tooltip } from '../common/Tooltip';
 import { DockResizeHandle } from '../table/DockResizeHandle';
 import { ConfirmDialog } from '../layout/ConfirmDialog';
 import { ActivityWarningsDialog } from './ActivityWarningsDialog';
 import { ActivitySaveConfirmDialog } from './ActivitySaveConfirmDialog';
+import { ActivityCompositionTable } from './ActivityCompositionTable';
 
 function getDriverIcon(driverId?: DemandDriverId) {
   switch (driverId) {
@@ -440,6 +443,9 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     currency,
     snapshotId,
     timeGrain,
+    promoFilter,
+    abcdFilter,
+    scopeFilter,
     activityMode,
     activityDraft,
     updateActivityDraft,
@@ -447,11 +453,14 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     setActivityPreviewFuLines,
   } = useViewStore();
   const { appliedFilters } = useFilterStore();
+  const { activeScenario, isBaselineOnly, customMixIds, reviewContext } = useScenarioStore();
   const { addToast } = useUiStore();
+  const { overlay: liveDraftOverlay } = useLiveDraftOverlay();
   const entryStore = useEntryDeltaStore();
   const { drivers, previewActivity, isPreviewing, createActivity, isCreating, updateActivity, isUpdating, convertAssumption } =
     useActivities();
 
+  const [panelView, setPanelView] = useState<'composition' | 'override'>('composition');
   const [showAllCols, setShowAllCols] = useState(false);
   const [previewData, setPreviewData] = useState<ActivityPreviewResponse | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -500,6 +509,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         draftSessionKeyRef.current = activeSessionKey;
         setIsCollapsed(false);
         setManualHeight(null);
+        setPanelView('composition');
         // Default panel grain from header once when opened; never sync afterwards
         setPanelProductLevel(productLevel);
         setPanelTimeGrain(timeGrain);
@@ -794,6 +804,29 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       decimals: tableScale.decimals,
     });
   }, [isStoreReady, aggregated.totalBase, aggregated.totalDelta, rows, periods, isActualByPeriod, inputMode, tableScale]);
+
+  const entryDeltaByPeriod = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const p of periods) {
+      let sum = 0;
+      for (const r of rows) sum += r.deltaByPeriod[p] || 0;
+      map[p] = sum;
+    }
+    return map;
+  }, [rows, periods]);
+
+  const isBaseline = isBaselineOnly || !activeScenario || activeScenario.status === 'committed';
+  const effectiveScenarioId = reviewContext
+    ? reviewContext.scenarioId
+    : isBaseline
+      ? 'baseline'
+      : activeScenario.id;
+  const effectiveItemIds = reviewContext
+    ? reviewContext.itemIds.join(',')
+    : isBaseline && customMixIds.length > 0
+      ? customMixIds.join(',')
+      : undefined;
+  const effectiveExcludeCommitted = Boolean(reviewContext);
 
   const previewStripData = useMemo(() => {
     const editable = periods.some((p) => !isActualByPeriod[p])
@@ -1290,6 +1323,34 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap min-w-0">
+          {/* Composition | Override view toggle */}
+          <div
+            role="group"
+            aria-label={labels.activity.editBar.viewToggleAria}
+            className="inline-flex rounded-card border border-border overflow-hidden bg-surface max-w-full"
+          >
+            {(
+              [
+                { id: 'composition' as const, label: labels.activity.editBar.viewComposition },
+                { id: 'override' as const, label: labels.activity.editBar.viewOverride },
+              ]
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={panelView === opt.id}
+                onClick={() => setPanelView(opt.id)}
+                className={`px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  panelView === opt.id
+                    ? 'bg-primary-700 text-white'
+                    : 'text-text-secondary hover:bg-primary-50'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
           {/* 3-mode selector: Change % | Change (abs) | New value (abs) */}
           <div
             role="group"
@@ -1319,15 +1380,17 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
           </div>
 
           {/* Same value in all {periods} */}
-          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-text-primary cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={sameInAllPeriods}
-              onChange={(e) => handleToggleSameInAll(e.target.checked)}
-              className="rounded border-border text-primary-700 focus:ring-primary-500"
-            />
-            <span>{labels.activity.editBar.sameInAll(pluralPeriods)}</span>
-          </label>
+          {panelView === 'override' && (
+            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-text-primary cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={sameInAllPeriods}
+                onChange={(e) => handleToggleSameInAll(e.target.checked)}
+                className="rounded border-border text-primary-700 focus:ring-primary-500"
+              />
+              <span>{labels.activity.editBar.sameInAll(pluralPeriods)}</span>
+            </label>
+          )}
 
           {isPreviewing && (
             <span className="text-[11px] text-text-secondary italic">
@@ -1380,7 +1443,39 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         </div>
       </div>
 
-      {!isCollapsed && (
+      {!isCollapsed && panelView === 'composition' && (
+        <>
+          {hardError && (
+            <div className="bg-negative-bg border-b border-negative/30 px-4 py-1.5 text-xs font-medium text-negative shrink-0">
+              {hardError}
+            </div>
+          )}
+          <ActivityCompositionTable
+            scope={scope}
+            effectiveGrain={effectiveGrain}
+            periods={periods}
+            isActualByPeriod={isActualByPeriod}
+            entryDeltaByPeriod={entryDeltaByPeriod}
+            kind={activityDraft.kind}
+            inputMode={inputMode}
+            tableScale={tableScale}
+            measure={measure}
+            currency={currency}
+            planningCycle={effectivePlanningCycle}
+            snapshotId={snapshotId || undefined}
+            scenarioId={effectiveScenarioId}
+            itemIds={effectiveItemIds}
+            excludeCommitted={effectiveExcludeCommitted}
+            promo={promoFilter}
+            abcd={abcdFilter}
+            layerScope={scopeFilter}
+            activityOverlay={liveDraftOverlay?.activityOverlay}
+            excludeActivityId={activityDraft.editingActivityId}
+          />
+        </>
+      )}
+
+      {!isCollapsed && panelView === 'override' && (
         <>
           {/* Constant columns banner + Show all columns toggle */}
           {hasHiddenConstants && (
