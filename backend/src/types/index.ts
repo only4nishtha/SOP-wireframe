@@ -157,6 +157,8 @@ export interface ForecastLinesResponse {
   anchorYear?: number;
   opportunity?: number[];
   risk?: number[];
+  draftOpportunity?: number[];
+  draftRisk?: number[];
   nyOpportunity?: number[];
   nyRisk?: number[];
 }

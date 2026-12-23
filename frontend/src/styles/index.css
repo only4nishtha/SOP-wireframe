@@ -173,6 +173,10 @@
     /* Live draft preview tokens */
     --color-chart-draft: #E67700;
     --color-chart-draft-bg: #FFF4E6;
+    --color-chart-draft-opp: #1B7F55;
+    --color-chart-draft-opp-fill: #22A06B;
+    --color-chart-draft-risk: #C0392B;
+    --color-chart-draft-risk-fill: #E0483A;
 
     /* ── Focus ring ─────────────────────────────────────────── */
     --focus-ring-color: var(--color-primary-500);

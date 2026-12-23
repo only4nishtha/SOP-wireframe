@@ -970,8 +970,19 @@ export class ChartRepository {
       'forecast-lines',
       overlay.nyInfo
     );
-    const bandGroups = draftGroups && params.overlayKind === 'adjustment' ? draftGroups : groups;
-    if (draftGroups && params.overlayKind !== 'adjustment') {
+    const baseOpp = sumPeriods(groups, x, (g, lbl) => g.periodOpportunity[lbl]);
+    const baseRisk = sumPeriods(groups, x, (g, lbl) => g.periodRisk[lbl]);
+    let draftOpportunity: number[] | undefined;
+    let draftRisk: number[] | undefined;
+
+    if (draftGroups && params.overlayKind === 'adjustment') {
+      const draftTotalOpp = sumPeriods(draftGroups, x, (g, lbl) => g.periodOpportunity[lbl]);
+      const draftTotalRisk = sumPeriods(draftGroups, x, (g, lbl) => g.periodRisk[lbl]);
+      const oppDelta = draftTotalOpp.map((v, i) => v - baseOpp[i]);
+      const riskDelta = draftTotalRisk.map((v, i) => v - baseRisk[i]);
+      if (oppDelta.some(v => v !== 0)) draftOpportunity = oppDelta;
+      if (riskDelta.some(v => v !== 0)) draftRisk = riskDelta;
+    } else if (draftGroups && params.overlayKind !== 'adjustment') {
       const anchorIdx = Math.max(0, currentPeriodIndex - 1);
       const baseAf = sumPeriods(groups, x, (g, lbl) => g.periodAf[lbl]);
       const draftAf = sumPeriods(draftGroups, x, (g, lbl) => g.periodAf[lbl]);
@@ -979,7 +990,7 @@ export class ChartRepository {
       if (hasDiff) {
         baseSeries.push({
           id: 'withDraft',
-          label: 'With draft',
+          label: 'With adjustment',
           kind: 'forecast',
           defaultVisible: true,
           values: x.map((_lbl, idx) => (idx < anchorIdx ? null : draftAf[idx])),
@@ -992,8 +1003,10 @@ export class ChartRepository {
       currentPeriodIndex,
       overlayMode: overlay.overlayMode,
       anchorYear: overlay.anchorYear,
-      opportunity: sumPeriods(bandGroups, x, (g, lbl) => g.periodOpportunity[lbl]),
-      risk: sumPeriods(bandGroups, x, (g, lbl) => g.periodRisk[lbl]),
+      opportunity: baseOpp,
+      risk: baseRisk,
+      ...(draftOpportunity ? { draftOpportunity } : {}),
+      ...(draftRisk ? { draftRisk } : {}),
       ...(overlay.nyInfo
         ? {
             nyOpportunity: sumPeriods(overlay.nyInfo.groups, overlay.nyInfo.labels, (g, lbl) => g.periodOpportunity[lbl]),

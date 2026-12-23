@@ -623,7 +623,7 @@ export const DemandPlannerPage: React.FC = () => {
   const lineSeries = chartData.forecastLines.data?.series ?? [];
   const lineVisibility = useForecastLineVisibility(lineSeries);
   const hasLineBandData = (chartData.forecastLine.data?.points?.length ?? 0) > 0;
-  const lineHeaderAction = !(compare.on && Boolean(compare.b)) ? (
+  const lineHeaderAction = !(compare.on && Boolean(compare.b)) && !(activityMode === 'edit' && Boolean(activityDraft?.scope)) ? (
     <ForecastLineSeriesPopover
       apiSeries={lineSeries}
       hasBandData={hasLineBandData}

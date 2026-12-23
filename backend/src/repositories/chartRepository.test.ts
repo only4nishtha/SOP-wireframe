@@ -66,7 +66,52 @@ async function testTreemapHierarchy() {
   console.log('✓ All Treemap hierarchy and grouping tests passed successfully!');
 }
 
-testTreemapHierarchy().catch(err => {
+async function testDraftForecastLines() {
+  console.log('Testing ForecastLines draft overlays (activity & adjustment) across grains...');
+  const masterData = (await import('../data/masterData.json')).default as { items: Array<{ fuId: string; apg: string }> };
+  const leaf = masterData.items[0];
+  for (const grain of ['year', 'half', 'quarter', 'month', 'week'] as const) {
+    const base = await chartRepository.getForecastLines({ productLevel: 3, timeGrain: grain });
+    assert.ok(base.x.length > 0, `${grain}: should have periods`);
+    const sampleIdx = Math.min(base.x.length - 1, Math.max(0, base.currentPeriodIndex ?? 0));
+    const samplePeriod = base.x[sampleIdx];
+
+    // 1. Apply to forecast (activity): adds separate 'withDraft' ("With adjustment") line, original 'af' unchanged
+    const actRes = await chartRepository.getForecastLines({
+      productLevel: 3,
+      timeGrain: grain,
+      activityOverlay: [{ fuId: leaf.fuId, apg: leaf.apg, period: samplePeriod, grain, deltaUnits: 5000 }],
+      overlayKind: 'activity',
+    });
+    const baseAf = base.series.find(s => s.id === 'af');
+    const actAf = actRes.series.find(s => s.id === 'af');
+    const withDraft = actRes.series.find(s => s.id === 'withDraft');
+    assert.deepStrictEqual(actAf?.values, baseAf?.values, `${grain}: original af line must stay unchanged`);
+    assert.ok(withDraft, `${grain}: activity draft must emit withDraft series`);
+    assert.strictEqual(withDraft.label, 'With adjustment');
+    assert.deepStrictEqual(actRes.opportunity, base.opportunity, `${grain}: activity draft must not alter opp band`);
+    assert.deepStrictEqual(actRes.risk, base.risk, `${grain}: activity draft must not alter risk band`);
+
+    // 2. Keep as risk/opportunity (adjustment): keeps original opp/risk band, emits separate draftOpportunity & draftRisk
+    const adjRes = await chartRepository.getForecastLines({
+      productLevel: 3,
+      timeGrain: grain,
+      activityOverlay: [
+        { fuId: leaf.fuId, apg: leaf.apg, period: samplePeriod, grain, deltaUnits: 4000 },
+        { fuId: leaf.fuId, apg: leaf.apg, period: samplePeriod, grain, deltaUnits: -3000 },
+      ],
+      overlayKind: 'adjustment',
+    });
+    assert.deepStrictEqual(adjRes.opportunity, base.opportunity, `${grain}: original opp band must stay unchanged`);
+    assert.deepStrictEqual(adjRes.risk, base.risk, `${grain}: original risk band must stay unchanged`);
+    assert.ok(adjRes.draftOpportunity?.some(v => v > 0), `${grain}: adjustment draft must emit positive draftOpportunity`);
+    assert.ok(adjRes.draftRisk?.some(v => v < 0), `${grain}: adjustment draft must emit negative draftRisk`);
+    assert.ok(!adjRes.series.find(s => s.id === 'withDraft'), `${grain}: adjustment draft must not emit withDraft line`);
+  }
+  console.log('✓ All ForecastLines draft overlay tests passed!');
+}
+
+Promise.all([testTreemapHierarchy(), testDraftForecastLines()]).catch(err => {
   console.error('Test failed:', err);
   process.exit(1);
 });

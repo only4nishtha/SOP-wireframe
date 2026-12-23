@@ -43,6 +43,12 @@ const COLORS = {
   axis: 'var(--color-text-secondary)',
   positive: 'var(--color-positive)',
   negative: 'var(--color-negative)',
+  draft: 'var(--color-chart-draft)',
+  draftBg: 'var(--color-chart-draft-bg)',
+  draftOpp: 'var(--color-chart-draft-opp)',
+  draftOppFill: 'var(--color-chart-draft-opp-fill)',
+  draftRisk: 'var(--color-chart-draft-risk)',
+  draftRiskFill: 'var(--color-chart-draft-risk-fill)',
 };
 
 const SERIES_COLORS: Record<string, string> = {
@@ -562,7 +568,7 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
   visibility,
 }) => {
   const { charts } = labels;
-  const { productLevel, scope, apg, measure, currency, timeGrain, compare, snapshotId } = useViewStore();
+  const { productLevel, scope, apg, measure, currency, timeGrain, compare, snapshotId, activityMode, activityDraft } = useViewStore();
   const { scenarios } = useScenarioStore();
   const { data: snapshots = [] } = useSnapshots();
   const activeSnapshot = snapshotId ? getSnapshotById(snapshotId) : undefined;
@@ -607,6 +613,14 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
 
   const isComparing = compare.on && Boolean(compare.b);
   const hasApiSeries = !isComparing && apiSeries.length > 0 && (forecastLines?.x.length ?? 0) > 0;
+  const isEntryPanelOpen = activityMode === 'edit' && Boolean(activityDraft?.scope);
+  const isDraftSimplified = isEntryPanelOpen && !isComparing && hasApiSeries;
+  const effectiveOverlayMode = isDraftSimplified ? false : Boolean(forecastLines?.overlayMode);
+  const activeSeriesList = isDraftSimplified
+    ? apiSeries.filter((s) => s.id === 'af' || s.id === 'withDraft')
+    : apiSeries;
+  const isLineVisible = (id: string): boolean =>
+    isDraftSimplified ? true : isSeriesVisible(id, isTrendDefaultVisible(id));
 
   if (!hasApiSeries && (!data || data.length === 0)) {
     return <ChartEmptyState />;
@@ -619,15 +633,18 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
   const nameB = isComparing
     ? resolveCompareItemLabel(compare.b, snapshots, scenarios)
     : (data[0]?.bName || compare.b);
-  const bandVisible = isSeriesVisible('band', true);
-  const bandAYVisible = isSeriesVisible('bandAY', true);
-  const bandNYVisible = isSeriesVisible('bandNY', true);
-  const hasBandData = data.length > 0;
+  const bandVisible = isDraftSimplified ? true : isSeriesVisible('band', true);
+  const bandAYVisible = isDraftSimplified ? true : isSeriesVisible('bandAY', true);
+  const bandNYVisible = isDraftSimplified ? true : isSeriesVisible('bandNY', true);
+  const hasBandData = data.length > 0 || (isDraftSimplified && Boolean(forecastLines?.opportunity?.length || forecastLines?.risk?.length));
 
   const currentPeriodIndex = forecastLines?.currentPeriodIndex ?? -1;
   const lastActualIndex = currentPeriodIndex > 0 ? currentPeriodIndex - 1 : currentPeriodIndex === 0 ? -1 : (forecastLines?.x.length ?? 0) - 1;
-  const overlayMode = Boolean(forecastLines?.overlayMode);
+  const overlayMode = effectiveOverlayMode;
   const anchorYear = forecastLines?.anchorYear;
+  const draftOppArr = isDraftSimplified ? forecastLines?.draftOpportunity : undefined;
+  const draftRiskArr = isDraftSimplified ? forecastLines?.draftRisk : undefined;
+  const hasDraftLine = isDraftSimplified && activeSeriesList.some((s) => s.id === 'withDraft');
 
   const bandByTime = new Map(data.map((d) => [d.time, d]));
   const afSeries = apiSeries.find((s) => s.id === 'af');
@@ -639,26 +656,46 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
       const isForecastPeriod = currentPeriodIndex >= 0 ? idx >= currentPeriodIndex : true;
       row.isForecastPeriod = isForecastPeriod;
 
-      if (pt) {
+      const afValForBand = afSeries?.values[idx] ?? pt?.forecast;
+      const oppValForBand = forecastLines?.opportunity?.[idx] ?? (pt && afValForBand != null ? pt.bestCase - pt.forecast : undefined);
+      const riskValForBand = forecastLines?.risk?.[idx] ?? (pt && afValForBand != null ? pt.worstCase - pt.forecast : undefined);
+
+      if (pt || (isDraftSimplified && afValForBand != null && oppValForBand != null && riskValForBand != null)) {
+        const baseBest = pt ? pt.bestCase : (afValForBand as number) + (oppValForBand ?? 0);
+        const baseWorst = pt ? pt.worstCase : (afValForBand as number) + (riskValForBand ?? 0);
         if (isForecastPeriod) {
-          row.band = [pt.worstCase, pt.bestCase];
-          row.bandUpper = pt.bestCase;
-          row.bandLower = pt.worstCase;
+          row.band = [baseWorst, baseBest];
+          row.bandUpper = baseBest;
+          row.bandLower = baseWorst;
         } else if (idx === lastActualIndex && currentPeriodIndex >= 0) {
-          const afVal = afSeries?.values[idx] ?? pt.forecast;
-          row.band = afVal != null ? [afVal, afVal] : null;
-          row.bandUpper = afVal ?? null;
-          row.bandLower = afVal ?? null;
+          row.band = afValForBand != null ? [afValForBand, afValForBand] : null;
+          row.bandUpper = afValForBand ?? null;
+          row.bandLower = afValForBand ?? null;
         } else {
           row.band = null;
           row.bandUpper = null;
           row.bandLower = null;
         }
-        row.worstCase = pt.worstCase;
-        row.bestCase = pt.bestCase;
+        row.worstCase = baseWorst;
+        row.bestCase = baseBest;
       }
 
-      for (const s of apiSeries) {
+      if (isDraftSimplified && isForecastPeriod) {
+        const dOpp = draftOppArr?.[idx] ?? 0;
+        const dRisk = draftRiskArr?.[idx] ?? 0;
+        if (dOpp > 0 && typeof row.bandUpper === 'number') {
+          row.draftOpp = dOpp;
+          row.draftOppBand = [row.bandUpper, row.bandUpper + dOpp];
+          row.draftOppEdge = row.bandUpper + dOpp;
+        }
+        if (dRisk < 0 && typeof row.bandLower === 'number') {
+          row.draftRisk = dRisk;
+          row.draftRiskBand = [row.bandLower + dRisk, row.bandLower];
+          row.draftRiskEdge = row.bandLower + dRisk;
+        }
+      }
+
+      for (const s of activeSeriesList) {
         const v = s.values[idx] ?? null;
         row[s.id] = v;
         if (s.id !== 'actualsPY1' && s.id !== 'actualsPY2') {
@@ -722,16 +759,65 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
       delta: d.delta,
     }));
 
+  // Anchor draft opp/risk band wedges at adjacent points so even a 1-period draft fills cleanly
+  if (isDraftSimplified && chartData.length > 1) {
+    const draftOppIndices = chartData.map((r) => typeof r.draftOpp === 'number' && r.draftOpp > 0);
+    const draftRiskIndices = chartData.map((r) => typeof r.draftRisk === 'number' && r.draftRisk < 0);
+    for (let i = 0; i < chartData.length; i++) {
+      const r = chartData[i];
+      if (!draftOppIndices[i] && typeof r.bandUpper === 'number' && (draftOppIndices[i - 1] || draftOppIndices[i + 1])) {
+        r.draftOppBand = [r.bandUpper, r.bandUpper];
+        r.draftOppEdge = r.bandUpper;
+      }
+      if (!draftRiskIndices[i] && typeof r.bandLower === 'number' && (draftRiskIndices[i - 1] || draftRiskIndices[i + 1])) {
+        r.draftRiskBand = [r.bandLower, r.bandLower];
+        r.draftRiskEdge = r.bandLower;
+      }
+    }
+  }
+
+  const hasDraftOppBand = isDraftSimplified && chartData.some((r) => typeof r.draftOpp === 'number' && r.draftOpp > 0);
+  const hasDraftRiskBand = isDraftSimplified && chartData.some((r) => typeof r.draftRisk === 'number' && r.draftRisk < 0);
+
+  // Total deviation summary for "Apply to forecast" badge
+  const draftDeviationSummary = (() => {
+    if (!hasDraftLine) return null;
+    let totalDraft = 0;
+    let totalBase = 0;
+    let hasChanged = false;
+    for (const r of chartData) {
+      if (r.isForecastPeriod && typeof r.withDraft === 'number' && typeof r.af === 'number') {
+        totalDraft += r.withDraft;
+        totalBase += r.af;
+        if (r.withDraft !== r.af) hasChanged = true;
+      }
+    }
+    if (!hasChanged) return null;
+    const delta = totalDraft - totalBase;
+    const pct = totalBase !== 0 ? (delta / Math.abs(totalBase)) * 100 : null;
+    const sign = delta >= 0 ? '+' : '';
+    const formattedDelta = `${sign}${formatCompactNumber(delta, { measure, currency })}`;
+    const formattedPct = pct !== null ? `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%` : null;
+    return {
+      full: `${charts.draftSeries}: ${charts.draftDeviationBadge(formattedDelta, formattedPct)}`,
+      short: charts.draftDeviationShort(formattedDelta),
+    };
+  })();
+
   const allVals = hasApiSeries
     ? [
       ...(bandVisible && !overlayMode
-        ? data.flatMap((d) => [d.worstCase, d.bestCase].filter((v): v is number => typeof v === 'number'))
+        ? chartData.flatMap((r) =>
+          [r.bandLower, r.bandUpper, r.draftOppEdge, r.draftRiskEdge].filter(
+            (v): v is number => typeof v === 'number'
+          )
+        )
         : []),
       ...((bandAYVisible || bandNYVisible) && overlayMode
-        ? apiSeries
+        ? activeSeriesList
             .filter((s) =>
               s.kind === 'forecast' &&
-              isSeriesVisible(s.id, isTrendDefaultVisible(s.id)) &&
+              isLineVisible(s.id) &&
               (isNySeriesId(s.id) ? bandNYVisible : bandAYVisible)
             )
             .flatMap((s) =>
@@ -740,8 +826,8 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
               )
             )
         : []),
-      ...apiSeries
-        .filter((s) => isSeriesVisible(s.id, isTrendDefaultVisible(s.id)))
+      ...activeSeriesList
+        .filter((s) => isLineVisible(s.id))
         .flatMap((s) => s.values.filter((v): v is number => typeof v === 'number')),
     ]
     : data.flatMap((d) =>
@@ -767,7 +853,7 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
   );
 
   const visibleCompactLines = hasApiSeries
-    ? apiSeries.filter((s) => isSeriesVisible(s.id, isTrendDefaultVisible(s.id)))
+    ? activeSeriesList.filter((s) => isLineVisible(s.id))
     : [];
   const withDraftItem = visibleCompactLines.find((s) => s.id === 'withDraft');
   const orderedCompactLines = withDraftItem
@@ -781,7 +867,9 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
     : hasApiSeries
       ? orderedCompactLines.map((s) => ({
             id: s.id,
-            label: getTrendSeriesLabel(s, overlayMode, anchorYear),
+            label: isDraftSimplified
+              ? (s.id === 'withDraft' ? charts.draftSeries : charts.series.forecastLine)
+              : getTrendSeriesLabel(s, overlayMode, anchorYear),
             color: getSeriesColor(s.id),
             kind: (s.kind === 'forecast' ? 'dashed-line' : 'line') as CompactLegendItem['kind'],
           }))
@@ -804,32 +892,71 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
           kind: 'band' as const,
         }] : []),
       ]
-      : bandVisible
-        ? [{
-          id: 'band',
-          label: charts.series.band,
-          color: COLORS.bandFill,
-          bandEdgeColor: COLORS.bandEdge,
-          kind: 'band' as const,
-        }]
-        : [])
+      : [
+        ...(bandVisible
+          ? [{
+            id: 'band',
+            label: charts.series.band,
+            color: COLORS.bandFill,
+            bandEdgeColor: COLORS.bandEdge,
+            kind: 'band' as const,
+          }]
+          : []),
+        ...(hasDraftOppBand
+          ? [{
+            id: 'draftOpp',
+            label: charts.series.draftOppBand,
+            color: 'color-mix(in srgb, var(--color-chart-draft-opp-fill) 32%, transparent)',
+            bandEdgeColor: COLORS.draftOpp,
+            kind: 'band' as const,
+          }]
+          : []),
+        ...(hasDraftRiskBand
+          ? [{
+            id: 'draftRisk',
+            label: charts.series.draftRiskBand,
+            color: 'color-mix(in srgb, var(--color-chart-draft-risk-fill) 30%, transparent)',
+            bandEdgeColor: COLORS.draftRisk,
+            kind: 'band' as const,
+          }]
+          : []),
+      ])
     : [];
   const compactLegendItems = compactLineItemsAll.slice(0, 5);
-  const compactOverflow = Math.max(0, compactLineItemsAll.length - 5);
+  const compactOverflow = isDraftSimplified ? 0 : Math.max(0, compactLineItemsAll.length - 5);
   const compactCombinedItems = [...compactLegendItems, ...compactBandItems];
   const compactLegendTiers: CompactLegendTier[] | undefined =
-    !isComparing && hasApiSeries && overlayMode && anchorYear
-      ? (() => {
-          const baseTiers = charts.trendLegendTiers(anchorYear).map((tierMap) => ({
+    isDraftSimplified
+      ? [
+          { items: compactCombinedItems },
+          {
             items: compactCombinedItems.map((item) => ({
               ...item,
-              label: tierMap[item.id] ?? item.label,
+              label:
+                item.id === 'withDraft'
+                  ? charts.draftSeriesShort
+                  : item.id === 'band'
+                    ? charts.series.bandShort
+                    : item.id === 'draftOpp'
+                      ? charts.series.draftOppBandShort
+                      : item.label,
             })),
-          }));
-          const lastTier = baseTiers[baseTiers.length - 1];
-          return [...baseTiers, { items: lastTier.items, gapPx: 8 }];
-        })()
-      : undefined;
+            gapPx: 8,
+            fontSizePx: 10.5,
+          },
+        ]
+      : !isComparing && hasApiSeries && overlayMode && anchorYear
+        ? (() => {
+            const baseTiers = charts.trendLegendTiers(anchorYear).map((tierMap) => ({
+              items: compactCombinedItems.map((item) => ({
+                ...item,
+                label: tierMap[item.id] ?? item.label,
+              })),
+            }));
+            const lastTier = baseTiers[baseTiers.length - 1];
+            return [...baseTiers, { items: lastTier.items, gapPx: 8 }];
+          })()
+        : undefined;
 
   return (
     <div className="w-full h-full flex flex-col relative min-h-0">
@@ -838,21 +965,39 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
           items={compactCombinedItems}
           tiers={compactLegendTiers}
           overflowCount={compactOverflow}
-          onOpenSeries={!isComparing && (hasApiSeries || hasBandData) ? () => activeVisibility.setPopoverOpen(true) : undefined}
+          onOpenSeries={!isComparing && !isDraftSimplified && (hasApiSeries || hasBandData) ? () => activeVisibility.setPopoverOpen(true) : undefined}
         />
       )}
       <div className="flex-1 flex flex-row relative min-h-0">
-        {/* Zoomed chip */}
-        {isZoomed && (
-          <div className="absolute top-1 right-8 z-20 flex items-center gap-1.5 px-2 py-0.5 bg-primary-50 border border-primary-200 rounded text-[11px] text-primary-800 shadow-sm">
-            <span>Y-axis zoomed</span>
-            <button
-              type="button"
-              onClick={() => setZoomRange([0, 100])}
-              className="text-primary-700 underline font-medium hover:text-primary-900 ml-1"
-            >
-              Reset zoom
-            </button>
+        {/* Zoomed & draft deviation chips */}
+        {(isZoomed || draftDeviationSummary) && (
+          <div className="absolute top-1 right-7 z-20 flex flex-wrap items-center justify-end gap-1.5 max-w-[calc(100%-36px)] pointer-events-none">
+            {draftDeviationSummary && (
+              <div
+                className="px-2 py-0.5 rounded border text-[10px] sm:text-[11px] font-semibold tabular-nums shadow-sm whitespace-nowrap"
+                style={{
+                  color: COLORS.draft,
+                  backgroundColor: COLORS.draftBg,
+                  borderColor: COLORS.draft,
+                }}
+                title={draftDeviationSummary.full}
+              >
+                <span className="hidden sm:inline">{draftDeviationSummary.full}</span>
+                <span className="sm:hidden">{draftDeviationSummary.short}</span>
+              </div>
+            )}
+            {isZoomed && (
+              <div className="flex items-center gap-1.5 px-2 py-0.5 bg-primary-50 border border-primary-200 rounded text-[11px] text-primary-800 shadow-sm pointer-events-auto">
+                <span>Y-axis zoomed</span>
+                <button
+                  type="button"
+                  onClick={() => setZoomRange([0, 100])}
+                  className="text-primary-700 underline font-medium hover:text-primary-900 ml-1"
+                >
+                  Reset zoom
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -947,7 +1092,7 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
                       }
 
                       if (hasApiSeries) {
-                        const visibleSeries = apiSeries.filter((s) => isSeriesVisible(s.id, isTrendDefaultVisible(s.id)));
+                        const visibleSeries = activeSeriesList.filter((s) => isLineVisible(s.id));
                         const displayLabel = overlayMode
                           ? (formattedLabels.map.get(String(label ?? ''))?.line1 ?? label)
                           : label;
@@ -1072,6 +1217,38 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
                                     {formatCompactNumber(item.worstCase, { isNeutral: true, measure, currency })}
                                   </span>
                                 </div>
+                              </div>
+                            )}
+                            {isDraftSimplified && hasDraftLine && typeof item.withDraft === 'number' && typeof item.af === 'number' && item.withDraft !== item.af && (() => {
+                              const dVal = item.withDraft - item.af;
+                              const dPct = item.af !== 0 ? (dVal / Math.abs(item.af)) * 100 : null;
+                              const sign = dVal >= 0 ? '+' : '';
+                              return (
+                                <div className="pt-1 border-t border-border/60 flex justify-between gap-4 font-semibold" style={{ color: COLORS.draft }}>
+                                  <span>{charts.tooltip.draftDeviation}:</span>
+                                  <span className="tabular-nums">
+                                    {charts.draftDeviationBadge(
+                                      `${sign}${formatCompactNumber(dVal, { measure, currency })}`,
+                                      dPct !== null ? `${dPct >= 0 ? '+' : ''}${dPct.toFixed(1)}%` : null
+                                    )}
+                                  </span>
+                                </div>
+                              );
+                            })()}
+                            {isDraftSimplified && ((typeof item.draftOpp === 'number' && item.draftOpp > 0) || (typeof item.draftRisk === 'number' && item.draftRisk < 0)) && (
+                              <div className="pt-1 border-t border-border/60 space-y-1">
+                                {typeof item.draftOpp === 'number' && item.draftOpp > 0 && (
+                                  <div className="flex justify-between gap-4 font-semibold" style={{ color: COLORS.draftOpp }}>
+                                    <span>{charts.tooltip.draftOppExtra}:</span>
+                                    <span className="tabular-nums">+{formatCompactNumber(item.draftOpp, { isNeutral: true, measure, currency })}</span>
+                                  </div>
+                                )}
+                                {typeof item.draftRisk === 'number' && item.draftRisk < 0 && (
+                                  <div className="flex justify-between gap-4 font-semibold" style={{ color: COLORS.draftRisk }}>
+                                    <span>{charts.tooltip.draftRiskExtra}:</span>
+                                    <span className="tabular-nums">{formatCompactNumber(item.draftRisk, { isNeutral: true, measure, currency })}</span>
+                                  </div>
+                                )}
                               </div>
                             )}
                           </div>
@@ -1341,6 +1518,82 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
                             isAnimationActive={false}
                             connectNulls={false}
                           />
+                          {hasDraftOppBand && chartData.length === 1 && typeof chartData[0].draftOppEdge === 'number' && typeof chartData[0].bandUpper === 'number' && (
+                            <ReferenceArea
+                              y1={chartData[0].bandUpper}
+                              y2={chartData[0].draftOppEdge}
+                              fill={COLORS.draftOppFill}
+                              fillOpacity={0.28}
+                              stroke={COLORS.draftOpp}
+                              strokeDasharray="3 2"
+                            />
+                          )}
+                          {hasDraftOppBand && chartData.length > 1 && (
+                            <>
+                              <Area
+                                name={charts.series.draftOppBand}
+                                type="monotone"
+                                dataKey="draftOppBand"
+                                stroke="none"
+                                fill={COLORS.draftOppFill}
+                                fillOpacity={0.28}
+                                activeDot={false}
+                                isAnimationActive={false}
+                                connectNulls={false}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="draftOppEdge"
+                                stroke={COLORS.draftOpp}
+                                strokeWidth={1.5}
+                                strokeDasharray="3 2"
+                                strokeOpacity={0.9}
+                                dot={false}
+                                activeDot={false}
+                                legendType="none"
+                                isAnimationActive={false}
+                                connectNulls={false}
+                              />
+                            </>
+                          )}
+                          {hasDraftRiskBand && chartData.length === 1 && typeof chartData[0].draftRiskEdge === 'number' && typeof chartData[0].bandLower === 'number' && (
+                            <ReferenceArea
+                              y1={chartData[0].draftRiskEdge}
+                              y2={chartData[0].bandLower}
+                              fill={COLORS.draftRiskFill}
+                              fillOpacity={0.26}
+                              stroke={COLORS.draftRisk}
+                              strokeDasharray="3 2"
+                            />
+                          )}
+                          {hasDraftRiskBand && chartData.length > 1 && (
+                            <>
+                              <Area
+                                name={charts.series.draftRiskBand}
+                                type="monotone"
+                                dataKey="draftRiskBand"
+                                stroke="none"
+                                fill={COLORS.draftRiskFill}
+                                fillOpacity={0.26}
+                                activeDot={false}
+                                isAnimationActive={false}
+                                connectNulls={false}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="draftRiskEdge"
+                                stroke={COLORS.draftRisk}
+                                strokeWidth={1.5}
+                                strokeDasharray="3 2"
+                                strokeOpacity={0.9}
+                                dot={false}
+                                activeDot={false}
+                                legendType="none"
+                                isAnimationActive={false}
+                                connectNulls={false}
+                              />
+                            </>
+                          )}
                         </>
                       ) : null
                     )}
@@ -1349,8 +1602,8 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
                       <>
                         {/* Non-af series rendered first so af draws on top */}
                         {[
-                          ...apiSeries.filter((s) => s.id !== 'af' && isSeriesVisible(s.id, isTrendDefaultVisible(s.id))),
-                          ...apiSeries.filter((s) => s.id === 'af' && isSeriesVisible(s.id, isTrendDefaultVisible(s.id))),
+                          ...activeSeriesList.filter((s) => s.id !== 'af' && isLineVisible(s.id)),
+                          ...activeSeriesList.filter((s) => s.id === 'af' && isLineVisible(s.id)),
                         ].map((s) => {
                           const color = getSeriesColor(s.id);
                           const lineStyle = getSeriesLineStyle(s.id);
@@ -1509,14 +1762,39 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
 
       {/* Toggleable legend chips below the chart (fullscreen only) */}
       {isFullscreen && !isComparing && (
-        <div className="shrink-0 pt-1 mt-0.5 border-t border-border/40 flex flex-wrap items-center gap-1 text-[10px]">
-          <SeriesChipsList
-            apiSeries={apiSeries}
-            hasBandData={hasBandData}
-            visibility={activeVisibility}
-            overlayMode={overlayMode}
-            anchorYear={anchorYear}
-          />
+        <div className="shrink-0 pt-1 mt-0.5 border-t border-border/40 flex flex-wrap items-center gap-1.5 text-[10px]">
+          {isDraftSimplified ? (
+            compactCombinedItems.map((item) => (
+              <span
+                key={item.id}
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border bg-surface border-border text-text-primary select-none"
+              >
+                {item.kind === 'band' ? (
+                  <span
+                    className="w-3 h-2 rounded-[2px] border inline-block shrink-0"
+                    style={{ backgroundColor: item.color, borderColor: item.bandEdgeColor ?? item.color }}
+                  />
+                ) : (
+                  <span
+                    className="w-3 h-0 inline-block border-t-2"
+                    style={{
+                      borderColor: item.color,
+                      borderStyle: item.kind === 'dashed-line' ? 'dashed' : 'solid',
+                    }}
+                  />
+                )}
+                <span>{item.label}</span>
+              </span>
+            ))
+          ) : (
+            <SeriesChipsList
+              apiSeries={apiSeries}
+              hasBandData={hasBandData}
+              visibility={activeVisibility}
+              overlayMode={overlayMode}
+              anchorYear={anchorYear}
+            />
+          )}
         </div>
       )}
     </div>

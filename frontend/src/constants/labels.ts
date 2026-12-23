@@ -235,9 +235,13 @@ export const labels = {
     compositionDisabledInCompare: "Composition isn't available in Compare mode",
     compositionNeedsCycle: 'Composition needs two forecast cycles',
     forecastBridge: 'Forecast bridge',
-    draftSeries: 'With draft',
+    draftSeries: 'With adjustment',
+    draftSeriesShort: 'With adj.',
     draftLayer: 'Draft',
     draftStep: 'Draft',
+    draftDeviationBadge: (delta: string, pct: string | null) =>
+      pct ? `${delta} (${pct})` : delta,
+    draftDeviationShort: (delta: string) => delta,
     draftOutsideTitle: 'Draft is outside this view',
     showDraftScope: 'Show draft scope',
     bridgePeriodLabel: 'Period:',
@@ -313,6 +317,9 @@ export const labels = {
       yearActual: (year: number) => `${year} Actual`,
       yearForecast: (year: number) => `${year} Forecast`,
       oppRisk: (opp: string, risk: string) => `Opp +${opp} / Risk -${risk}`,
+      draftDeviation: 'Change vs forecast',
+      draftOppExtra: 'Draft opportunity',
+      draftRiskExtra: 'Draft risk',
     },
 
     lastActual: 'Last actual',
@@ -320,8 +327,12 @@ export const labels = {
     /** Legend / series names */
     series: {
       band: 'Opportunity / risk band',
+      bandShort: 'Opp / risk',
       bandYear: (year: number) => `${year} Opportunity / risk`,
       forecastLine: 'Forecast',
+      draftOppBand: 'Draft opportunity',
+      draftOppBandShort: 'Draft opp',
+      draftRiskBand: 'Draft risk',
     },
 
     /** Full bar legend labels for build-up chart */
