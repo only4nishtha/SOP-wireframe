@@ -777,6 +777,7 @@ export interface ActivityVersionSnapshot {
   inputLevel: ProductLevelNum;
   uplift: ActivityUplift;
   overrides: ActivityOverride[];
+  likelihood?: number;
 }
 
 export interface Activity {
@@ -796,6 +797,7 @@ export interface Activity {
   versions: ActivityVersionSnapshot[];
   totalUpliftUnits?: number;
   totalUpliftPct?: number;
+  likelihood?: number;
   convertedToActivityId?: string;
   convertedToActivityName?: string;
   convertedAt?: string;
@@ -885,6 +887,7 @@ export interface CreateActivityDto {
   acknowledgeWarnings?: boolean;
   measure?: Measure | string;
   note?: string;
+  likelihood?: number;
 }
 
 export type UpdateActivityDto = CreateActivityDto;
@@ -905,6 +908,7 @@ export interface ActivityDraft {
   inputLevel: ProductLevelNum | null;
   uplift: ActivityUplift;
   overrides: ActivityOverride[];
+  likelihood?: number;
 }
 
 export type CycleStatus = 'open' | 'frozen' | 'locked';

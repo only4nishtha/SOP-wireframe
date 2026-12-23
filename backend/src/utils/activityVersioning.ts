@@ -47,6 +47,7 @@ export interface SharedActivityVersionSnapshot {
   inputLevel: 1 | 2 | 3 | 4 | 5;
   uplift: SharedActivityUplift;
   overrides: SharedActivityOverride[];
+  likelihood?: number;
 }
 
 export interface SharedActivityRecord {
@@ -66,6 +67,7 @@ export interface SharedActivityRecord {
   versions: SharedActivityVersionSnapshot[];
   totalUpliftUnits?: number;
   totalUpliftPct?: number;
+  likelihood?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -82,6 +84,7 @@ export interface ActivityPayloadInput {
   enabled?: boolean;
   status?: string;
   note?: string;
+  likelihood?: number;
 }
 
 export interface ActivityUpliftSummary {
@@ -139,6 +142,10 @@ export function createVersionedActivity<T extends SharedActivityRecord>(
   const inputLevel = input.inputLevel || scope.productLevel || 3;
   const uplift = cloneUplift(input.uplift);
   const overrides = cloneOverrides(input.overrides);
+  const likelihood =
+    input.likelihood !== undefined && Number.isFinite(Number(input.likelihood))
+      ? Math.min(100, Math.max(0, Number(input.likelihood)))
+      : undefined;
 
   const snapshot: SharedActivityVersionSnapshot = {
     version: 1,
@@ -153,6 +160,7 @@ export function createVersionedActivity<T extends SharedActivityRecord>(
     inputLevel,
     uplift: cloneUplift(uplift),
     overrides: cloneOverrides(overrides),
+    ...(likelihood !== undefined ? { likelihood } : {}),
   };
 
   return {
@@ -172,6 +180,7 @@ export function createVersionedActivity<T extends SharedActivityRecord>(
     versions: [snapshot],
     totalUpliftUnits: summary?.totalUpliftUnits ?? 0,
     totalUpliftPct: summary?.totalUpliftPct ?? 0,
+    ...(likelihood !== undefined ? { likelihood } : {}),
     createdAt: now,
     updatedAt: now,
   } as T;
@@ -194,6 +203,10 @@ export function applyActivityVersion<T extends SharedActivityRecord>(
   const inputLevel = input.inputLevel || scope.productLevel || 3;
   const uplift = cloneUplift(input.uplift);
   const overrides = cloneOverrides(input.overrides);
+  const likelihood =
+    input.likelihood !== undefined && Number.isFinite(Number(input.likelihood))
+      ? Math.min(100, Math.max(0, Number(input.likelihood)))
+      : existing.likelihood;
 
   const snapshot: SharedActivityVersionSnapshot = {
     version: nextVersion,
@@ -208,6 +221,7 @@ export function applyActivityVersion<T extends SharedActivityRecord>(
     inputLevel,
     uplift: cloneUplift(uplift),
     overrides: cloneOverrides(overrides),
+    ...(likelihood !== undefined ? { likelihood } : {}),
   };
 
   return {
@@ -224,6 +238,7 @@ export function applyActivityVersion<T extends SharedActivityRecord>(
     versions: [...existingVersions, snapshot],
     totalUpliftUnits: summary?.totalUpliftUnits ?? existing.totalUpliftUnits ?? 0,
     totalUpliftPct: summary?.totalUpliftPct ?? existing.totalUpliftPct ?? 0,
+    ...(likelihood !== undefined ? { likelihood } : {}),
     updatedAt: now,
   };
 }

@@ -1,18 +1,59 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Megaphone, Sliders } from 'lucide-react';
 import { labels } from '../../constants/labels';
-import { LEVEL_MAP } from '../../constants/hierarchy';
-import { ActivityKind, DemandDriverId, HierarchyNode } from '../../types';
+import { APG_OPTIONS } from '../../constants/hierarchy';
+import { ActivityKind, DemandDriverId, HierarchyNode, TimeGrain } from '../../types';
 import { useActivities } from '../../hooks/useActivities';
 import { useViewStore } from '../../store/viewStore';
 import { useFilterStore } from '../../store/filterStore';
-import { clipRangeToForecast, getGrainPeriods } from '../../utils/dateRange';
+import {
+  clipRangeToForecast,
+  getGrainPeriods,
+  isPeriodActualized,
+  periodToMonthYear,
+} from '../../utils/dateRange';
+import { formatCompactNumber } from '../../utils/formatters';
+import { HierarchyTreePicker } from '../filters/HierarchyTreePicker';
+import { FilterSelect } from '../filters/FilterSelect';
+import { PeriodRangePicker } from '../scenarios/ActivityFilterBar';
+import { parseMonthToNum } from '../scenarios/activityHelpers';
+
+const TIME_VIEW_OPTIONS = ['year', 'half', 'quarter', 'month', 'week'] as const;
+
+function monthLabelToNum(label: string): number | null {
+  return parseMonthToNum(label);
+}
+
+function getOverlappingPeriods(fromMonth: string, toMonth: string, grain: TimeGrain): string[] {
+  const fromNum = monthLabelToNum(fromMonth);
+  const toNum = monthLabelToNum(toMonth || fromMonth);
+  if (fromNum === null || toNum === null) return [];
+  const lo = Math.min(fromNum, toNum);
+  const hi = Math.max(fromNum, toNum);
+
+  const periods = getGrainPeriods(grain);
+  return periods.filter((p) => {
+    const startMy = periodToMonthYear(p, 'start');
+    const endMy = periodToMonthYear(p, 'end');
+    const pStart = monthLabelToNum(startMy);
+    const pEnd = monthLabelToNum(endMy);
+    if (pStart === null || pEnd === null) return false;
+    return pEnd >= lo && pStart <= hi;
+  });
+}
+
+function isTimeGrainDisabled(fromMonth: string, toMonth: string, grain: TimeGrain): boolean {
+  if (!fromMonth) return false;
+  const overlapping = getOverlappingPeriods(fromMonth, toMonth || fromMonth, grain);
+  if (overlapping.length === 0) return true;
+  return overlapping.some((p) => isPeriodActualized(p, grain).actualized);
+}
 
 interface ActivityDetailsModalProps {
   isOpen: boolean;
   isHidden?: boolean;
   onClose: () => void;
-  onChangeScope: () => void;
+  onChangeScope?: () => void;
   hierarchyNodes: HierarchyNode[];
   initialKind?: ActivityKind;
 }
@@ -21,73 +62,192 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
   isOpen,
   isHidden = false,
   onClose,
-  onChangeScope,
   hierarchyNodes,
   initialKind = 'activity',
 }) => {
   const { detailsModal: l } = labels.activity;
-  const { drivers } = useActivities();
+  const { drivers, previewActivity } = useActivities();
   const {
     productLevel,
     timeGrain,
+    measure,
+    currency,
     scope,
     apg,
     setActivityDraft,
     confirmActivityScope,
   } = useViewStore();
-  const { appliedFilters, replaceAppliedFilters } = useFilterStore();
+  const { appliedFilters } = useFilterStore();
 
   const [kind, setKind] = useState<ActivityKind>(initialKind);
   const [name, setName] = useState('');
   const [driverId, setDriverId] = useState<DemandDriverId | ''>('');
   const [notes, setNotes] = useState('');
+
+  // Inline scope & time grain state
+  const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  const [selectedApgs, setSelectedApgs] = useState<string[]>([]);
+  const [periodFrom, setPeriodFrom] = useState('');
+  const [periodTo, setPeriodTo] = useState('');
+  const [selectedTimeGrain, setSelectedTimeGrain] = useState<TimeGrain>(timeGrain);
+
+  // Change % and R/O fields
+  const [roType, setRoType] = useState<'opportunity' | 'risk'>('opportunity');
+  const [likelihoodInput, setLikelihoodInput] = useState('');
+  const [changePctInput, setChangePctInput] = useState('');
+
+  // Live preview state
+  const [previewDelta, setPreviewDelta] = useState<number | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+
+  // Validation errors
   const [error, setError] = useState<string | null>(null);
   const [driverError, setDriverError] = useState<string | null>(null);
+  const [periodError, setPeriodError] = useState<string | null>(null);
+  const [likelihoodError, setLikelihoodError] = useState<string | null>(null);
+  const [changePctError, setChangePctError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      setKind(initialKind);
-      setName('');
-      setDriverId('');
-      setNotes('');
-      setError(null);
-      setDriverError(null);
+    if (!isOpen) return;
+    setKind(initialKind);
+    setName('');
+    setDriverId('');
+    setNotes('');
+    setSelectedNodeIds(scope);
+    setSelectedApgs(apg);
+    setRoType('opportunity');
+    setLikelihoodInput('');
+    setChangePctInput('');
+    setPreviewDelta(null);
+    setPreviewLoading(false);
+    setError(null);
+    setDriverError(null);
+    setPeriodError(null);
+    setLikelihoodError(null);
+    setChangePctError(null);
+
+    const startMonth = periodToMonthYear(appliedFilters.startDate, 'start');
+    const endMonth = periodToMonthYear(appliedFilters.endDate, 'end');
+    const clipped = clipRangeToForecast(startMonth, endMonth, 'month');
+    const initFrom = clipped.hasForecast ? clipped.clippedFrom : '';
+    const initTo = clipped.hasForecast
+      ? clipped.clippedTo === clipped.clippedFrom
+        ? ''
+        : clipped.clippedTo
+      : '';
+    setPeriodFrom(initFrom);
+    setPeriodTo(initTo);
+
+    const nextGrain =
+      initFrom && isTimeGrainDisabled(initFrom, initTo || initFrom, timeGrain)
+        ? 'month'
+        : timeGrain;
+    setSelectedTimeGrain(nextGrain);
+  }, [isOpen, initialKind]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Auto-fallback to 'month' if selected range makes current grain invalid
+  useEffect(() => {
+    if (!isOpen || !periodFrom) return;
+    if (isTimeGrainDisabled(periodFrom, periodTo || periodFrom, selectedTimeGrain)) {
+      if (!isTimeGrainDisabled(periodFrom, periodTo || periodFrom, 'month')) {
+        setSelectedTimeGrain('month');
+      }
     }
-  }, [isOpen, initialKind]);
+  }, [isOpen, periodFrom, periodTo, selectedTimeGrain]);
 
-  const forecastClip = useMemo(
-    () => clipRangeToForecast(appliedFilters.startDate, appliedFilters.endDate, timeGrain),
-    [appliedFilters.startDate, appliedFilters.endDate, timeGrain]
-  );
+  const effectiveScopePeriods = useMemo(() => {
+    if (!periodFrom) return [];
+    const overlapping = getOverlappingPeriods(periodFrom, periodTo || periodFrom, selectedTimeGrain);
+    return overlapping.filter((p) => !isPeriodActualized(p, selectedTimeGrain).actualized);
+  }, [periodFrom, periodTo, selectedTimeGrain]);
 
-  const scopeSummary = useMemo(() => {
-    const levelLabel = LEVEL_MAP[productLevel]?.label || 'Brand';
-    const nodeNameMap = new Map(hierarchyNodes.map((n) => [n.id, n.name]));
-    const productNames =
-      scope.length === 0
-        ? `All (${levelLabel})`
-        : `${levelLabel}: ${scope.map((id) => nodeNameMap.get(id) || id).join(', ')}`;
-    const customerText = apg.length === 0 ? 'All APGs' : apg.join(', ');
-    const grainName =
-      timeGrain === 'half'
-        ? 'Half-year'
-        : timeGrain.charAt(0).toUpperCase() + timeGrain.slice(1);
-    const timeText = forecastClip.hasForecast
-      ? `${forecastClip.clippedFrom} – ${forecastClip.clippedTo} · ${grainName}`
-      : `${appliedFilters.startDate} – ${appliedFilters.endDate} · ${grainName}`;
-    return { productNames, customerText, timeText };
-  }, [productLevel, hierarchyNodes, scope, apg, timeGrain, forecastClip, appliedFilters.startDate, appliedFilters.endDate]);
+  const effectiveNodeIds = useMemo(() => {
+    if (selectedNodeIds.length > 0) return selectedNodeIds;
+    return hierarchyNodes.filter((n) => n.level === productLevel).map((n) => n.id);
+  }, [selectedNodeIds, hierarchyNodes, productLevel]);
+
+  const parsedSignedPct = useMemo((): number | null => {
+    const trimmed = changePctInput.trim();
+    if (!trimmed) return null;
+    const num = Number(trimmed);
+    if (!Number.isFinite(num)) return null;
+    if (kind === 'adjustment') {
+      if (num < 0) return null;
+      return roType === 'risk' ? -Math.abs(num) : Math.abs(num);
+    }
+    return num;
+  }, [changePctInput, kind, roType]);
+
+  // Debounced live preview of total volume change
+  useEffect(() => {
+    if (!isOpen || parsedSignedPct === null || parsedSignedPct === 0 || effectiveScopePeriods.length === 0) {
+      setPreviewDelta(null);
+      setPreviewLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setPreviewLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const byPeriod = Object.fromEntries(effectiveScopePeriods.map((p) => [p, parsedSignedPct]));
+        const res = await previewActivity({
+          scope: {
+            productLevel,
+            nodeIds: effectiveNodeIds,
+            apgs: selectedApgs,
+            timeGrain: selectedTimeGrain,
+            monthRange: {
+              from: effectiveScopePeriods[0],
+              to: effectiveScopePeriods[effectiveScopePeriods.length - 1],
+            },
+          },
+          inputLevel: productLevel,
+          uplift: {
+            mode: 'pct',
+            sameInAllPeriods: false,
+            byPeriod,
+            byRow: {},
+          },
+          overrides: [],
+          measure,
+        });
+        if (!cancelled) {
+          setPreviewDelta(res.delta?.total ?? 0);
+        }
+      } catch {
+        if (!cancelled) setPreviewDelta(null);
+      } finally {
+        if (!cancelled) setPreviewLoading(false);
+      }
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [
+    isOpen,
+    parsedSignedPct,
+    effectiveScopePeriods,
+    effectiveNodeIds,
+    selectedApgs,
+    selectedTimeGrain,
+    productLevel,
+    measure,
+    previewActivity,
+  ]);
 
   if (!isOpen || isHidden) return null;
 
-  const isCoarseGrain =
-    timeGrain === 'quarter' || timeGrain === 'half' || timeGrain === 'year';
+  const measureUnitLabel =
+    measure === 'value' ? l.measureUnits.value : measure === 'cases' ? l.measureUnits.cases : l.measureUnits.units;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!forecastClip.hasForecast) return;
     const trimmed = name.trim();
     let hasError = false;
+
     if (!trimmed) {
       setError(l.nameRequired);
       hasError = true;
@@ -96,27 +256,44 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
       setDriverError(l.driverRequired);
       hasError = true;
     }
+    if (effectiveScopePeriods.length === 0) {
+      setPeriodError(l.periodRequired);
+      hasError = true;
+    }
+
+    let likelihoodValue: number | undefined;
+    if (kind === 'adjustment') {
+      const trimmedLikelihood = likelihoodInput.trim();
+      const parsedLikelihood = trimmedLikelihood === '' ? NaN : Number(trimmedLikelihood);
+      if (!Number.isFinite(parsedLikelihood) || parsedLikelihood < 0 || parsedLikelihood > 100) {
+        setLikelihoodError(l.likelihoodRequired);
+        hasError = true;
+      } else {
+        likelihoodValue = parsedLikelihood;
+      }
+    }
+
+    const trimmedPct = changePctInput.trim();
+    let signedPct = 0;
+    if (trimmedPct !== '') {
+      const num = Number(trimmedPct);
+      if (!Number.isFinite(num)) {
+        setChangePctError(l.changePctInvalidError);
+        hasError = true;
+      } else if (kind === 'adjustment' && num < 0) {
+        setChangePctError(l.changePctPositiveError);
+        hasError = true;
+      } else {
+        signedPct = kind === 'adjustment' ? (roType === 'risk' ? -Math.abs(num) : Math.abs(num)) : num;
+      }
+    }
+
     if (hasError || !driverId) return;
 
-    const nodeIds =
-      scope.length > 0
-        ? scope
-        : hierarchyNodes.filter((n) => n.level === productLevel).map((n) => n.id);
-
-    if (forecastClip.wasClipped) {
-      const periods = getGrainPeriods(timeGrain);
-      const sIdx = Math.max(0, periods.indexOf(forecastClip.clippedFrom));
-      const eIdx = Math.max(sIdx, periods.indexOf(forecastClip.clippedTo));
-      replaceAppliedFilters(
-        {
-          ...appliedFilters,
-          startDate: forecastClip.clippedFrom,
-          endDate: forecastClip.clippedTo,
-          timeRange: [sIdx, eIdx],
-        },
-        timeGrain
-      );
-    }
+    const byPeriod =
+      signedPct !== 0
+        ? Object.fromEntries(effectiveScopePeriods.map((p) => [p, signedPct]))
+        : {};
 
     setActivityDraft({
       kind,
@@ -125,18 +302,25 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
       notes: notes.trim(),
       scope: null,
       inputLevel: null,
-      uplift: { mode: 'pct', sameInAllPeriods: true, byPeriod: {}, byRow: {} },
+      uplift: {
+        mode: 'pct',
+        sameInAllPeriods: false,
+        byPeriod,
+        byRow: {},
+      },
       overrides: [],
+      ...(likelihoodValue !== undefined ? { likelihood: likelihoodValue } : {}),
     });
+
     confirmActivityScope(
       {
         productLevel,
-        nodeIds,
-        apgs: apg,
-        timeGrain,
+        nodeIds: effectiveNodeIds,
+        apgs: selectedApgs,
+        timeGrain: selectedTimeGrain,
         monthRange: {
-          from: forecastClip.clippedFrom,
-          to: forecastClip.clippedTo,
+          from: effectiveScopePeriods[0],
+          to: effectiveScopePeriods[effectiveScopePeriods.length - 1],
         },
       },
       productLevel
@@ -147,8 +331,9 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
   const HeaderIcon = kind === 'adjustment' ? Sliders : Megaphone;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="bg-surface border border-border rounded-card shadow-lg w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 sm:p-4">
+      <div className="bg-surface border border-border rounded-card shadow-lg w-full max-w-lg max-h-[90dvh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        {/* Header */}
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-border shrink-0">
           <div className="flex items-center gap-2">
             <HeaderIcon className="w-4 h-4 text-primary-700" />
@@ -157,151 +342,296 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded text-text-secondary hover:text-text-primary hover:bg-bg-subtle"
+            className="p-1 rounded text-text-secondary hover:text-text-primary hover:bg-bg-subtle cursor-pointer"
             aria-label={l.cancel}
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 space-y-3 overflow-y-auto">
-          <div>
-            <label className="block text-xs font-semibold text-text-primary mb-1.5">
-              {l.typeLabel}
-            </label>
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={l.typeLabel}>
-              {(['activity', 'adjustment'] as const).map((option) => {
-                const active = kind === option;
-                return (
-                  <button
-                    key={option}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => setKind(option)}
-                    className={`px-3 py-2 text-xs font-semibold rounded-card border transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-primary-50 text-primary-700 border-primary-400'
-                        : 'bg-surface text-text-secondary border-border hover:bg-bg-subtle'
+        {/* Scrollable body + sticky footer */}
+        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+            {/* Kind selector */}
+            <div>
+              <label className="block text-xs font-semibold text-text-primary mb-1.5">
+                {l.typeLabel}
+              </label>
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={l.typeLabel}>
+                {(['activity', 'adjustment'] as const).map((option) => {
+                  const active = kind === option;
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => {
+                        setKind(option);
+                        setLikelihoodError(null);
+                        setChangePctError(null);
+                      }}
+                      className={`px-3 py-2 text-xs font-semibold rounded-card border transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-primary-50 text-primary-700 border-primary-400'
+                          : 'bg-surface text-text-secondary border-border hover:bg-bg-subtle'
+                      }`}
+                    >
+                      {l.typeOptions[option]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Name */}
+            <div>
+              <label className="block text-xs font-semibold text-text-primary mb-1">
+                {l.nameLabel} <span className="text-negative">*</span>
+              </label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder={l.namePlaceholderByKind[kind]}
+                autoFocus
+                className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500"
+              />
+              {error && <p className="text-xs text-negative mt-1">{error}</p>}
+            </div>
+
+            {/* Demand driver */}
+            <div>
+              <label className="block text-xs font-semibold text-text-primary mb-1.5">
+                {l.driversLabel} <span className="text-negative">*</span>
+              </label>
+              <div className="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto p-2 border border-border rounded-card bg-bg-subtle/40">
+                {drivers.map((d) => {
+                  const checked = driverId === d.id;
+                  return (
+                    <label
+                      key={d.id}
+                      className="flex items-center gap-2 text-xs text-text-primary cursor-pointer py-1 px-1.5 rounded hover:bg-bg-subtle"
+                    >
+                      <input
+                        type="radio"
+                        name="demandDriver"
+                        checked={checked}
+                        onChange={() => {
+                          setDriverId(d.id);
+                          if (driverError) setDriverError(null);
+                        }}
+                        className="border-border text-primary-700 focus:ring-primary-500"
+                      />
+                      <span className="truncate">{d.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              {driverError && <p className="text-xs text-negative mt-1">{driverError}</p>}
+            </div>
+
+            {/* Inline scope pickers (Product, Customer, Period, Time view) */}
+            <div className="p-3 border border-border rounded-card bg-bg-subtle/30 space-y-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-text-secondary uppercase tracking-wider mb-1">
+                  {l.productLabel}
+                </label>
+                <HierarchyTreePicker
+                  nodes={hierarchyNodes}
+                  value={selectedNodeIds}
+                  onChange={setSelectedNodeIds}
+                  placeholder={l.searchProducts}
+                />
+              </div>
+
+              <FilterSelect
+                label={l.customerLabel}
+                options={APG_OPTIONS as unknown as string[]}
+                selected={selectedApgs}
+                onChange={setSelectedApgs}
+                allLabel={l.allApgs}
+              />
+
+              <PeriodRangePicker
+                label={l.periodLabel}
+                periodFrom={periodFrom}
+                periodTo={periodTo}
+                clearLabel={l.periodClear}
+                onChange={(from, to) => {
+                  setPeriodFrom(from);
+                  setPeriodTo(to);
+                  if (periodError) setPeriodError(null);
+                }}
+              />
+              {periodError && <p className="text-xs text-negative -mt-2">{periodError}</p>}
+
+              <div>
+                <label className="block text-[11px] font-semibold text-text-secondary uppercase tracking-wider mb-1.5">
+                  {l.timeViewLabel}
+                </label>
+                <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label={l.timeViewLabel}>
+                  {TIME_VIEW_OPTIONS.map((g) => {
+                    const disabled = isTimeGrainDisabled(periodFrom, periodTo || periodFrom, g);
+                    const active = selectedTimeGrain === g && !disabled;
+                    return (
+                      <button
+                        key={g}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        disabled={disabled}
+                        title={disabled ? l.timeViewActualizedTooltip : l.timeViewOptions[g]}
+                        onClick={() => setSelectedTimeGrain(g)}
+                        className={`py-1.5 px-1 text-[11px] font-medium rounded-card border transition-colors ${
+                          disabled
+                            ? 'opacity-35 bg-bg-subtle text-text-secondary border-border cursor-not-allowed'
+                            : active
+                              ? 'bg-primary-700 text-white border-primary-700 font-semibold cursor-pointer'
+                              : 'bg-surface text-text-primary border-border hover:border-primary-400 hover:bg-primary-50 cursor-pointer'
+                        }`}
+                      >
+                        {l.timeViewOptions[g]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* R/O specific fields: Type & Likelihood */}
+            {kind === 'adjustment' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-text-primary mb-1.5">
+                    {l.roTypeLabel}
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label={l.roTypeLabel}>
+                    {(['opportunity', 'risk'] as const).map((option) => {
+                      const active = roType === option;
+                      return (
+                        <button
+                          key={option}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setRoType(option)}
+                          className={`px-2 py-2 text-xs font-semibold rounded-card border transition-colors cursor-pointer ${
+                            active
+                              ? option === 'opportunity'
+                                ? 'bg-positive-bg text-positive border-positive/50'
+                                : 'bg-negative-bg text-negative border-negative/50'
+                              : 'bg-surface text-text-secondary border-border hover:bg-bg-subtle'
+                          }`}
+                        >
+                          {l.roTypeOptions[option]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-text-primary mb-1">
+                    {l.likelihoodLabel} <span className="text-negative">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="any"
+                    value={likelihoodInput}
+                    onChange={(e) => {
+                      setLikelihoodInput(e.target.value);
+                      if (likelihoodError) setLikelihoodError(null);
+                    }}
+                    placeholder={l.likelihoodPlaceholder}
+                    className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500 tabular-nums"
+                  />
+                  {likelihoodError && <p className="text-xs text-negative mt-1">{likelihoodError}</p>}
+                </div>
+              </div>
+            )}
+
+            {/* Change % + live preview */}
+            <div>
+              <div className="flex items-baseline justify-between gap-2 mb-1">
+                <label className="text-xs font-semibold text-text-primary">
+                  {l.changePctLabel}
+                </label>
+                <span className="text-[11px] text-text-secondary">
+                  {kind === 'adjustment' ? l.changePctPositiveHint : l.changePctHint}
+                </span>
+              </div>
+              <input
+                type="number"
+                step="any"
+                min={kind === 'adjustment' ? 0 : undefined}
+                value={changePctInput}
+                onChange={(e) => {
+                  setChangePctInput(e.target.value);
+                  if (changePctError) setChangePctError(null);
+                }}
+                placeholder={kind === 'adjustment' ? l.changePctPositivePlaceholder : l.changePctPlaceholder}
+                className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500 tabular-nums"
+              />
+              {changePctError && <p className="text-xs text-negative mt-1">{changePctError}</p>}
+
+              {parsedSignedPct !== null && parsedSignedPct !== 0 && effectiveScopePeriods.length > 0 && (
+                <div className="mt-1.5 flex items-center justify-between px-2.5 py-1.5 rounded-card bg-bg-subtle border border-border text-xs">
+                  <span className="text-text-secondary">{l.previewLabel}</span>
+                  <span
+                    className={`font-semibold tabular-nums ${
+                      previewLoading
+                        ? 'text-text-secondary'
+                        : previewDelta !== null && previewDelta > 0
+                          ? 'text-positive'
+                          : previewDelta !== null && previewDelta < 0
+                            ? 'text-negative'
+                            : 'text-text-primary'
                     }`}
                   >
-                    {l.typeOptions[option]}
-                  </button>
-                );
-              })}
+                    {previewLoading
+                      ? l.previewLoading
+                      : previewDelta !== null
+                        ? `${formatCompactNumber(previewDelta, { measure, currency, withSign: true })}${measure !== 'value' ? ` ${measureUnitLabel}` : ''}`
+                        : '—'}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Notes */}
+            <div>
+              <label className="block text-xs font-semibold text-text-primary mb-1">
+                {l.notesLabel}
+              </label>
+              <textarea
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder={l.notesPlaceholder}
+                className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none"
+              />
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-text-primary mb-1">
-              {l.nameLabel} <span className="text-negative">*</span>
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (error) setError(null);
-              }}
-              placeholder={l.namePlaceholderByKind[kind]}
-              autoFocus
-              className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500"
-            />
-            {error && <p className="text-xs text-negative mt-1">{error}</p>}
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-text-primary mb-1.5">
-              {l.driversLabel} <span className="text-negative">*</span>
-            </label>
-            <div className="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto p-2 border border-border rounded-card bg-bg-subtle/40">
-              {drivers.map((d) => {
-                const checked = driverId === d.id;
-                return (
-                  <label
-                    key={d.id}
-                    className="flex items-center gap-2 text-xs text-text-primary cursor-pointer py-1 px-1.5 rounded hover:bg-bg-subtle"
-                  >
-                    <input
-                      type="radio"
-                      name="demandDriver"
-                      checked={checked}
-                      onChange={() => {
-                        setDriverId(d.id);
-                        if (driverError) setDriverError(null);
-                      }}
-                      className="border-border text-primary-700 focus:ring-primary-500"
-                    />
-                    <span className="truncate">{d.label}</span>
-                  </label>
-                );
-              })}
-            </div>
-            {driverError && <p className="text-xs text-negative mt-1">{driverError}</p>}
-          </div>
-
-          <div className="p-2.5 border border-border rounded-card bg-bg-subtle/40 space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-text-primary">{l.scopeLabel}</span>
-              <button
-                type="button"
-                onClick={onChangeScope}
-                className="text-xs font-medium text-primary-700 hover:underline cursor-pointer"
-              >
-                {l.changeScope}
-              </button>
-            </div>
-            <div className="text-[11px] text-text-secondary space-y-0.5">
-              <div className="truncate" title={scopeSummary.productNames}>
-                <span className="font-medium text-text-primary">Product:</span> {scopeSummary.productNames}
-              </div>
-              <div className="truncate" title={scopeSummary.customerText}>
-                <span className="font-medium text-text-primary">Customer:</span> {scopeSummary.customerText}
-              </div>
-              <div className="truncate" title={scopeSummary.timeText}>
-                <span className="font-medium text-text-primary">Time:</span> {scopeSummary.timeText}
-              </div>
-            </div>
-
-            {!forecastClip.hasForecast ? (
-              <p className="text-[11px] font-medium text-negative">
-                {isCoarseGrain
-                  ? 'No forecast periods in scope (contains actualized months – switch to Month).'
-                  : 'No forecast periods remain in the selected scope.'}
-              </p>
-            ) : forecastClip.wasClipped ? (
-              <p className="text-[11px] text-amber-800">
-                Actualized periods excluded; entry covers {forecastClip.clippedFrom} – {forecastClip.clippedTo}.
-              </p>
-            ) : null}
-
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-text-primary mb-1">
-              {l.notesLabel}
-            </label>
-            <textarea
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder={l.notesPlaceholder}
-              className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none"
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+          {/* Sticky footer */}
+          <div className="shrink-0 flex items-center justify-end gap-2 px-4 py-2.5 border-t border-border bg-surface">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-1.5 text-sm font-medium text-text-secondary bg-surface border border-border rounded-card hover:bg-bg-subtle"
+              className="px-3.5 py-1.5 text-sm font-medium text-text-secondary bg-surface border border-border rounded-card hover:bg-bg-subtle cursor-pointer"
             >
               {l.cancel}
             </button>
             <button
               type="submit"
-              disabled={!forecastClip.hasForecast}
-              className="px-4 py-1.5 text-sm font-semibold text-white bg-primary-700 rounded-card hover:bg-primary-900 disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={effectiveScopePeriods.length === 0}
+              className="px-4 py-1.5 text-sm font-semibold text-white bg-primary-700 rounded-card hover:bg-primary-900 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               {l.save}
             </button>
@@ -311,4 +641,3 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
     </div>
   );
 };
-

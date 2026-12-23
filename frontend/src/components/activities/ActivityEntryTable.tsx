@@ -763,6 +763,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       measure,
       acknowledgeWarnings,
       note: '',
+      ...(activityDraft.likelihood !== undefined ? { likelihood: activityDraft.likelihood } : {}),
     };
     try {
       if (activityDraft.convertingFromAssumptionId) {
@@ -1182,10 +1183,11 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                           const result = row.resultByPeriod[p] ?? base + delta;
                           const isOverridden = row.overriddenPeriods.includes(p);
                           const cellDisabled = isReadOnlyLevel || sameInAllPeriods;
-                          const storedCellVal =
-                            draftRow?.sameInAllPeriods === false
-                              ? (draftRow.byPeriod?.[p] ?? 0)
-                              : (draftRow?.uniformValue ?? 0);
+                          const storedCellVal = draftRow
+                            ? draftRow.sameInAllPeriods === false
+                              ? (draftRow.byPeriod?.[p] ?? activityDraft.uplift.byPeriod?.[p] ?? 0)
+                              : (draftRow.uniformValue ?? activityDraft.uplift.byPeriod?.[p] ?? 0)
+                            : (activityDraft.uplift.byPeriod?.[p] ?? 0);
 
                           const rawCellInput =
                             viewMode === 'edit'

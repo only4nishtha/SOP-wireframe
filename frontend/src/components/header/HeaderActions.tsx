@@ -112,6 +112,7 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
               icon={<PlusCircle className="w-4 h-4" />}
               tooltip={createTooltip}
               tooltipAlign="right"
+              hideTooltip={isCreateMenuOpen}
               onClick={createDisabled ? () => {} : () => setIsCreateMenuOpen((o) => !o)}
               disabled={createDisabled}
               active={isActivityActive || isCreateMenuOpen}

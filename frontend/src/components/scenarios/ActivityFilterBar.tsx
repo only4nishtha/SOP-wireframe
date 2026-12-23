@@ -13,6 +13,135 @@ import {
   parseMonthToNum,
 } from './activityHelpers';
 
+export interface PeriodRangePickerProps {
+  label?: string;
+  periodFrom: string;
+  periodTo: string;
+  onChange: (from: string, to: string) => void;
+  clearLabel?: string;
+}
+
+export const PeriodRangePicker: React.FC<PeriodRangePickerProps> = ({
+  label = 'Period',
+  periodFrom,
+  periodTo,
+  onChange,
+  clearLabel = 'Clear',
+}) => {
+  const [calendarYear, setCalendarYear] = useState<number>(() => {
+    const match = (periodFrom || '').match(/\b(20\d{2})\b/);
+    const parsed = match ? parseInt(match[1], 10) : NaN;
+    if (!Number.isNaN(parsed) && YEARS.includes(parsed)) return parsed;
+    return YEARS.includes(2026) ? 2026 : YEARS[0] ?? 2026;
+  });
+
+  const minYear = YEARS[0] ?? 2025;
+  const maxYear = YEARS[YEARS.length - 1] ?? 2027;
+
+  const rangeStartNum = parseMonthToNum(periodFrom);
+  const rangeEndNum = parseMonthToNum(periodTo) ?? rangeStartNum;
+  const loNum =
+    rangeStartNum !== null && rangeEndNum !== null ? Math.min(rangeStartNum, rangeEndNum) : null;
+  const hiNum =
+    rangeStartNum !== null && rangeEndNum !== null ? Math.max(rangeStartNum, rangeEndNum) : null;
+
+  const handleMonthClick = (monthLabel: string) => {
+    const clickedNum = parseMonthToNum(monthLabel);
+    if (clickedNum === null) return;
+    if (!periodFrom || (periodFrom && periodTo)) {
+      onChange(monthLabel, '');
+      return;
+    }
+    const fromNum = parseMonthToNum(periodFrom);
+    if (fromNum === null || clickedNum >= fromNum) {
+      onChange(periodFrom, monthLabel);
+    } else {
+      onChange(monthLabel, periodFrom);
+    }
+  };
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-1.5">
+        <label className="text-[11px] font-semibold text-text-secondary uppercase tracking-wider">
+          {label}
+        </label>
+        {(periodFrom || periodTo) && (
+          <button
+            type="button"
+            onClick={() => onChange('', '')}
+            className="text-[10px] font-medium text-primary-700 hover:underline cursor-pointer"
+          >
+            {clearLabel}
+          </button>
+        )}
+      </div>
+      <div className="border border-border rounded-card p-2 bg-bg-subtle/40 space-y-2">
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            disabled={calendarYear <= minYear}
+            onClick={() => setCalendarYear((y) => Math.max(minYear, y - 1))}
+            aria-label="Previous year"
+            className="p-1 rounded hover:bg-bg-subtle text-text-secondary disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+          <span className="text-xs font-semibold text-text-primary">{calendarYear}</span>
+          <button
+            type="button"
+            disabled={calendarYear >= maxYear}
+            onClick={() => setCalendarYear((y) => Math.min(maxYear, y + 1))}
+            aria-label="Next year"
+            className="p-1 rounded hover:bg-bg-subtle text-text-secondary disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        <div className="grid grid-cols-4 gap-1">
+          {MONTHS.map((m) => {
+            const monthLabel = `${m} ${calendarYear}`;
+            const act = isPeriodActualized(monthLabel, 'month');
+            const mNum = parseMonthToNum(monthLabel);
+            const isEdge =
+              mNum !== null &&
+              loNum !== null &&
+              hiNum !== null &&
+              (mNum === loNum || mNum === hiNum);
+            const isInRange =
+              mNum !== null &&
+              loNum !== null &&
+              hiNum !== null &&
+              mNum > loNum &&
+              mNum < hiNum;
+
+            return (
+              <button
+                key={monthLabel}
+                type="button"
+                disabled={act.actualized}
+                title={act.actualized ? act.tooltip : monthLabel}
+                onClick={() => handleMonthClick(monthLabel)}
+                className={`py-1 text-[11px] rounded transition-colors ${
+                  act.actualized
+                    ? 'opacity-35 text-text-secondary bg-bg-subtle cursor-not-allowed'
+                    : isEdge
+                      ? 'bg-primary-700 text-white font-semibold cursor-pointer'
+                      : isInRange
+                        ? 'bg-primary-100 text-primary-900 font-medium cursor-pointer'
+                        : 'bg-surface text-text-primary border border-border hover:border-primary-700 hover:bg-primary-50 cursor-pointer'
+                }`}
+              >
+                {m}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 interface ActivityFilterBarProps {
   filters: ActivityFilterState;
   onChange: (next: ActivityFilterState) => void;
@@ -31,9 +160,6 @@ export const ActivityFilterBar: React.FC<ActivityFilterBarProps> = ({
   showConvertedOption = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [calendarYear, setCalendarYear] = useState<number>(() =>
-    YEARS.includes(2026) ? 2026 : YEARS[0] ?? 2026
-  );
   const popoverRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -48,31 +174,6 @@ export const ActivityFilterBar: React.FC<ActivityFilterBarProps> = ({
   }, [isOpen]);
 
   const activeCount = countActiveActivityFilters(filters);
-
-  const minYear = YEARS[0] ?? 2025;
-  const maxYear = YEARS[YEARS.length - 1] ?? 2027;
-
-  const rangeStartNum = parseMonthToNum(filters.periodFrom);
-  const rangeEndNum = parseMonthToNum(filters.periodTo) ?? rangeStartNum;
-  const loNum =
-    rangeStartNum !== null && rangeEndNum !== null ? Math.min(rangeStartNum, rangeEndNum) : null;
-  const hiNum =
-    rangeStartNum !== null && rangeEndNum !== null ? Math.max(rangeStartNum, rangeEndNum) : null;
-
-  const handleMonthClick = (monthLabel: string) => {
-    const clickedNum = parseMonthToNum(monthLabel);
-    if (clickedNum === null) return;
-    if (!filters.periodFrom || (filters.periodFrom && filters.periodTo)) {
-      onChange({ ...filters, periodFrom: monthLabel, periodTo: '' });
-      return;
-    }
-    const fromNum = parseMonthToNum(filters.periodFrom);
-    if (fromNum === null || clickedNum >= fromNum) {
-      onChange({ ...filters, periodTo: monthLabel });
-    } else {
-      onChange({ ...filters, periodFrom: monthLabel, periodTo: filters.periodFrom });
-    }
-  };
 
   const driverOptions = useMemo(
     () => [
@@ -186,84 +287,11 @@ export const ActivityFilterBar: React.FC<ActivityFilterBarProps> = ({
               />
 
               {/* Period (month-range calendar picker) */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-[11px] font-semibold text-text-secondary uppercase tracking-wider">
-                    Period
-                  </label>
-                  {(filters.periodFrom || filters.periodTo) && (
-                    <button
-                      type="button"
-                      onClick={() => onChange({ ...filters, periodFrom: '', periodTo: '' })}
-                      className="text-[10px] font-medium text-primary-700 hover:underline cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                <div className="border border-border rounded-card p-2 bg-bg-subtle/40 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <button
-                      type="button"
-                      disabled={calendarYear <= minYear}
-                      onClick={() => setCalendarYear((y) => Math.max(minYear, y - 1))}
-                      aria-label="Previous year"
-                      className="p-1 rounded hover:bg-bg-subtle text-text-secondary disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="text-xs font-semibold text-text-primary">{calendarYear}</span>
-                    <button
-                      type="button"
-                      disabled={calendarYear >= maxYear}
-                      onClick={() => setCalendarYear((y) => Math.min(maxYear, y + 1))}
-                      aria-label="Next year"
-                      className="p-1 rounded hover:bg-bg-subtle text-text-secondary disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                    >
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-4 gap-1">
-                    {MONTHS.map((m) => {
-                      const label = `${m} ${calendarYear}`;
-                      const act = isPeriodActualized(label, 'month');
-                      const mNum = parseMonthToNum(label);
-                      const isEdge =
-                        mNum !== null &&
-                        loNum !== null &&
-                        hiNum !== null &&
-                        (mNum === loNum || mNum === hiNum);
-                      const isInRange =
-                        mNum !== null &&
-                        loNum !== null &&
-                        hiNum !== null &&
-                        mNum > loNum &&
-                        mNum < hiNum;
-
-                      return (
-                        <button
-                          key={label}
-                          type="button"
-                          disabled={act.actualized}
-                          title={act.actualized ? act.tooltip : label}
-                          onClick={() => handleMonthClick(label)}
-                          className={`py-1 text-[11px] rounded transition-colors ${
-                            act.actualized
-                              ? 'opacity-35 text-text-secondary bg-bg-subtle cursor-not-allowed'
-                              : isEdge
-                                ? 'bg-primary-700 text-white font-semibold cursor-pointer'
-                                : isInRange
-                                  ? 'bg-primary-100 text-primary-900 font-medium cursor-pointer'
-                                  : 'bg-surface text-text-primary border border-border hover:border-primary-700 hover:bg-primary-50 cursor-pointer'
-                          }`}
-                        >
-                          {m}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
+              <PeriodRangePicker
+                periodFrom={filters.periodFrom}
+                periodTo={filters.periodTo}
+                onChange={(periodFrom, periodTo) => onChange({ ...filters, periodFrom, periodTo })}
+              />
 
               {/* Demand driver & Status */}
               <div className="grid grid-cols-2 gap-2">

@@ -802,6 +802,7 @@ export interface Activity {
   versions: ActivityVersionSnapshot[];
   totalUpliftUnits?: number;
   totalUpliftPct?: number;
+  likelihood?: number;
   convertedToActivityId?: string;
   convertedToActivityName?: string;
   convertedAt?: string;
@@ -890,6 +891,7 @@ export interface CreateActivityDto {
   acknowledgeWarnings?: boolean;
   measure?: Measure | string;
   note?: string;
+  likelihood?: number;
 }
 
 export type UpdateActivityDto = CreateActivityDto;

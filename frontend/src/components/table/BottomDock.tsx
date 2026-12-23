@@ -200,6 +200,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       measure,
       acknowledgeWarnings,
       note: '',
+      ...(activityDraft.likelihood !== undefined ? { likelihood: activityDraft.likelihood } : {}),
     };
     try {
       if (activityDraft.convertingFromAssumptionId) {

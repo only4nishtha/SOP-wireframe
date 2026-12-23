@@ -5,6 +5,7 @@ interface HeaderIconButtonProps {
   icon: React.ReactNode;
   tooltip: string;
   tooltipAlign?: 'center' | 'right' | 'left';
+  hideTooltip?: boolean;
   onClick: () => void;
   active?: boolean;
   badge?: React.ReactNode;
@@ -21,6 +22,7 @@ export const HeaderIconButton: React.FC<HeaderIconButtonProps> = ({
   icon,
   tooltip,
   tooltipAlign = 'center',
+  hideTooltip = false,
   onClick,
   active = false,
   badge,
@@ -28,7 +30,7 @@ export const HeaderIconButton: React.FC<HeaderIconButtonProps> = ({
   ariaLabel,
 }) => {
   return (
-    <Tooltip content={tooltip} align={tooltipAlign}>
+    <Tooltip content={hideTooltip ? '' : tooltip} align={tooltipAlign}>
       <button
         type="button"
         onClick={onClick}
