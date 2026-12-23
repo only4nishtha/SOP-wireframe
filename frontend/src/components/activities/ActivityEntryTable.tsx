@@ -20,6 +20,8 @@ import {
 import {
   ActivityEntryTableRow,
   ActivityReconciliationSummary,
+  EntryMode,
+  computeEntryMath,
 } from '@shared/activityDisaggregation';
 import {
   periodPluralLabel,
@@ -37,14 +39,15 @@ import { LEVELS, LEVEL_MAP } from '../../constants/hierarchy';
 import {
   ENTRY_CHANGE_RAG_THRESHOLDS,
   EntryChangeRag,
-  formatEntryRagTooltip,
-  getEntryChangeRag,
+  formatEntryMathTooltip,
 } from '../../constants/entryThresholds';
 import { labels } from '../../constants/labels';
 import { useViewStore } from '../../store/viewStore';
+import { useFilterStore } from '../../store/filterStore';
 import { useUiStore } from '../../store/uiStore';
 import { useActivities } from '../../hooks/useActivities';
-import { TableScale, formatScaledNumber } from '../../utils/tableScale';
+import { TableScale } from '../../utils/tableScale';
+import { Tooltip } from '../common/Tooltip';
 import { DockResizeHandle } from '../table/DockResizeHandle';
 import { ConfirmDialog } from '../layout/ConfirmDialog';
 import { ActivityWarningsDialog } from './ActivityWarningsDialog';
@@ -86,7 +89,7 @@ function getRowLevelValue(row: ActivityEntryTableRow, levelId: number): string {
 interface InlineNumberCellProps {
   rawInputValue: number;
   displayText: string;
-  title?: string;
+  tooltip?: string;
   disabled?: boolean;
   highlight?: 'overridden' | EntryChangeRag;
   hasIndicator?: boolean;
@@ -97,7 +100,7 @@ interface InlineNumberCellProps {
 const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
   rawInputValue,
   displayText,
-  title,
+  tooltip,
   disabled = false,
   highlight = 'none',
   hasIndicator = false,
@@ -133,14 +136,20 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
         : highlight === 'amber'
           ? 'bg-status-amber-bg border border-status-amber text-status-amber font-semibold'
           : 'text-text-secondary';
-    return (
+    const node = (
       <span
-        title={title}
-        className={`flex items-center justify-end gap-1 px-1.5 py-1 rounded text-xs tabular-nums text-right select-none ${disabledCls}`}
+        className={`flex items-center justify-end gap-1 px-1.5 py-1 rounded text-xs tabular-nums text-right select-none w-full ${disabledCls}`}
       >
         {ragCue}
         <span>{displayText}</span>
       </span>
+    );
+    return tooltip ? (
+      <Tooltip content={tooltip} align="right" wrap className="w-full">
+        {node}
+      </Tooltip>
+    ) : (
+      node
     );
   }
 
@@ -172,11 +181,10 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
           : 'bg-surface border-border text-text-primary';
 
   if (!focused) {
-    return (
+    const box = (
       <div
         role="textbox"
         tabIndex={0}
-        title={title}
         onFocus={() => {
           setDraft(String(Number(rawInputValue.toFixed(4))));
           setFocused(true);
@@ -185,7 +193,7 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
           setDraft(String(Number(rawInputValue.toFixed(4))));
           setFocused(true);
         }}
-        className={`relative w-full min-w-[76px] h-8 px-1.5 flex items-center justify-end gap-1 text-xs text-right tabular-nums rounded border cursor-text hover:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30 ${bgCls}`}
+        className={`relative w-full min-w-[72px] h-8 px-1.5 flex items-center justify-end gap-1 text-xs text-right tabular-nums rounded border cursor-text hover:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30 ${bgCls}`}
       >
         {ragCue}
         <span>{displayText}</span>
@@ -193,6 +201,13 @@ const InlineNumberCell: React.FC<InlineNumberCellProps> = ({
           <span className="absolute top-0.5 left-0.5 w-1.5 h-1.5 rounded-full bg-primary-600 pointer-events-none" />
         )}
       </div>
+    );
+    return tooltip ? (
+      <Tooltip content={tooltip} align="right" wrap className="w-full">
+        {box}
+      </Tooltip>
+    ) : (
+      box
     );
   }
 
@@ -248,6 +263,8 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   const {
     productLevel,
     measure,
+    currency,
+    snapshotId,
     timeGrain,
     activityMode,
     activityDraft,
@@ -255,11 +272,11 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     resetActivity,
     setActivityPreviewFuLines,
   } = useViewStore();
+  const { appliedFilters } = useFilterStore();
   const { addToast } = useUiStore();
   const { drivers, previewActivity, isPreviewing, createActivity, isCreating, updateActivity, isUpdating, convertAssumption } =
     useActivities();
 
-  const [viewMode, setViewMode] = useState<'edit' | 'delta'>('edit');
   const [showAllCols, setShowAllCols] = useState(false);
   const [previewData, setPreviewData] = useState<ActivityPreviewResponse | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -386,8 +403,9 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     activityDraft?.inputLevel || scope?.productLevel || 3;
   const effectiveGrain = scope?.timeGrain || timeGrain;
   const pluralPeriods = periodPluralLabel(effectiveGrain);
-  const inputMode = activityDraft?.uplift.mode || 'pct';
+  const inputMode: EntryMode = activityDraft?.uplift.mode || 'pct';
   const sameInAllPeriods = activityDraft?.uplift.sameInAllPeriods ?? true;
+  const effectivePlanningCycle = snapshotId || appliedFilters.planningCycle || 'Current cycle';
 
   const runPreview = useCallback(
     async (
@@ -405,6 +423,8 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
           uplift: target.uplift,
           overrides: target.overrides,
           measure,
+          currency,
+          planningCycle: effectivePlanningCycle,
           editingActivityId: target.editingActivityId,
           autoBalance,
         });
@@ -420,7 +440,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         return null;
       }
     },
-    [activityDraft, measure, previewActivity]
+    [activityDraft, measure, currency, effectivePlanningCycle, previewActivity]
   );
 
   useEffect(() => {
@@ -441,6 +461,8 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     activityDraft?.uplift,
     activityDraft?.overrides,
     measure,
+    currency,
+    effectivePlanningCycle,
     runPreview,
   ]);
 
@@ -453,22 +475,6 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   }, [previewData, entryLevel]);
 
   const periods = useMemo(() => previewData?.periods || [], [previewData]);
-
-  const { totalPctChange, totalRag } = useMemo(() => {
-    let baseSum = 0;
-    let deltaSum = 0;
-    for (const r of rows) {
-      for (const p of periods) {
-        baseSum += r.baseByPeriod[p] || 0;
-        deltaSum += r.deltaByPeriod[p] || 0;
-      }
-    }
-    const pct = baseSum !== 0 && deltaSum !== 0 ? (deltaSum / baseSum) * 100 : null;
-    return {
-      totalPctChange: pct,
-      totalRag: deltaSum !== 0 ? getEntryChangeRag(pct) : ('none' as EntryChangeRag),
-    };
-  }, [rows, periods]);
 
   const tableScale: TableScale = useMemo(() => {
     let maxAbs = 0;
@@ -486,6 +492,24 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     if (maxAbs >= 10_000) return { key: 'thousands', divisor: 1_000, decimals: 1 };
     return { key: 'units', divisor: 1, decimals: 0 };
   }, [rows, periods]);
+
+  const totalMath = useMemo(() => {
+    let baseSum = 0;
+    let deltaSum = 0;
+    for (const r of rows) {
+      for (const p of periods) {
+        baseSum += r.baseByPeriod[p] || 0;
+        deltaSum += r.deltaByPeriod[p] || 0;
+      }
+    }
+    return computeEntryMath({
+      mode: inputMode,
+      base: baseSum,
+      delta: deltaSum,
+      divisor: tableScale.divisor,
+      decimals: tableScale.decimals,
+    });
+  }, [rows, periods, inputMode, tableScale]);
 
   const scopeChips = useMemo(() => {
     if (!scope) return { product: '', customer: '', time: '' };
@@ -581,28 +605,33 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     return existing;
   };
 
-  const handleToggleInputMode = (nextMode: 'pct' | 'abs') => {
+  const handleSwitchMode = (nextMode: EntryMode) => {
     if (nextMode === inputMode) return;
     const nextByRow = ensureByRow();
+    let keepUniform = sameInAllPeriods;
     for (const er of entryRows) {
       const cur = nextByRow[er.rowKey];
-      const avgBase =
-        periods.length > 0
-          ? periods.reduce((s, p) => s + (er.baseByPeriod[p] || 0), 0) / periods.length
-          : 0;
-      const convertVal = (val: number, base: number) => {
-        if (inputMode === 'pct' && nextMode === 'abs') {
-          return base * (val / 100);
-        }
-        return base !== 0 ? (val / base) * 100 : 0;
-      };
       const convertedPeriods: Record<string, number> = {};
       for (const p of periods) {
-        convertedPeriods[p] = convertVal(cur.byPeriod[p] ?? 0, er.baseByPeriod[p] || 0);
+        const pBase = er.baseByPeriod[p] || 0;
+        const curVal =
+          cur.sameInAllPeriods !== false ? (cur.uniformValue ?? 0) : (cur.byPeriod[p] ?? 0);
+        const curMath = computeEntryMath({ mode: inputMode, base: pBase, typed: curVal });
+        convertedPeriods[p] = computeEntryMath({
+          mode: nextMode,
+          base: pBase,
+          delta: curMath.delta,
+        }).inputValue;
       }
+      const vals = periods.map((p) => convertedPeriods[p] ?? 0);
+      const firstVal = vals[0] ?? 0;
+      const allEqual = vals.every((v) => Math.abs(v - firstVal) < 1e-6);
+      const rowUniform = cur.sameInAllPeriods !== false && allEqual;
+      if (!rowUniform) keepUniform = false;
       nextByRow[er.rowKey] = {
         ...cur,
-        uniformValue: convertVal(cur.uniformValue ?? 0, avgBase),
+        sameInAllPeriods: rowUniform,
+        uniformValue: firstVal,
         byPeriod: convertedPeriods,
       };
     }
@@ -610,6 +639,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       uplift: {
         ...activityDraft.uplift,
         mode: nextMode,
+        sameInAllPeriods: keepUniform,
         byRow: nextByRow,
       },
     });
@@ -620,7 +650,6 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     for (const er of entryRows) {
       const cur = nextByRow[er.rowKey];
       if (!checked) {
-        // Expand uniformValue into all periods if not customized
         const u = cur.uniformValue ?? 0;
         const filled: Record<string, number> = {};
         for (const p of periods) {
@@ -654,22 +683,13 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
 
   const handleEntryRowUniformChange = (row: ActivityEntryTableRow, rawVal: number) => {
     const nextByRow = ensureByRow();
-    const avgBase =
-      periods.length > 0
-        ? periods.reduce((s, p) => s + (row.baseByPeriod[p] || 0), 0) / periods.length
-        : 0;
-    let storedVal = rawVal;
-    if (viewMode === 'edit') {
-      const deltaAbs = rawVal - avgBase;
-      storedVal = inputMode === 'pct' ? (avgBase !== 0 ? (deltaAbs / avgBase) * 100 : 0) : deltaAbs;
-    }
     const filled: Record<string, number> = {};
-    for (const p of periods) filled[p] = storedVal;
+    for (const p of periods) filled[p] = rawVal;
     nextByRow[row.rowKey] = {
       nodeId: row.nodeId,
       apg: row.apg,
       sameInAllPeriods: true,
-      uniformValue: storedVal,
+      uniformValue: rawVal,
       byPeriod: filled,
     };
     updateActivityDraft({
@@ -689,19 +709,15 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       sameInAllPeriods: false,
       byPeriod: {},
     };
-    const base = row.baseByPeriod[period] || 0;
-    let storedVal = rawVal;
-    if (viewMode === 'edit') {
-      const deltaAbs = rawVal - base;
-      storedVal = inputMode === 'pct' ? (base !== 0 ? (deltaAbs / base) * 100 : 0) : deltaAbs;
+    const expanded: Record<string, number> = {};
+    for (const p of periods) {
+      expanded[p] = cur.sameInAllPeriods !== false ? (cur.uniformValue ?? 0) : (cur.byPeriod[p] ?? 0);
     }
+    expanded[period] = rawVal;
     nextByRow[row.rowKey] = {
       ...cur,
       sameInAllPeriods: false,
-      byPeriod: {
-        ...cur.byPeriod,
-        [period]: storedVal,
-      },
+      byPeriod: expanded,
     };
     updateActivityDraft({
       uplift: {
@@ -713,24 +729,12 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
   };
 
   const handleOverrideUniformChange = (row: ActivityEntryTableRow, rawVal: number) => {
-    const avgBase =
-      periods.length > 0
-        ? periods.reduce((s, p) => s + (row.baseByPeriod[p] || 0), 0) / periods.length
-        : 0;
-    const uniformDelta =
-      viewMode === 'edit'
-        ? rawVal - avgBase
-        : inputMode === 'pct'
-          ? avgBase * (rawVal / 100)
-          : rawVal;
-
     const nextOverrides: ActivityOverride[] = activityDraft.overrides.filter(
       (o) => !(o.level === productLevel && o.nodeId === row.nodeId && o.apg === row.apg)
     );
     for (const p of periods) {
       const pBase = row.baseByPeriod[p] || 0;
-      const pDelta =
-        viewMode === 'delta' && inputMode === 'pct' ? pBase * (rawVal / 100) : uniformDelta;
+      const pDelta = computeEntryMath({ mode: inputMode, base: pBase, typed: rawVal }).delta;
       nextOverrides.push({
         level: productLevel,
         nodeId: row.nodeId,
@@ -744,12 +748,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
 
   const handleOverrideCellChange = (row: ActivityEntryTableRow, period: string, rawVal: number) => {
     const base = row.baseByPeriod[period] || 0;
-    const deltaVal =
-      viewMode === 'edit'
-        ? rawVal - base
-        : inputMode === 'pct'
-          ? base * (rawVal / 100)
-          : rawVal;
+    const deltaVal = computeEntryMath({ mode: inputMode, base, typed: rawVal }).delta;
 
     const nextOverrides = activityDraft.overrides.filter(
       (o) =>
@@ -808,6 +807,8 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
       uplift: activityDraft.uplift,
       overrides: activityDraft.overrides,
       measure,
+      currency,
+      planningCycle: effectivePlanningCycle,
       acknowledgeWarnings,
       note: '',
       ...(activityDraft.likelihood !== undefined ? { likelihood: activityDraft.likelihood } : {}),
@@ -839,25 +840,25 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
     }
   };
 
-  const formatNum = (val: number, withSign = false) =>
-    formatScaledNumber(val, tableScale, { isNeutral: !withSign, withSign });
-
-  const formatDeltaDisplay = (row: ActivityEntryTableRow, period: string, storedPct?: number) => {
-    const delta = row.deltaByPeriod[period] ?? 0;
-    if (inputMode === 'pct') {
-      const base = row.baseByPeriod[period] || 0;
-      const pct = storedPct !== undefined ? storedPct : base !== 0 ? (delta / base) * 100 : 0;
-      const sign = pct > 0 ? '+' : '';
-      return `${sign}${pct.toFixed(1)}%`;
-    }
-    return formatNum(delta, true);
-  };
-
   const scaleInputForCell = (rawVal: number, isPctValue: boolean) =>
     isPctValue ? rawVal : rawVal / tableScale.divisor;
 
   const unscaleInputFromCell = (inputVal: number, isPctValue: boolean) =>
     isPctValue ? inputVal : inputVal * tableScale.divisor;
+
+  const isPctMode = inputMode === 'pct';
+  const formatCellDisplay = (math: ReturnType<typeof computeEntryMath>) => {
+    if (isPctMode) {
+      return math.deltaPct === null && math.delta === 0 ? '0.0%' : math.display.deltaPctText;
+    }
+    if (inputMode === 'new_value') {
+      return math.display.newValueText;
+    }
+    return math.display.deltaText;
+  };
+
+  const currentColLeft = visibleLevels.length * 130 + (showApg ? 110 : 0);
+  const newColLeft = currentColLeft + 84;
 
   const HeaderIcon = activityDraft.kind === 'adjustment' ? Sliders : Megaphone;
   const primaryDriverId = activityDraft.driverIds?.[0];
@@ -919,26 +920,31 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
             {labels.table.scaleChip.format(measure, tableScale.key)}
           </span>
           {rows.length > 0 && (
-            <span
-              title={formatEntryRagTooltip(totalPctChange)}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap tabular-nums shrink-0 ${
-                totalRag === 'red'
-                  ? 'bg-status-red-bg text-status-red border-status-red'
-                  : totalRag === 'amber'
-                    ? 'bg-status-amber-bg text-status-amber border-status-amber'
-                    : 'bg-surface text-text-secondary border-border font-medium'
-              }`}
-            >
-              {totalRag === 'red' && <AlertOctagon className="w-3 h-3 shrink-0" aria-hidden="true" />}
-              {totalRag === 'amber' && <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />}
-              <span>
-                Total:{' '}
-                {totalPctChange === null
-                  ? '0.0%'
-                  : `${totalPctChange > 0 ? '+' : ''}${totalPctChange.toFixed(1)}%`}
-                {totalRag === 'red' ? ' · Red' : totalRag === 'amber' ? ' · Amber' : ''}
+            <Tooltip content={formatEntryMathTooltip(totalMath, labels.activity.saveDialog.totalRow)} wrap>
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap tabular-nums shrink-0 ${
+                  totalMath.rag === 'red'
+                    ? 'bg-status-red-bg text-status-red border-status-red'
+                    : totalMath.rag === 'amber'
+                      ? 'bg-status-amber-bg text-status-amber border-status-amber'
+                      : 'bg-surface text-text-secondary border-border font-medium'
+                }`}
+              >
+                {totalMath.rag === 'red' && <AlertOctagon className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                {totalMath.rag === 'amber' && <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                <span>
+                  {labels.activity.saveDialog.totalRow}:{' '}
+                  {totalMath.deltaPct === null && totalMath.delta === 0
+                    ? '0.0%'
+                    : totalMath.display.deltaPctText}
+                  {totalMath.rag === 'red'
+                    ? ` · ${labels.activity.editBar.ragRed}`
+                    : totalMath.rag === 'amber'
+                      ? ` · ${labels.activity.editBar.ragAmber}`
+                      : ''}
+                </span>
               </span>
-            </span>
+            </Tooltip>
           )}
           {isOverrideLevel && (
             <span className="px-2 py-0.5 rounded-full text-[11px] font-medium border bg-amber-50 text-amber-900 border-amber-300 whitespace-nowrap">
@@ -948,46 +954,30 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap min-w-0">
-          {/* Edit (resulting numbers) vs Delta (change) */}
+          {/* 3-mode selector: Change % | Change (abs) | New value (abs) */}
           <div
             role="group"
-            aria-label="Display and edit mode"
-            className="inline-flex rounded-card border border-border overflow-hidden bg-surface"
+            aria-label="Entry mode"
+            className="inline-flex rounded-card border border-border overflow-hidden bg-surface max-w-full"
           >
-            {(['edit', 'delta'] as const).map((vm) => (
+            {(
+              [
+                { id: 'pct' as const, label: labels.activity.editBar.modeChangePct },
+                { id: 'abs' as const, label: labels.activity.editBar.modeChangeAbs },
+                { id: 'new_value' as const, label: labels.activity.editBar.modeNewValue },
+              ]
+            ).map((opt) => (
               <button
-                key={vm}
+                key={opt.id}
                 type="button"
-                onClick={() => setViewMode(vm)}
-                className={`px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                  viewMode === vm
+                onClick={() => handleSwitchMode(opt.id)}
+                className={`px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                  inputMode === opt.id
                     ? 'bg-primary-700 text-white'
                     : 'text-text-secondary hover:bg-bg-subtle'
                 }`}
               >
-                {vm === 'edit' ? labels.activity.editBar.editMode : labels.activity.editBar.deltaView}
-              </button>
-            ))}
-          </div>
-
-          {/* % vs Abs */}
-          <div
-            role="group"
-            aria-label="Input unit"
-            className="inline-flex rounded-card border border-border overflow-hidden bg-surface"
-          >
-            {(['pct', 'abs'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => handleToggleInputMode(m)}
-                className={`px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                  inputMode === m
-                    ? 'bg-primary-700 text-white'
-                    : 'text-text-secondary hover:bg-bg-subtle'
-                }`}
-              >
-                {m === 'pct' ? labels.activity.editBar.modePct : labels.activity.editBar.modeAbs}
+                {opt.label}
               </button>
             ))}
           </div>
@@ -1079,39 +1069,53 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
           )}
 
           {/* Entry matrix table */}
-          <div className="flex-1 min-h-0 overflow-auto p-4">
+          <div className="flex-1 min-h-0 overflow-auto p-2 sm:p-4">
             <table className="w-full text-left border-collapse text-xs">
               <thead className="sticky top-0 z-20 bg-primary-700 text-white text-[11px] font-semibold">
                 <tr>
-                  {visibleLevels.map((lvl, idx) => (
-                    <th
-                      key={lvl.id}
-                      style={{ left: `${idx * 130}px` }}
-                      className="sticky z-30 bg-primary-700 py-2 px-3 w-[130px] min-w-[130px] whitespace-nowrap border-r border-primary-900/40"
-                    >
-                      {lvl.label}
-                    </th>
-                  ))}
+                  {visibleLevels.map((lvl, idx) => {
+                    const isLastLevel = idx === visibleLevels.length - 1;
+                    return (
+                      <th
+                        key={lvl.id}
+                        style={{ '--sticky-left': `${idx * 130}px` } as React.CSSProperties}
+                        className={`${
+                          isLastLevel
+                            ? 'sticky z-30 left-0 sm:left-[var(--sticky-left)] w-[104px] min-w-[104px] sm:w-[130px] sm:min-w-[130px]'
+                            : 'hidden sm:table-cell sticky z-30 sm:left-[var(--sticky-left)] w-[130px] min-w-[130px]'
+                        } bg-primary-700 py-2 px-2 sm:px-3 whitespace-nowrap border-r border-primary-900/40`}
+                      >
+                        {lvl.label}
+                      </th>
+                    );
+                  })}
                   {showApg && (
                     <th
-                      style={{ left: `${visibleLevels.length * 130}px` }}
-                      className="sticky z-30 bg-primary-700 py-2 px-3 w-[110px] min-w-[110px] whitespace-nowrap border-r border-primary-900/40"
+                      style={{ '--sticky-left': `${visibleLevels.length * 130}px` } as React.CSSProperties}
+                      className="hidden sm:table-cell sticky z-30 sm:left-[var(--sticky-left)] bg-primary-700 py-2 px-3 w-[110px] min-w-[110px] whitespace-nowrap border-r border-primary-900/40"
                     >
                       APG
                     </th>
                   )}
+                  <th
+                    style={{ '--sticky-left': `${currentColLeft}px` } as React.CSSProperties}
+                    className="hidden sm:table-cell sticky z-30 sm:left-[var(--sticky-left)] bg-primary-700 py-2 px-2.5 w-[84px] min-w-[84px] text-right whitespace-nowrap border-r border-primary-900/40"
+                  >
+                    {labels.activity.editBar.currentCol}
+                  </th>
+                  <th
+                    style={{ '--sticky-left': `${newColLeft}px` } as React.CSSProperties}
+                    className="sticky z-30 left-[104px] sm:left-[var(--sticky-left)] bg-primary-700 py-2 px-2 sm:px-2.5 w-[72px] min-w-[72px] sm:w-[84px] sm:min-w-[84px] text-right whitespace-nowrap border-r border-primary-900/40"
+                  >
+                    {labels.activity.editBar.newCol}
+                  </th>
                   {sameInAllPeriods && !isReadOnlyLevel && (
-                    <th className="py-2 px-3 text-right whitespace-nowrap bg-primary-900 border-r border-primary-900/40">
+                    <th className="py-2 px-2.5 text-right whitespace-nowrap bg-primary-900 border-r border-primary-900/40 min-w-[84px]">
                       All {pluralPeriods}
                     </th>
                   )}
-                  {rows.length > 0 && (
-                    <th className="py-2 px-3 text-right whitespace-nowrap border-r border-primary-900/40">
-                      {labels.activity.editBar.diffCol}
-                    </th>
-                  )}
                   {periods.map((p) => (
-                    <th key={p} className="py-2 px-2.5 text-right whitespace-nowrap min-w-[84px]">
+                    <th key={p} className="py-2 px-2 text-right whitespace-nowrap min-w-[84px]">
                       {p}
                     </th>
                   ))}
@@ -1121,7 +1125,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                 {rows.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={visibleLevels.length + (showApg ? 1 : 0) + periods.length + 2}
+                      colSpan={visibleLevels.length + (showApg ? 1 : 0) + 2 + (sameInAllPeriods && !isReadOnlyLevel ? 1 : 0) + periods.length}
                       className="py-6 text-center text-xs text-text-secondary"
                     >
                       {isPreviewing ? labels.activity.editBar.previewing : labels.generic.noData}
@@ -1129,27 +1133,37 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                   </tr>
                 ) : (
                   rows.map((row) => {
-                    const draftRow = activityDraft.uplift.byRow?.[row.rowKey];
-                    const avgBase =
-                      periods.length > 0
-                        ? periods.reduce((s, p) => s + (row.baseByPeriod[p] || 0), 0) / periods.length
-                        : 0;
-                    const avgDelta =
-                      periods.length > 0
-                        ? periods.reduce((s, p) => s + (row.deltaByPeriod[p] || 0), 0) / periods.length
-                        : 0;
-                    const avgResult = avgBase + avgDelta;
-
                     const totalBase = periods.reduce((s, p) => s + (row.baseByPeriod[p] || 0), 0);
                     const totalDelta = periods.reduce((s, p) => s + (row.deltaByPeriod[p] || 0), 0);
                     const totalEnteredDelta = periods.reduce(
                       (s, p) => s + (row.enteredDeltaByPeriod[p] ?? row.deltaByPeriod[p] ?? 0),
                       0
                     );
-                    const rowPctChange =
-                      totalBase !== 0 && totalDelta !== 0 ? (totalDelta / totalBase) * 100 : null;
-                    const rowRag: EntryChangeRag =
-                      totalDelta !== 0 ? getEntryChangeRag(rowPctChange) : 'none';
+                    const avgBase = periods.length > 0 ? totalBase / periods.length : 0;
+                    const avgDelta = periods.length > 0 ? totalDelta / periods.length : 0;
+
+                    const rowMath = computeEntryMath({
+                      mode: inputMode,
+                      base: totalBase,
+                      delta: totalDelta,
+                      divisor: tableScale.divisor,
+                      decimals: tableScale.decimals,
+                    });
+                    const uniformMath = computeEntryMath({
+                      mode: inputMode,
+                      base: avgBase,
+                      delta: avgDelta,
+                      divisor: tableScale.divisor,
+                      decimals: tableScale.decimals,
+                    });
+                    const enteredRowMath = computeEntryMath({
+                      mode: inputMode,
+                      base: totalBase,
+                      delta: totalEnteredDelta,
+                      divisor: tableScale.divisor,
+                      decimals: tableScale.decimals,
+                    });
+
                     const fullRowName = [
                       row.category,
                       row.sop,
@@ -1161,30 +1175,16 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                       .filter(Boolean)
                       .join(' › ');
                     const fullRowTooltip = showApg ? `${fullRowName} (${row.apg})` : fullRowName;
-                    const wasVal = viewMode === 'edit' ? totalBase + totalEnteredDelta : totalEnteredDelta;
-                    const nowVal = viewMode === 'edit' ? totalBase + totalDelta : totalDelta;
-
-                    const uniformStoredPct = draftRow?.uniformValue ?? 0;
-                    const uniformRawVal =
-                      viewMode === 'edit'
-                        ? avgResult
-                        : isEntryLevel
-                          ? inputMode === 'pct'
-                            ? uniformStoredPct
-                            : (draftRow?.uniformValue ?? avgDelta)
-                          : inputMode === 'pct'
-                            ? avgBase !== 0
-                              ? (avgDelta / avgBase) * 100
-                              : 0
-                            : avgDelta;
-
-                    const isUniformPct = viewMode === 'delta' && inputMode === 'pct';
-                    const uniformDisplay =
-                      viewMode === 'edit'
-                        ? formatNum(avgResult)
-                        : inputMode === 'pct'
-                          ? `${uniformRawVal > 0 ? '+' : ''}${uniformRawVal.toFixed(1)}%`
-                          : formatNum(uniformRawVal, true);
+                    const wasText = isPctMode
+                      ? enteredRowMath.display.deltaPctText
+                      : inputMode === 'new_value'
+                        ? enteredRowMath.display.newValueText
+                        : enteredRowMath.display.deltaText;
+                    const nowText = isPctMode
+                      ? rowMath.display.deltaPctText
+                      : inputMode === 'new_value'
+                        ? rowMath.display.newValueText
+                        : rowMath.display.deltaText;
 
                     return (
                       <tr key={row.rowKey} className="h-10 group hover:bg-[#F7F7FD] transition-colors">
@@ -1193,19 +1193,32 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                           return (
                             <td
                               key={lvl.id}
-                              style={{ left: `${idx * 130}px` }}
+                              style={{ '--sticky-left': `${idx * 130}px` } as React.CSSProperties}
                               title={fullRowTooltip}
-                              className="sticky z-10 bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-3 w-[130px] min-w-[130px] font-medium text-text-primary whitespace-nowrap border-r border-border truncate max-w-[160px]"
+                              className={`${
+                                isLastLevel
+                                  ? 'sticky z-10 left-0 sm:left-[var(--sticky-left)] w-[104px] min-w-[104px] sm:w-[130px] sm:min-w-[130px]'
+                                  : 'hidden sm:table-cell sticky z-10 sm:left-[var(--sticky-left)] w-[130px] min-w-[130px]'
+                              } bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-2 sm:px-3 font-medium text-text-primary whitespace-nowrap border-r border-border truncate max-w-[160px]`}
                             >
                               <div className="truncate">{getRowLevelValue(row, lvl.id)}</div>
                               {isLastLevel && row.hasMismatch && (
                                 <div
-                                  className="text-[10px] font-normal text-status-amber truncate"
+                                  className="text-[10px] font-normal text-status-amber truncate flex items-center gap-1"
                                   title={labels.activity.editBar.diffFromParent}
                                 >
-                                  {labels.activity.editBar.wasNow(
-                                    formatNum(wasVal, viewMode === 'delta'),
-                                    formatNum(nowVal, viewMode === 'delta')
+                                  <span className="truncate">
+                                    {labels.activity.editBar.wasNow(wasText, nowText)}
+                                  </span>
+                                  {!isReadOnlyLevel && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAutoBalance({ nodeId: row.nodeId, apg: row.apg })}
+                                      disabled={isBalancing}
+                                      className="shrink-0 underline font-semibold hover:opacity-80 cursor-pointer"
+                                    >
+                                      {labels.activity.editBar.autoBalance}
+                                    </button>
                                   )}
                                 </div>
                               )}
@@ -1214,114 +1227,66 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                         })}
                         {showApg && (
                           <td
-                            style={{ left: `${visibleLevels.length * 130}px` }}
+                            style={{ '--sticky-left': `${visibleLevels.length * 130}px` } as React.CSSProperties}
                             title={fullRowTooltip}
-                            className="sticky z-10 bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-3 w-[110px] min-w-[110px] text-text-secondary whitespace-nowrap border-r border-border"
+                            className="hidden sm:table-cell sticky z-10 sm:left-[var(--sticky-left)] bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-3 w-[110px] min-w-[110px] text-text-secondary whitespace-nowrap border-r border-border"
                           >
                             {row.apg}
                           </td>
                         )}
 
-                        {sameInAllPeriods && !isReadOnlyLevel && (() => {
-                          const uniformPctChange =
-                            avgDelta !== 0 && avgBase !== 0 ? (avgDelta / avgBase) * 100 : null;
-                          const uniformRag =
-                            avgDelta !== 0 ? getEntryChangeRag(uniformPctChange) : 'none';
-                          return (
-                            <td className="py-1 px-2 bg-primary-50/40 border-r border-border text-right">
-                              <InlineNumberCell
-                                rawInputValue={scaleInputForCell(uniformRawVal, isUniformPct)}
-                                displayText={uniformDisplay}
-                                title={`Base avg: ${formatNum(avgBase)} | ${formatEntryRagTooltip(uniformPctChange)}`}
-                                highlight={uniformRag}
-                                onCommit={(val) => {
-                                  const nextVal = unscaleInputFromCell(val, isUniformPct);
-                                  return isEntryLevel
-                                    ? handleEntryRowUniformChange(row, nextVal)
-                                    : handleOverrideUniformChange(row, nextVal);
-                                }}
-                              />
-                            </td>
-                          );
-                        })()}
-
-                        <td className="py-1 px-2 text-right whitespace-nowrap border-r border-border">
-                          <div className="inline-flex items-center gap-1.5 justify-end">
-                            <span
-                              title={`${fullRowTooltip} | ${formatNum(totalDelta, true)}${
-                                rowPctChange !== null
-                                  ? ` (${rowPctChange > 0 ? '+' : ''}${rowPctChange.toFixed(1)}%)`
-                                  : ''
-                              }`}
-                              className={`tabular-nums ${
-                                totalDelta === 0
-                                  ? 'text-text-secondary'
-                                  : rowRag === 'red'
-                                    ? 'px-1.5 py-0.5 rounded bg-status-red-bg text-status-red border border-status-red font-semibold'
-                                    : rowRag === 'amber'
-                                      ? 'px-1.5 py-0.5 rounded bg-status-amber-bg text-status-amber border border-status-amber font-semibold'
-                                      : totalDelta > 0
-                                        ? 'text-positive font-semibold'
-                                        : 'text-negative font-semibold'
-                              }`}
-                            >
-                              {totalDelta === 0 ? '0' : formatNum(totalDelta, true)}
-                            </span>
-                            {row.hasMismatch && !isReadOnlyLevel && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleAutoBalance({ nodeId: row.nodeId, apg: row.apg })
-                                }
-                                disabled={isBalancing}
-                                className="px-1.5 py-0.5 rounded bg-status-amber-bg text-status-amber border border-status-amber text-[10px] font-semibold hover:opacity-90 cursor-pointer"
-                              >
-                                {labels.activity.editBar.autoBalance}
-                              </button>
-                            )}
-                          </div>
+                        {/* Read-only Current column (hidden on phone widths) */}
+                        <td
+                          style={{ '--sticky-left': `${currentColLeft}px` } as React.CSSProperties}
+                          className="hidden sm:table-cell sticky z-10 sm:left-[var(--sticky-left)] bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-2.5 w-[84px] min-w-[84px] text-right tabular-nums text-text-secondary whitespace-nowrap border-r border-border"
+                        >
+                          <Tooltip content={formatEntryMathTooltip(rowMath, fullRowTooltip)} align="right" wrap className="w-full justify-end">
+                            <span className="select-none">{rowMath.display.baseText}</span>
+                          </Tooltip>
                         </td>
+
+                        {/* Read-only New column (always visible while scrolling) */}
+                        <td
+                          style={{ '--sticky-left': `${newColLeft}px` } as React.CSSProperties}
+                          className="sticky z-10 left-[104px] sm:left-[var(--sticky-left)] bg-surface group-hover:bg-[#F7F7FD] py-1.5 px-2 sm:px-2.5 w-[72px] min-w-[72px] sm:w-[84px] sm:min-w-[84px] text-right tabular-nums font-medium text-text-primary whitespace-nowrap border-r border-border"
+                        >
+                          <Tooltip content={formatEntryMathTooltip(rowMath, fullRowTooltip)} align="right" wrap className="w-full justify-end">
+                            <span className="select-none">{rowMath.display.newValueText}</span>
+                          </Tooltip>
+                        </td>
+
+                        {sameInAllPeriods && !isReadOnlyLevel && (
+                          <td className="py-1 px-2 bg-primary-50/40 border-r border-border text-right">
+                            <InlineNumberCell
+                              rawInputValue={scaleInputForCell(uniformMath.inputValue, isPctMode)}
+                              displayText={formatCellDisplay(uniformMath)}
+                              tooltip={formatEntryMathTooltip(uniformMath, `Avg per ${effectiveGrain}`)}
+                              highlight={uniformMath.rag}
+                              onCommit={(val) => {
+                                const nextVal = unscaleInputFromCell(val, isPctMode);
+                                return isEntryLevel
+                                  ? handleEntryRowUniformChange(row, nextVal)
+                                  : handleOverrideUniformChange(row, nextVal);
+                              }}
+                            />
+                          </td>
+                        )}
 
                         {periods.map((p) => {
                           const base = row.baseByPeriod[p] || 0;
                           const delta = row.deltaByPeriod[p] || 0;
-                          const result = row.resultByPeriod[p] ?? base + delta;
                           const isOverridden = row.overriddenPeriods.includes(p);
                           const cellDisabled = isReadOnlyLevel || sameInAllPeriods;
-                          const storedCellVal = draftRow
-                            ? draftRow.sameInAllPeriods === false
-                              ? (draftRow.byPeriod?.[p] ?? activityDraft.uplift.byPeriod?.[p] ?? 0)
-                              : (draftRow.uniformValue ?? activityDraft.uplift.byPeriod?.[p] ?? 0)
-                            : (activityDraft.uplift.byPeriod?.[p] ?? 0);
-
-                          const rawCellInput =
-                            viewMode === 'edit'
-                              ? result
-                              : isEntryLevel && !sameInAllPeriods
-                                ? storedCellVal
-                                : inputMode === 'pct'
-                                  ? base !== 0
-                                    ? (delta / base) * 100
-                                    : 0
-                                  : delta;
-
-                          const isCellPct = viewMode === 'delta' && inputMode === 'pct';
-                          const displayCell =
-                            viewMode === 'edit'
-                              ? formatNum(result)
-                              : formatDeltaDisplay(
-                                  row,
-                                  p,
-                                  isEntryLevel && inputMode === 'pct' ? storedCellVal : undefined
-                                );
-
-                          const cellPctChange =
-                            delta !== 0 && base !== 0 ? (delta / base) * 100 : null;
-                          const cellRag =
-                            delta !== 0 ? getEntryChangeRag(cellPctChange) : 'none';
+                          const cellMath = computeEntryMath({
+                            mode: inputMode,
+                            base,
+                            delta,
+                            divisor: tableScale.divisor,
+                            decimals: tableScale.decimals,
+                          });
                           const highlight: 'overridden' | EntryChangeRag =
-                            cellRag !== 'none'
-                              ? cellRag
+                            cellMath.rag !== 'none'
+                              ? cellMath.rag
                               : isOverridden
                                 ? 'overridden'
                                 : 'none';
@@ -1330,14 +1295,14 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
                             <td key={p} className="py-1 px-1.5 text-right">
                               <div className="flex items-center gap-0.5 justify-end">
                                 <InlineNumberCell
-                                  rawInputValue={scaleInputForCell(rawCellInput, isCellPct)}
-                                  displayText={displayCell}
+                                  rawInputValue={scaleInputForCell(cellMath.inputValue, isPctMode)}
+                                  displayText={formatCellDisplay(cellMath)}
                                   disabled={cellDisabled}
                                   highlight={highlight}
                                   hasIndicator={isOverridden}
-                                  title={`Base: ${formatNum(base)} | Change: ${formatNum(delta, true)} | Result: ${formatNum(result)} | ${formatEntryRagTooltip(cellPctChange)}`}
+                                  tooltip={formatEntryMathTooltip(cellMath, p)}
                                   onCommit={(val) => {
-                                    const nextVal = unscaleInputFromCell(val, isCellPct);
+                                    const nextVal = unscaleInputFromCell(val, isPctMode);
                                     return isEntryLevel
                                       ? handleEntryCellChange(row, p, nextVal)
                                       : handleOverrideCellChange(row, p, nextVal);
@@ -1379,6 +1344,7 @@ export const ActivityEntryTable: React.FC<ActivityEntryTableProps> = ({
         isSaving={isSaving}
         kind={activityDraft.kind}
         name={activityDraft.name}
+        mode={inputMode}
         productLevel={productLevel}
         rows={rows}
         periods={periods}

@@ -2,6 +2,145 @@ export const SHARE_HISTORY_MONTHS = 6;
 export const RECONCILIATION_EPSILON = 0.01;
 
 export type ProductLevelNum = 1 | 2 | 3 | 4 | 5;
+export type EntryMode = 'pct' | 'abs' | 'new_value';
+
+export const ENTRY_CHANGE_RAG_THRESHOLDS = {
+  amberPct: 10,
+  redPct: 15,
+} as const;
+
+export type EntryChangeRag = 'none' | 'amber' | 'red';
+
+export function getEntryChangeRag(pctChange: number | null): EntryChangeRag {
+  if (pctChange === null || !Number.isFinite(pctChange)) return 'none';
+  const abs = Math.abs(pctChange);
+  if (abs > ENTRY_CHANGE_RAG_THRESHOLDS.redPct) return 'red';
+  if (abs > ENTRY_CHANGE_RAG_THRESHOLDS.amberPct) return 'amber';
+  return 'none';
+}
+
+export interface EntryCellMathInput {
+  mode: EntryMode;
+  /** Current selected forecast for this cell at the level shown */
+  base: number;
+  /** User-typed value in the active mode (used when delta is omitted) */
+  typed?: number;
+  /** Pre-computed delta (e.g. rolled up from children or server preview) */
+  delta?: number;
+  /** Display scale divisor (e.g. 1, 1000, 1_000_000) */
+  divisor?: number;
+  /** Display rounding decimals (e.g. 0, 1, 2) */
+  decimals?: number;
+}
+
+export interface EntryCellDisplay {
+  base: number;
+  delta: number;
+  newValue: number;
+  deltaPct: number | null;
+  baseText: string;
+  deltaText: string;
+  newValueText: string;
+  deltaPctText: string;
+}
+
+export interface EntryCellMathResult {
+  mode: EntryMode;
+  base: number;
+  delta: number;
+  newValue: number;
+  deltaPct: number | null;
+  /** Editable value in the active mode (unscaled for abs/new_value, % for pct) */
+  inputValue: number;
+  rag: EntryChangeRag;
+  display: EntryCellDisplay;
+}
+
+function roundTo(val: number, decimals: number): number {
+  const factor = Math.pow(10, decimals);
+  const rounded = Math.round((val + Number.EPSILON * Math.sign(val)) * factor) / factor;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+/**
+ * Single pure entry-panel maths function shared by the panel, RAG, tooltip,
+ * confirm dialog, disaggregation, and live preview.
+ * Assumptions: typed value is always the full impact (type sets sign); likelihood is never applied.
+ */
+export function computeEntryMath(input: EntryCellMathInput): EntryCellMathResult {
+  const { mode, base: rawBase, typed = 0, delta: deltaOverride, divisor = 1, decimals = 0 } = input;
+  const base = Number.isFinite(rawBase) ? rawBase : 0;
+  const safeDivisor = Number.isFinite(divisor) && divisor !== 0 ? divisor : 1;
+  const safeDecimals = Math.max(0, Math.floor(Number.isFinite(decimals) ? decimals : 0));
+
+  let delta: number;
+  if (deltaOverride !== undefined && Number.isFinite(deltaOverride)) {
+    delta = deltaOverride;
+  } else {
+    const t = Number.isFinite(typed) ? typed : 0;
+    if (mode === 'pct') {
+      delta = base * (t / 100);
+    } else if (mode === 'new_value') {
+      delta = t - base;
+    } else {
+      delta = t;
+    }
+  }
+
+  // Treat sub-floating-point noise as exact 0
+  if (Math.abs(delta) < 1e-12) delta = 0;
+
+  const newValue = base + delta;
+  const deltaPct = base !== 0 ? (delta / base) * 100 : null;
+  const cleanDeltaPct = deltaPct !== null && Math.abs(deltaPct) < 1e-12 ? 0 : deltaPct;
+  const inputValue =
+    mode === 'pct'
+      ? (cleanDeltaPct ?? 0)
+      : mode === 'new_value'
+        ? newValue
+        : delta;
+  const rag: EntryChangeRag = delta === 0 ? 'none' : getEntryChangeRag(cleanDeltaPct);
+
+  // Round base & delta independently at display scale, then derive displayNew = round(displayBase + displayDelta)
+  // so displayed numbers always add up cleanly (e.g. 43.0 + 8.6 = 51.6).
+  const displayBase = roundTo(base / safeDivisor, safeDecimals);
+  const displayDelta = roundTo(delta / safeDivisor, safeDecimals);
+  const displayNew = roundTo(displayBase + displayDelta, safeDecimals);
+  const displayDeltaPct = cleanDeltaPct !== null ? roundTo(cleanDeltaPct, 1) : null;
+
+  const baseText = displayBase.toFixed(safeDecimals);
+  const newValueText = displayNew.toFixed(safeDecimals);
+  const deltaText =
+    displayDelta === 0
+      ? (safeDecimals > 0 ? (0).toFixed(safeDecimals) : '0')
+      : `${displayDelta > 0 ? '+' : ''}${displayDelta.toFixed(safeDecimals)}`;
+  const deltaPctText =
+    displayDeltaPct === null
+      ? 'N/A'
+      : displayDeltaPct === 0
+        ? '0.0%'
+        : `${displayDeltaPct > 0 ? '+' : ''}${displayDeltaPct.toFixed(1)}%`;
+
+  return {
+    mode,
+    base,
+    delta,
+    newValue,
+    deltaPct: cleanDeltaPct,
+    inputValue,
+    rag,
+    display: {
+      base: displayBase,
+      delta: displayDelta,
+      newValue: displayNew,
+      deltaPct: displayDeltaPct,
+      baseText,
+      deltaText,
+      newValueText,
+      deltaPctText,
+    },
+  };
+}
 
 export const APG_CANONICAL_ORDER = [
   'Modern Trade',
@@ -35,7 +174,7 @@ export interface ActivityRowEntryInput {
 }
 
 export interface ActivityUpliftInput {
-  mode: 'pct' | 'abs';
+  mode: EntryMode;
   sameInAllPeriods?: boolean;
   byPeriod: Record<string, number>;
   byRow?: Record<string, ActivityRowEntryInput>;
@@ -207,33 +346,37 @@ function sortByHierarchyAndApg<T extends { level: number; category: string; sop:
 
 /**
  * Compute top-down shares from startLevel down to forecast units (level 5)
- * within each (startNodeId, apg) group using last-6-month actuals.
+ * within each (startNodeId, apg) group pro-rata to the current selected forecast (base),
+ * falling back to equal split only when the parent base is 0.
  */
 function computeFuSharesWithinGroup(
   items: DisaggItemInput[],
   startLevel: ProductLevelNum,
   parentId: string,
+  period: string,
   flags: DisaggFlag[],
   emitFlags: boolean
 ): Map<DisaggItemInput, number> {
   const shares = new Map<DisaggItemInput, number>();
+  const itemWeight = (it: DisaggItemInput) => Math.max(0, it.baseByPeriod[period] || 0);
 
   const walk = (subset: DisaggItemInput[], level: number, curParentId: string, parentShare: number) => {
     if (level >= 5) {
-      const sumHist = subset.reduce((s, it) => s + Math.max(0, it.hist6m), 0);
-      if (sumHist > 0) {
+      const sumBase = subset.reduce((s, it) => s + itemWeight(it), 0);
+      if (sumBase > 0) {
         for (const it of subset) {
-          shares.set(it, parentShare * (Math.max(0, it.hist6m) / sumHist));
+          shares.set(it, parentShare * (itemWeight(it) / sumBase));
         }
       } else {
         const eq = subset.length > 0 ? parentShare / subset.length : 0;
         for (const it of subset) shares.set(it, eq);
         if (emitFlags && subset.length > 1) {
           flags.push({
-            type: 'zero_history_equal_split',
+            type: 'zero_base_equal_split',
             level: 5,
             parentId: curParentId,
-            message: `Zero ${SHARE_HISTORY_MONTHS}-month actuals history under ${curParentId}; split equally across ${subset.length} items.`,
+            period,
+            message: `Zero base forecast under ${curParentId} (${period}); split equally across ${subset.length} items.`,
           });
         }
       }
@@ -252,26 +395,27 @@ function computeFuSharesWithinGroup(
       arr.push(it);
     }
 
-    let totalHist = 0;
-    const childHist = new Map<string, number>();
+    let totalBase = 0;
+    const childBase = new Map<string, number>();
     for (const [cId, cItems] of byChild.entries()) {
-      const h = cItems.reduce((s, it) => s + Math.max(0, it.hist6m), 0);
-      childHist.set(cId, h);
-      totalHist += h;
+      const b = cItems.reduce((s, it) => s + itemWeight(it), 0);
+      childBase.set(cId, b);
+      totalBase += b;
     }
 
     const childCount = byChild.size;
-    if (emitFlags && totalHist <= 0 && childCount > 1) {
+    if (emitFlags && totalBase <= 0 && childCount > 1) {
       flags.push({
-        type: 'zero_history_equal_split',
+        type: 'zero_base_equal_split',
         level: level + 1,
         parentId: curParentId,
-        message: `Zero ${SHARE_HISTORY_MONTHS}-month actuals history under ${curParentId}; split equally across ${childCount} children.`,
+        period,
+        message: `Zero base forecast under ${curParentId} (${period}); split equally across ${childCount} children.`,
       });
     }
 
     for (const [cId, cItems] of byChild.entries()) {
-      const share = totalHist > 0 ? childHist.get(cId)! / totalHist : 1 / childCount;
+      const share = totalBase > 0 ? childBase.get(cId)! / totalBase : 1 / childCount;
       walk(cItems, level + 1, cId, parentShare * share);
     }
   };
@@ -327,37 +471,38 @@ export function disaggregateAndReconcile(params: {
     grp.items.push(it);
   }
 
-  // Compute FU shares within each entry row, and entry row shares within total scope (for legacy byPeriod fallback)
-  const fuShareMap = new Map<DisaggItemInput, number>();
-  const entryRowHist = new Map<string, number>();
-  let totalAllHist = 0;
-
-  for (const [key, grp] of itemsByEntryRow.entries()) {
-    const localShares = computeFuSharesWithinGroup(grp.items, entryLevel, grp.nodeId, flags, true);
-    for (const [it, sh] of localShares.entries()) {
-      fuShareMap.set(it, sh);
-    }
-    const h = grp.items.reduce((s, it) => s + Math.max(0, it.hist6m), 0);
-    entryRowHist.set(key, h);
-    totalAllHist += h;
+  // Compute total scope base across selected periods for summary share metadata
+  let totalScopeBase = 0;
+  for (const it of items) {
+    for (const p of periods) totalScopeBase += Math.max(0, it.baseByPeriod[p] || 0);
   }
-
   const entryRowCount = itemsByEntryRow.size || 1;
-  const entryRowGlobalShare = new Map<string, number>();
-  for (const key of itemsByEntryRow.keys()) {
-    entryRowGlobalShare.set(
-      key,
-      totalAllHist > 0 ? (entryRowHist.get(key)! / totalAllHist) : (1 / entryRowCount)
-    );
-  }
-
-  const totalScopeHist = Math.max(0, totalAllHist);
 
   // Track entered delta at entry level per (entryRowKey, period)
   const enteredDeltaByRowPeriod = new Map<string, Record<string, number>>();
   const fuLines: ActivityFuLineResult[] = [];
   const lineByItemPeriod = new Map<string, { line: ActivityFuLineResult; item: DisaggItemInput }>();
-  const mode = uplift?.mode || 'pct';
+  const mode: EntryMode = uplift?.mode || 'pct';
+
+  // Precompute per-period entry row global share (pro-rata to base, equal fallback) for legacy byPeriod fallback
+  const entryRowGlobalShareByPeriod = new Map<string, Map<string, number>>();
+  for (const p of periods) {
+    const shareMap = new Map<string, number>();
+    let periodTotalBase = 0;
+    const rowBaseMap = new Map<string, number>();
+    for (const [eKey, grp] of itemsByEntryRow.entries()) {
+      const b = grp.items.reduce((s, it) => s + Math.max(0, it.baseByPeriod[p] || 0), 0);
+      rowBaseMap.set(eKey, b);
+      periodTotalBase += b;
+    }
+    for (const eKey of itemsByEntryRow.keys()) {
+      shareMap.set(
+        eKey,
+        periodTotalBase > 0 ? (rowBaseMap.get(eKey)! / periodTotalBase) : (1 / entryRowCount)
+      );
+    }
+    entryRowGlobalShareByPeriod.set(p, shareMap);
+  }
 
   for (const [eKey, grp] of itemsByEntryRow.entries()) {
     const enteredByP: Record<string, number> = {};
@@ -366,17 +511,23 @@ export function disaggregateAndReconcile(params: {
       const rowInput = getRowInputValue(uplift, grp.nodeId, grp.apg, p);
       let rowDelta = 0;
       if (rowInput !== null) {
-        rowDelta = mode === 'pct' ? rowBase * (rowInput / 100) : rowInput;
+        rowDelta = computeEntryMath({ mode, base: rowBase, typed: rowInput }).delta;
       } else {
         const legacyVal = Number(uplift?.byPeriod?.[p]) || 0;
-        rowDelta = mode === 'pct'
-          ? rowBase * (legacyVal / 100)
-          : legacyVal * (entryRowGlobalShare.get(eKey) || 0);
+        const gShare = entryRowGlobalShareByPeriod.get(p)?.get(eKey) || 0;
+        if (mode === 'pct') {
+          rowDelta = computeEntryMath({ mode: 'pct', base: rowBase, typed: legacyVal }).delta;
+        } else if (mode === 'new_value') {
+          rowDelta = computeEntryMath({ mode: 'new_value', base: rowBase, typed: legacyVal * gShare }).delta;
+        } else {
+          rowDelta = computeEntryMath({ mode: 'abs', base: rowBase, typed: legacyVal * gShare }).delta;
+        }
       }
       enteredByP[p] = rowDelta;
 
+      const periodShares = computeFuSharesWithinGroup(grp.items, entryLevel, grp.nodeId, p, flags, true);
       for (const it of grp.items) {
-        const share = fuShareMap.get(it) || 0;
+        const share = periodShares.get(it) || 0;
         const base = it.baseByPeriod[p] || 0;
         const delta = rowDelta * share;
         const line: ActivityFuLineResult = {
@@ -438,15 +589,16 @@ export function disaggregateAndReconcile(params: {
         entries.map((e) => e.item),
         ov.level,
         ov.nodeId,
+        ov.period,
         flags,
         false
       );
-      // If override had no apg, split proportionally across matching APGs by hist6m; otherwise full ov.value
+      // If override had no apg, split proportionally across matching APGs by base; otherwise full ov.value
       let targetVal = Number(ov.value) || 0;
       if (!ov.apg && byApg.size > 1) {
-        const apgHist = entries.reduce((s, e) => s + Math.max(0, e.item.hist6m), 0);
-        const allHist = matchingEntries.reduce((s, e) => s + Math.max(0, e.item.hist6m), 0);
-        targetVal = allHist > 0 ? targetVal * (apgHist / allHist) : targetVal / byApg.size;
+        const apgBase = entries.reduce((s, e) => s + Math.max(0, e.item.baseByPeriod[ov.period] || 0), 0);
+        const allBase = matchingEntries.reduce((s, e) => s + Math.max(0, e.item.baseByPeriod[ov.period] || 0), 0);
+        targetVal = allBase > 0 ? targetVal * (apgBase / allBase) : targetVal / byApg.size;
       }
 
       for (const entry of entries) {
@@ -492,8 +644,11 @@ export function disaggregateAndReconcile(params: {
       const nodeId = sample[idKey];
       const name = sample[nameKey];
       const apg = sample.apg;
-      const rowHist = rItems.reduce((s, it) => s + Math.max(0, it.hist6m), 0);
-      const share = totalScopeHist > 0 ? rowHist / totalScopeHist : 1 / groupedItems.size;
+      const rowBaseTotal = rItems.reduce(
+        (s, it) => s + periods.reduce((ps, p) => ps + Math.max(0, it.baseByPeriod[p] || 0), 0),
+        0
+      );
+      const share = totalScopeBase > 0 ? rowBaseTotal / totalScopeBase : 1 / groupedItems.size;
 
       const baseByPeriod: Record<string, number> = {};
       const deltaByPeriod: Record<string, number> = {};
@@ -742,18 +897,18 @@ export function autoBalanceOverrides(params: {
           );
           const rem = unlocked.length > 0 ? targetTotalForAdjust : parentTargetDelta - currentSum;
 
-          const histByChild = new Map<string, number>();
-          let totalHist = 0;
+          const baseByChild = new Map<string, number>();
+          let totalBase = 0;
           for (const cId of adjustTargets) {
-            const h = (childrenMap.get(cId) || []).reduce((s, it) => s + Math.max(0, it.hist6m), 0);
-            histByChild.set(cId, h);
-            totalHist += h;
+            const b = (childrenMap.get(cId) || []).reduce((s, it) => s + Math.max(0, it.baseByPeriod[p] || 0), 0);
+            baseByChild.set(cId, b);
+            totalBase += b;
           }
 
           let assigned = 0;
           adjustTargets.forEach((cId, idx) => {
             const share =
-              totalHist > 0 ? histByChild.get(cId)! / totalHist : 1 / adjustTargets.length;
+              totalBase > 0 ? baseByChild.get(cId)! / totalBase : 1 / adjustTargets.length;
             let newVal: number;
             if (unlocked.length > 0) {
               newVal =

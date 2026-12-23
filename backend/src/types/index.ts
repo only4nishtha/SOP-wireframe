@@ -756,7 +756,7 @@ export interface ActivityRowEntry {
 }
 
 export interface ActivityUplift {
-  mode: 'pct' | 'abs';
+  mode: 'pct' | 'abs' | 'new_value';
   sameInAllPeriods?: boolean;
   byPeriod: Record<string, number>;
   byRow?: Record<string, ActivityRowEntry>;
@@ -857,6 +857,7 @@ export interface ActivityPreviewRequest {
   uplift: ActivityUplift;
   overrides?: ActivityOverride[];
   measure?: Measure | string;
+  currency?: string;
   planningCycle?: string;
   editingActivityId?: string;
   autoBalance?: boolean | { nodeId?: string; apg?: string; period?: string };
@@ -891,6 +892,8 @@ export interface CreateActivityDto {
   status?: string;
   acknowledgeWarnings?: boolean;
   measure?: Measure | string;
+  currency?: string;
+  planningCycle?: string;
   note?: string;
   likelihood?: number;
   batchId?: string;

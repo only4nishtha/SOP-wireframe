@@ -1,17 +1,12 @@
-export const ENTRY_CHANGE_RAG_THRESHOLDS = {
-  amberPct: 10,
-  redPct: 15,
-} as const;
-
-export type EntryChangeRag = 'none' | 'amber' | 'red';
-
-export function getEntryChangeRag(pctChange: number | null): EntryChangeRag {
-  if (pctChange === null || !Number.isFinite(pctChange)) return 'none';
-  const abs = Math.abs(pctChange);
-  if (abs > ENTRY_CHANGE_RAG_THRESHOLDS.redPct) return 'red';
-  if (abs > ENTRY_CHANGE_RAG_THRESHOLDS.amberPct) return 'amber';
-  return 'none';
-}
+export {
+  ENTRY_CHANGE_RAG_THRESHOLDS,
+  type EntryChangeRag,
+  getEntryChangeRag,
+} from '@shared/activityDisaggregation';
+import {
+  ENTRY_CHANGE_RAG_THRESHOLDS,
+  EntryCellMathResult,
+} from '@shared/activityDisaggregation';
 
 export function formatEntryRagTooltip(pctChange: number | null): string {
   const { amberPct, redPct } = ENTRY_CHANGE_RAG_THRESHOLDS;
@@ -20,4 +15,24 @@ export function formatEntryRagTooltip(pctChange: number | null): string {
       ? 'N/A (base is 0)'
       : `${pctChange > 0 ? '+' : ''}${pctChange.toFixed(1)}%`;
   return `Change vs forecast: ${pctText} (Thresholds: >${amberPct}% amber, >${redPct}% red)`;
+}
+
+export function formatEntryMathTooltip(
+  math: EntryCellMathResult,
+  prefix?: string
+): string {
+  const { amberPct, redPct } = ENTRY_CHANGE_RAG_THRESHOLDS;
+  const { baseText, deltaText, newValueText, deltaPctText } = math.display;
+  const pctPart =
+    math.deltaPct === null
+      ? 'N/A (base is 0)'
+      : deltaPctText;
+  const ragPart =
+    math.rag === 'red'
+      ? ` · Red (>${redPct}%)`
+      : math.rag === 'amber'
+        ? ` · Amber (>${amberPct}%)`
+        : '';
+  const body = `Base ${baseText} + Change ${deltaText} = New ${newValueText} (${pctPart})${ragPart}`;
+  return prefix ? `${prefix} · ${body}` : body;
 }

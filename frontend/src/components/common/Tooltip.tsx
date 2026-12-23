@@ -7,6 +7,7 @@ export interface TooltipProps {
   align?: 'center' | 'right' | 'left';
   side?: 'bottom' | 'top';
   className?: string;
+  wrap?: boolean;
 }
 
 const VIEWPORT_MARGIN = 8;
@@ -22,6 +23,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
   align = 'center',
   side = 'bottom',
   className = 'relative inline-flex',
+  wrap = false,
 }) => {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; ready: boolean }>({
@@ -113,7 +115,11 @@ export const Tooltip: React.FC<TooltipProps> = ({
               left: pos.left,
               visibility: pos.ready ? 'visible' : 'hidden',
             }}
-            className="z-[9999] pointer-events-none max-w-[calc(100vw-16px)] bg-text-primary text-white text-[11px] font-medium py-1 px-2.5 rounded-card whitespace-nowrap shadow-md"
+            className={`z-[9999] pointer-events-none bg-text-primary text-white text-[11px] font-medium py-1 px-2.5 rounded-card shadow-md ${
+              wrap
+                ? 'max-w-[min(360px,calc(100vw-16px))] whitespace-normal break-words'
+                : 'max-w-[calc(100vw-16px)] whitespace-nowrap'
+            }`}
           >
             {content}
           </div>,

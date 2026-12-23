@@ -18,7 +18,7 @@ export interface SharedActivityRowEntry {
 }
 
 export interface SharedActivityUplift {
-  mode: 'pct' | 'abs';
+  mode: 'pct' | 'abs' | 'new_value';
   sameInAllPeriods?: boolean;
   byPeriod: Record<string, number>;
   byRow?: Record<string, SharedActivityRowEntry>;
@@ -305,6 +305,9 @@ export function estimateDemoActivityUplift(
   if (uplift?.mode === 'abs') {
     const sum = vals.reduce((s, v) => s + (Number(v) || 0), 0) + overrideSum;
     return { totalUpliftUnits: sum, totalUpliftPct: 0 };
+  }
+  if (uplift?.mode === 'new_value') {
+    return { totalUpliftUnits: overrideSum, totalUpliftPct: 0 };
   }
   const avgPct = vals.length > 0 ? vals.reduce((s, v) => s + (Number(v) || 0), 0) / vals.length : 0;
   return { totalUpliftUnits: overrideSum, totalUpliftPct: avgPct };

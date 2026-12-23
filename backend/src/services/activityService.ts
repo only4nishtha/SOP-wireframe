@@ -37,6 +37,11 @@ import {
   SHARE_HISTORY_MONTHS,
 } from '../shared/activityDisaggregation';
 import {
+  getSnapshotById,
+  isMonthActualInSnapshot,
+  isMonthInHorizon,
+} from '../shared/snapshots';
+import {
   convertFromBaseUnits,
   convertToBaseUnits,
   normalizeCurrency,
@@ -102,6 +107,9 @@ export class ActivityService {
     const currency = normalizeCurrency((req as any).currency as string);
     const planningCycle = req.planningCycle || 'Current cycle';
     const normCycle = planningCycle.toLowerCase().trim();
+    const snapshot = getSnapshotById(
+      req.planningCycle && getSnapshotById(req.planningCycle) ? req.planningCycle : undefined
+    );
 
     if (!scope || !Array.isArray(scope.nodeIds) || scope.nodeIds.length === 0 || !scope.monthRange?.from || !scope.monthRange?.to) {
       errors.push({
@@ -236,12 +244,18 @@ export class ActivityService {
     const monthWeights = getWeekWeightsForGrain('month');
     const last6ActualMonths = allMonthPeriods.filter((p) => p.isActual).slice(-SHARE_HISTORY_MONTHS);
 
-    const { activePeriods: rawActivePeriods } = getPeriodsForGrain(grain, fromLabel, toLabel);
+    const { activePeriods: rawActivePeriods } = getPeriodsForGrain(grain, fromLabel, toLabel, snapshot?.id);
     const isCoarseGrain = grain === 'quarter' || grain === 'half' || grain === 'year';
     const firstForecastMonthStart = `${ACTUALS_CUTOFF.slice(0, 7)}-01`;
-    const activePeriods = rawActivePeriods.filter((p) =>
-      isCoarseGrain ? !p.isActual && p.start >= firstForecastMonthStart : !p.isActual
-    );
+    const activePeriods = rawActivePeriods.filter((p) => {
+      if (snapshot) {
+        const pStartYm = p.start.slice(0, 7);
+        const pEndYm = p.end.slice(0, 7);
+        if (!isMonthInHorizon(pStartYm, snapshot) && !isMonthInHorizon(pEndYm, snapshot)) return false;
+        return !isMonthActualInSnapshot(pStartYm, snapshot);
+      }
+      return isCoarseGrain ? !p.isActual && p.start >= firstForecastMonthStart : !p.isActual;
+    });
     if (activePeriods.length === 0) {
       errors.push({
         code: 'NO_FORECAST_PERIODS',
@@ -300,6 +314,21 @@ export class ActivityService {
     const disaggItems: DisaggItemInput[] = [];
 
     for (const it of matchingItems) {
+      const hasCycleData = Boolean(it.weeklyForecastByCycle?.[cycleKey]);
+      let cycleFactor = 1.0;
+      if (!hasCycleData) {
+        if (normCycle.includes('prior')) {
+          const str = it.fuId || it.id || 'seed';
+          let h = 0;
+          for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+          const noise = (((Math.abs(h) % 1000) / 1000) - 0.5) * 0.04;
+          cycleFactor = 0.97 + noise;
+        } else if (normCycle.includes('mrf')) {
+          cycleFactor = 0.88;
+        }
+      }
+      const factor = (snapshot ? snapshot.driftFactor : cycleFactor) * activityFactor;
+
       let histUnits = 0;
       for (const hp of last6ActualMonths) {
         for (const { week: w, weight } of monthWeights[hp.label] || []) {
@@ -310,9 +339,15 @@ export class ActivityService {
 
       const baseByPeriod: Record<string, number> = {};
       for (const p of activePeriods) {
+        const pStartYm = p.start.slice(0, 7);
         let pUnits = 0;
         for (const { week: w, weight } of grainWeights[p.label] || []) {
-          if (w.isActual) {
+          if (snapshot) {
+            const wYm = grain === 'month' ? pStartYm : (w.thu ? w.thu.slice(0, 7) : w.start.slice(0, 7));
+            if (isMonthInHorizon(wYm, snapshot)) {
+              pUnits += (it.weeklyForecast?.[w.wLabel] ?? 0) * weight;
+            }
+          } else if (w.isActual) {
             const u = isActualsCycle
               ? (it.weeklyActuals?.[w.wLabel] ?? 0)
               : (it.weeklyActuals?.[w.wLabel] ?? it.weeklyForecast?.[w.wLabel] ?? 0);
@@ -322,7 +357,7 @@ export class ActivityService {
             pUnits += u * weight;
           }
         }
-        pUnits *= activityFactor;
+        pUnits *= factor;
         baseByPeriod[p.label] = convert(pUnits, it);
       }
 
@@ -552,6 +587,8 @@ export class ActivityService {
         uplift: dto.uplift,
         overrides: dto.overrides,
         measure: dto.measure,
+        currency: dto.currency,
+        planningCycle: dto.planningCycle,
         editingActivityId,
       },
       userId,

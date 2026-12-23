@@ -3,16 +3,19 @@ import { AlertOctagon, AlertTriangle, Check, X } from 'lucide-react';
 import {
   ActivityEntryTableRow,
   ActivityReconciliationSummary,
+  EntryMode,
+  computeEntryMath,
 } from '@shared/activityDisaggregation';
 import { ProductLevelNum } from '../../types';
 import { LEVEL_MAP } from '../../constants/hierarchy';
 import {
   EntryChangeRag,
-  formatEntryRagTooltip,
+  formatEntryMathTooltip,
   getEntryChangeRag,
 } from '../../constants/entryThresholds';
 import { labels } from '../../constants/labels';
-import { TableScale, formatScaledNumber } from '../../utils/tableScale';
+import { TableScale } from '../../utils/tableScale';
+import { Tooltip } from '../common/Tooltip';
 import { Modal } from '../layout/Modal';
 
 const MAX_BREAKDOWN_ROWS = 5;
@@ -24,6 +27,7 @@ interface ActivitySaveConfirmDialogProps {
   isSaving: boolean;
   kind: 'activity' | 'adjustment';
   name: string;
+  mode: EntryMode;
   productLevel: ProductLevelNum;
   rows: ActivityEntryTableRow[];
   periods: string[];
@@ -62,6 +66,7 @@ export const ActivitySaveConfirmDialog: React.FC<ActivitySaveConfirmDialogProps>
   isSaving,
   kind,
   name,
+  mode,
   productLevel,
   rows,
   periods,
@@ -87,11 +92,7 @@ export const ActivitySaveConfirmDialog: React.FC<ActivitySaveConfirmDialogProps>
   }, [isOpen]);
 
   const {
-    totalBefore,
-    totalAfter,
-    totalChange,
-    totalPct,
-    totalRag,
+    totalMath,
     visibleBreakdown,
     hiddenCount,
     mismatchCount,
@@ -104,25 +105,22 @@ export const ActivitySaveConfirmDialog: React.FC<ActivitySaveConfirmDialogProps>
         ? reconciliation.mismatchedCells
         : reconciliation.mismatchedCells.filter((c) => c.apg === selectedScope);
 
-    const byNode = new Map<string, BreakdownItem>();
+    const byNode = new Map<
+      string,
+      { nodeId: string; name: string; before: number; change: number; diffRag: EntryChangeRag }
+    >();
     let beforeSum = 0;
-    let afterSum = 0;
     let deltaSum = 0;
 
     for (const r of filteredRows) {
       let rBefore = 0;
       let rDelta = 0;
-      let rAfter = 0;
       for (const p of periods) {
-        const b = r.baseByPeriod[p] || 0;
-        const d = r.deltaByPeriod[p] || 0;
-        rBefore += b;
-        rDelta += d;
-        rAfter += r.resultByPeriod[p] ?? b + d;
+        rBefore += r.baseByPeriod[p] || 0;
+        rDelta += r.deltaByPeriod[p] || 0;
       }
       beforeSum += rBefore;
       deltaSum += rDelta;
-      afterSum += rAfter;
 
       let rowDiffRag: EntryChangeRag = 'none';
       if (r.hasMismatch) {
@@ -138,7 +136,6 @@ export const ActivitySaveConfirmDialog: React.FC<ActivitySaveConfirmDialogProps>
       const existing = byNode.get(r.nodeId);
       if (existing) {
         existing.before += rBefore;
-        existing.after += rAfter;
         existing.change += rDelta;
         existing.diffRag = worstRag(existing.diffRag, rowDiffRag);
       } else {
@@ -146,9 +143,7 @@ export const ActivitySaveConfirmDialog: React.FC<ActivitySaveConfirmDialogProps>
           nodeId: r.nodeId,
           name: r.name,
           before: rBefore,
-          after: rAfter,
           change: rDelta,
-          pct: null,
           diffRag: rowDiffRag,
         });
       }
@@ -164,63 +159,65 @@ export const ActivitySaveConfirmDialog: React.FC<ActivitySaveConfirmDialogProps>
       }
     }
 
-    const items = Array.from(byNode.values()).map((it) => ({
-      ...it,
-      pct: it.before !== 0 && it.change !== 0 ? (it.change / it.before) * 100 : null,
-    }));
-    items.sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+    const items = Array.from(byNode.values()).map((it) => {
+      const math = computeEntryMath({
+        mode,
+        base: it.before,
+        delta: it.change,
+        divisor: tableScale.divisor,
+        decimals: tableScale.decimals,
+      });
+      return {
+        nodeId: it.nodeId,
+        name: it.name,
+        math,
+        diffRag: it.diffRag,
+      };
+    });
+    items.sort((a, b) => Math.abs(b.math.delta) - Math.abs(a.math.delta));
 
-    const pct = beforeSum !== 0 && deltaSum !== 0 ? (deltaSum / beforeSum) * 100 : null;
-    const rag: EntryChangeRag = deltaSum !== 0 ? getEntryChangeRag(pct) : 'none';
+    const tMath = computeEntryMath({
+      mode,
+      base: beforeSum,
+      delta: deltaSum,
+      divisor: tableScale.divisor,
+      decimals: tableScale.decimals,
+    });
 
     return {
-      totalBefore: beforeSum,
-      totalAfter: afterSum,
-      totalChange: deltaSum,
-      totalPct: pct,
-      totalRag: rag,
+      totalMath: tMath,
       visibleBreakdown: items.slice(0, MAX_BREAKDOWN_ROWS),
       hiddenCount: Math.max(0, items.length - MAX_BREAKDOWN_ROWS),
       mismatchCount: filteredMismatches.length,
       totalMismatchRag: overallMismatchRag,
     };
-  }, [rows, periods, reconciliation, selectedScope]);
-
-  const formatNum = (val: number, withSign = false) =>
-    formatScaledNumber(val, tableScale, { isNeutral: !withSign, withSign });
-
-  const formatPct = (pct: number | null) =>
-    pct === null ? '0.0%' : `${pct > 0 ? '+' : ''}${pct.toFixed(1)}%`;
+  }, [rows, periods, reconciliation, selectedScope, mode, tableScale]);
 
   const levelLabel = LEVEL_MAP[productLevel]?.label || 'Brand';
 
   const ragBadge = (rag: EntryChangeRag, tooltip?: string) => {
-    if (rag === 'red') {
-      return (
-        <span
-          title={tooltip}
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-status-red-bg text-status-red border border-status-red whitespace-nowrap"
-        >
+    const badge =
+      rag === 'red' ? (
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-status-red-bg text-status-red border border-status-red whitespace-nowrap">
           <AlertOctagon className="w-3 h-3 shrink-0" aria-hidden="true" />
           {el.ragRed}
         </span>
-      );
-    }
-    if (rag === 'amber') {
-      return (
-        <span
-          title={tooltip}
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-status-amber-bg text-status-amber border border-status-amber whitespace-nowrap"
-        >
+      ) : rag === 'amber' ? (
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-status-amber-bg text-status-amber border border-status-amber whitespace-nowrap">
           <AlertTriangle className="w-3 h-3 shrink-0" aria-hidden="true" />
           {el.ragAmber}
         </span>
+      ) : (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-surface text-text-secondary border border-border whitespace-nowrap">
+          {el.ragOk}
+        </span>
       );
-    }
-    return (
-      <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-surface text-text-secondary border border-border whitespace-nowrap">
-        {el.ragOk}
-      </span>
+    return tooltip ? (
+      <Tooltip content={tooltip} align="right" wrap>
+        {badge}
+      </Tooltip>
+    ) : (
+      badge
     );
   };
 
@@ -293,27 +290,29 @@ export const ActivitySaveConfirmDialog: React.FC<ActivitySaveConfirmDialogProps>
               <tr className="bg-primary-50/50 font-semibold text-text-primary">
                 <td className="py-2 px-3 whitespace-nowrap">{l.totalRow}</td>
                 <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap">
-                  {formatNum(totalBefore)}
+                  {totalMath.display.baseText}
                 </td>
                 <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap">
-                  {formatNum(totalAfter)}
+                  {totalMath.display.newValueText}
                 </td>
                 <td
                   className={`py-2 px-2.5 text-right tabular-nums whitespace-nowrap ${
-                    totalChange > 0
+                    totalMath.delta > 0
                       ? 'text-positive'
-                      : totalChange < 0
+                      : totalMath.delta < 0
                         ? 'text-negative'
                         : 'text-text-secondary'
                   }`}
                 >
-                  {formatNum(totalChange, true)}
+                  {totalMath.display.deltaText}
                 </td>
                 <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap">
-                  {formatPct(totalPct)}
+                  {totalMath.deltaPct === null && totalMath.delta === 0
+                    ? '0.0%'
+                    : totalMath.display.deltaPctText}
                 </td>
                 <td className="py-2 px-3 text-right whitespace-nowrap">
-                  {ragBadge(totalRag, formatEntryRagTooltip(totalPct))}
+                  {ragBadge(totalMath.rag, formatEntryMathTooltip(totalMath, l.totalRow))}
                 </td>
               </tr>
 
@@ -327,28 +326,30 @@ export const ActivitySaveConfirmDialog: React.FC<ActivitySaveConfirmDialogProps>
                     {item.name}
                   </td>
                   <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap text-text-secondary">
-                    {formatNum(item.before)}
+                    {item.math.display.baseText}
                   </td>
                   <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap">
-                    {formatNum(item.after)}
+                    {item.math.display.newValueText}
                   </td>
                   <td
                     className={`py-2 px-2.5 text-right tabular-nums whitespace-nowrap ${
-                      item.change > 0
+                      item.math.delta > 0
                         ? 'text-positive'
-                        : item.change < 0
+                        : item.math.delta < 0
                           ? 'text-negative'
                           : 'text-text-secondary'
                     }`}
                   >
-                    {formatNum(item.change, true)}
+                    {item.math.display.deltaText}
                   </td>
                   <td className="py-2 px-2.5 text-right tabular-nums whitespace-nowrap">
-                    {formatPct(item.pct)}
+                    {item.math.deltaPct === null && item.math.delta === 0
+                      ? '0.0%'
+                      : item.math.display.deltaPctText}
                   </td>
                   <td className="py-2 px-3 text-right whitespace-nowrap">
                     {item.diffRag !== 'none'
-                      ? ragBadge(item.diffRag, l.childDiffLabel)
+                      ? ragBadge(item.diffRag, formatEntryMathTooltip(item.math, l.childDiffLabel))
                       : '—'}
                   </td>
                 </tr>

@@ -4,7 +4,7 @@ import { activityRepository } from '../repositories/activityRepository';
 import { chartRepository } from '../repositories/chartRepository';
 import { kpiRepository } from '../repositories/kpiRepository';
 import { tableRepository } from '../repositories/tableRepository';
-import { SHARE_HISTORY_MONTHS, rowKey } from '../shared/activityDisaggregation';
+import { SHARE_HISTORY_MONTHS, computeEntryMath, rowKey } from '../shared/activityDisaggregation';
 import { User } from '../types';
 
 const TEST_USER: User = {
@@ -35,8 +35,9 @@ async function runTests() {
     userId: TEST_USER.id,
   });
   const baseTotalForecast = baseKpis.find((k) => k.key === 'total_forecast')!.value!;
-  const baseOpp = baseKpis.find((k) => k.key === 'opportunity')!.value!;
-  const baseRisk = baseKpis.find((k) => k.key === 'risk')!.value!;
+  const baseOppRisk = baseKpis.find((k) => k.key === 'opportunity_risk')!;
+  const baseOpp = baseOppRisk.opportunityValue!;
+  const baseRisk = baseOppRisk.riskValue!;
 
   const baseTable = await tableRepository.getTable({
     productLevel: 3,
@@ -228,7 +229,7 @@ async function runTests() {
     nodeIds: ['br_dove'],
     apgs: ['Modern Trade', 'General Trade'],
     timeGrain: 'week' as const,
-    monthRange: { from: 'W46 26', to: 'W47 26' },
+    monthRange: { from: 'W47 26', to: 'W48 26' },
   };
   const adjUplift = {
     mode: 'abs' as const,
@@ -240,14 +241,14 @@ async function runTests() {
         apg: 'Modern Trade',
         sameInAllPeriods: true,
         uniformValue: 500, // +500/wk -> +1000 Opp
-        byPeriod: { 'W46 26': 500, 'W47 26': 500 },
+        byPeriod: { 'W47 26': 500, 'W48 26': 500 },
       },
       [rowKey('br_dove', 'General Trade')]: {
         nodeId: 'br_dove',
         apg: 'General Trade',
         sameInAllPeriods: true,
         uniformValue: -300, // -300/wk -> -600 Risk
-        byPeriod: { 'W46 26': -300, 'W47 26': -300 },
+        byPeriod: { 'W47 26': -300, 'W48 26': -300 },
       },
     },
   };
@@ -289,8 +290,9 @@ async function runTests() {
     userId: TEST_USER.id,
   });
   const postAdjTotalForecast = postAdjKpis.find((k) => k.key === 'total_forecast')!.value!;
-  const postAdjOpp = postAdjKpis.find((k) => k.key === 'opportunity')!.value!;
-  const postAdjRisk = postAdjKpis.find((k) => k.key === 'risk')!.value!;
+  const postAdjOppRisk = postAdjKpis.find((k) => k.key === 'opportunity_risk')!;
+  const postAdjOpp = postAdjOppRisk.opportunityValue!;
+  const postAdjRisk = postAdjOppRisk.riskValue!;
 
   assert.strictEqual(postAdjTotalForecast, postActTotalForecast, 'Adjustment must leave forecast unchanged');
   assert.strictEqual(postAdjOpp - baseOpp, 1000, 'Positive adjustment cells must add +1000 to Opportunity KPI');
@@ -299,13 +301,97 @@ async function runTests() {
   // Also verify Week grain KPI matches Month-aggregated effects for W46..W47
   const weekLines = await chartRepository.getForecastLines({
     timeGrain: 'week',
-    from: 'W46 26',
-    to: 'W47 26',
+    from: 'W47 26',
+    to: 'W48 26',
     userId: TEST_USER.id,
   });
   const wOppSum = (weekLines.opportunity || []).reduce((s, v) => s + v, 0);
   const wRiskSum = (weekLines.risk || []).reduce((s, v) => s + v, 0);
   assert.ok(wOppSum > 0 && wRiskSum < 0, 'Week grain forecast-lines opp/risk band reflects adjustment');
+
+  // 3. 20% on a forecast group shows +20.0% on every child unit & confirm dialog total = planning table total change after Save
+  console.log('3. Testing 20% on Forecast group across levels and Save total invariant...');
+  clearUserActivities();
+  const fgScope = {
+    productLevel: 4 as const,
+    nodeIds: [firstFg.nodeId],
+    apgs: ['Modern Trade'],
+    timeGrain: 'month' as const,
+    monthRange: { from: 'Nov 26', to: 'Dec 26' },
+  };
+  const fgUplift = {
+    mode: 'pct' as const,
+    sameInAllPeriods: true,
+    byPeriod: {},
+    byRow: {
+      [rowKey(firstFg.nodeId, 'Modern Trade')]: {
+        nodeId: firstFg.nodeId,
+        apg: 'Modern Trade',
+        sameInAllPeriods: true,
+        uniformValue: 20,
+        byPeriod: { 'Nov 26': 20, 'Dec 26': 20 },
+      },
+    },
+  };
+  const preFgTable = await tableRepository.getTable({
+    productLevel: 4,
+    timeGrain: 'month',
+    from: 'Nov 26',
+    to: 'Dec 26',
+    userId: TEST_USER.id,
+  });
+  const preFgTotalTa = preFgTable.rows.reduce(
+    (s, r) => s + (r.lines!.totalAssumptions['Nov 26'] ?? 0) + (r.lines!.totalAssumptions['Dec 26'] ?? 0),
+    0
+  );
+  const fgPreview = await activityService.previewActivity({
+    scope: fgScope,
+    inputLevel: 4,
+    uplift: fgUplift,
+    overrides: [],
+    measure: 'units',
+  }, TEST_USER.id);
+  const fgUnitRows = fgPreview.rowsByLevel?.[5] || [];
+  assert.ok(fgUnitRows.length > 0, 'FG should have child units');
+  for (const p of ['Nov 26', 'Dec 26']) {
+    for (const ur of fgUnitRows) {
+      const m = computeEntryMath({ mode: 'pct', base: ur.baseByPeriod[p] || 0, delta: ur.deltaByPeriod[p] || 0 });
+      if ((ur.baseByPeriod[p] || 0) > 0) {
+        assert.ok(Math.abs((m.deltaPct ?? 0) - 20) < 1e-6, `Unit ${ur.name} (${p}) must be +20%`);
+        assert.strictEqual(m.display.deltaPctText, '+20.0%');
+      }
+    }
+  }
+  const confirmDialogTotal = (fgPreview.rowsByLevel?.[4] || []).reduce(
+    (s, r) => s + (r.deltaByPeriod['Nov 26'] || 0) + (r.deltaByPeriod['Dec 26'] || 0),
+    0
+  );
+  await activityService.createActivity(TEST_USER, {
+    kind: 'activity',
+    name: 'FG +20%',
+    scope: fgScope,
+    inputLevel: 4,
+    uplift: fgUplift,
+    overrides: [],
+    measure: 'units',
+    acknowledgeWarnings: true,
+  });
+  const postFgTable = await tableRepository.getTable({
+    productLevel: 4,
+    timeGrain: 'month',
+    from: 'Nov 26',
+    to: 'Dec 26',
+    userId: TEST_USER.id,
+  });
+  const postFgTotalTa = postFgTable.rows.reduce(
+    (s, r) => s + (r.lines!.totalAssumptions['Nov 26'] ?? 0) + (r.lines!.totalAssumptions['Dec 26'] ?? 0),
+    0
+  );
+  assert.strictEqual(
+    postFgTotalTa - preFgTotalTa,
+    Math.round(confirmDialogTotal),
+    `Planning table total change (${postFgTotalTa - preFgTotalTa}) must equal rounded confirm dialog total (${Math.round(confirmDialogTotal)})`
+  );
 
   clearUserActivities();
   console.log('✓ All activity & adjustment disaggregation, reconciliation, grain, bridge, and overlap tests passed!');

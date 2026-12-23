@@ -295,7 +295,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                       : 'text-text-secondary hover:bg-bg-subtle'
                     }`}
                 >
-                  {m === 'pct' ? labels.activity.editBar.modePct : labels.activity.editBar.modeAbs}
+                  {m === 'pct' ? labels.activity.editBar.modeChangePct : labels.activity.editBar.modeChangeAbs}
                 </button>
               ))}
             </div>
