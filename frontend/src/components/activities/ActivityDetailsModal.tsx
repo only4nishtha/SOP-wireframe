@@ -178,6 +178,22 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
     return num;
   }, [changePctInput, kind, roType]);
 
+  const parsedLikelihood = useMemo((): number | null => {
+    if (kind !== 'adjustment') return null;
+    const trimmed = likelihoodInput.trim();
+    if (!trimmed) return null;
+    const num = Number(trimmed);
+    if (!Number.isFinite(num) || num < 0 || num > 100) return null;
+    return num;
+  }, [kind, likelihoodInput]);
+
+  const weightedImpact = useMemo((): number | null => {
+    if (kind !== 'adjustment' || parsedSignedPct === null || parsedLikelihood === null) {
+      return null;
+    }
+    return parsedSignedPct * (parsedLikelihood / 100);
+  }, [kind, parsedSignedPct, parsedLikelihood]);
+
   // Debounced live preview of total volume change
   useEffect(() => {
     if (!isOpen || parsedSignedPct === null || parsedSignedPct === 0 || effectiveScopePeriods.length === 0) {
@@ -275,16 +291,32 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
 
     const trimmedPct = changePctInput.trim();
     let signedPct = 0;
-    if (trimmedPct !== '') {
+    if (kind === 'activity') {
+      if (trimmedPct === '') {
+        setChangePctError(l.changePctRequiredError);
+        hasError = true;
+      } else {
+        const num = Number(trimmedPct);
+        if (!Number.isFinite(num)) {
+          setChangePctError(l.changePctInvalidError);
+          hasError = true;
+        } else if (num === 0) {
+          setChangePctError(l.changePctNonZeroError);
+          hasError = true;
+        } else {
+          signedPct = num;
+        }
+      }
+    } else if (trimmedPct !== '') {
       const num = Number(trimmedPct);
       if (!Number.isFinite(num)) {
         setChangePctError(l.changePctInvalidError);
         hasError = true;
-      } else if (kind === 'adjustment' && num < 0) {
+      } else if (num < 0) {
         setChangePctError(l.changePctPositiveError);
         hasError = true;
       } else {
-        signedPct = kind === 'adjustment' ? (roType === 'risk' ? -Math.abs(num) : Math.abs(num)) : num;
+        signedPct = roType === 'risk' ? -Math.abs(num) : Math.abs(num);
       }
     }
 
@@ -504,12 +536,12 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
 
             {/* R/O specific fields: Type & Likelihood */}
             {kind === 'adjustment' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-3">
                 <div>
                   <label className="block text-xs font-semibold text-text-primary mb-1.5">
                     {l.roTypeLabel}
                   </label>
-                  <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label={l.roTypeLabel}>
+                  <div className="grid grid-cols-2 items-stretch gap-2" role="radiogroup" aria-label={l.roTypeLabel}>
                     {(['opportunity', 'risk'] as const).map((option) => {
                       const active = roType === option;
                       return (
@@ -519,7 +551,7 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
                           role="radio"
                           aria-checked={active}
                           onClick={() => setRoType(option)}
-                          className={`px-2 py-2 text-xs font-semibold rounded-card border transition-colors cursor-pointer ${
+                          className={`flex items-center justify-center h-full min-h-[38px] px-2.5 py-2 text-xs font-semibold leading-tight text-center rounded-card border transition-colors cursor-pointer ${
                             active
                               ? option === 'opportunity'
                                 ? 'bg-positive-bg text-positive border-positive/50'
@@ -551,6 +583,7 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
                     placeholder={l.likelihoodPlaceholder}
                     className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500 tabular-nums"
                   />
+                  <p className="text-[11px] text-text-secondary mt-1">{l.likelihoodHelper}</p>
                   {likelihoodError && <p className="text-xs text-negative mt-1">{likelihoodError}</p>}
                 </div>
               </div>
@@ -558,13 +591,16 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
 
             {/* Change % + live preview */}
             <div>
-              <div className="flex items-baseline justify-between gap-2 mb-1">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 mb-1">
                 <label className="text-xs font-semibold text-text-primary">
-                  {l.changePctLabel}
+                  {kind === 'adjustment' ? l.changePctLabelRo : l.changePctLabel}
+                  {kind === 'activity' && <span className="text-negative"> *</span>}
                 </label>
-                <span className="text-[11px] text-text-secondary">
-                  {kind === 'adjustment' ? l.changePctPositiveHint : l.changePctHint}
-                </span>
+                {kind === 'adjustment' && (
+                  <span className="text-[11px] text-text-secondary">
+                    {l.changePctPositiveHint}
+                  </span>
+                )}
               </div>
               <input
                 type="number"
@@ -578,7 +614,35 @@ export const ActivityDetailsModal: React.FC<ActivityDetailsModalProps> = ({
                 placeholder={kind === 'adjustment' ? l.changePctPositivePlaceholder : l.changePctPlaceholder}
                 className="w-full px-3 py-2 text-sm border border-border rounded-card bg-surface text-text-primary focus:outline-none focus:ring-2 focus:ring-primary-500 tabular-nums"
               />
+              {kind === 'activity' && (
+                <p className="text-[11px] text-text-secondary mt-1">{l.changePctHint}</p>
+              )}
               {changePctError && <p className="text-xs text-negative mt-1">{changePctError}</p>}
+
+              {kind === 'adjustment' && (
+                <div className="mt-1.5 flex items-center justify-between px-2.5 py-1.5 rounded-card bg-bg-subtle border border-border text-xs">
+                  <span className="text-text-secondary">{l.weightedImpactLabel}</span>
+                  <span
+                    className={`font-semibold tabular-nums ${
+                      weightedImpact === null
+                        ? 'text-text-secondary'
+                        : weightedImpact > 0
+                          ? 'text-positive'
+                          : weightedImpact < 0
+                            ? 'text-negative'
+                            : 'text-text-primary'
+                    }`}
+                  >
+                    {weightedImpact === null
+                      ? '—'
+                      : weightedImpact > 0
+                        ? `+${weightedImpact.toFixed(1)}%`
+                        : weightedImpact < 0
+                          ? `−${Math.abs(weightedImpact).toFixed(1)}%`
+                          : '0.0%'}
+                  </span>
+                </div>
+              )}
 
               {parsedSignedPct !== null && parsedSignedPct !== 0 && effectiveScopePeriods.length > 0 && (
                 <div className="mt-1.5 flex items-center justify-between px-2.5 py-1.5 rounded-card bg-bg-subtle border border-border text-xs">
