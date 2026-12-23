@@ -11,6 +11,7 @@ import {
   ForecastHealthResponse,
   SalesBasis,
   PackView,
+  DraftEntryOverlay,
 } from '../types';
 
 export interface DataParams {
@@ -34,6 +35,7 @@ export interface DataParams {
   promo?: string;
   abcd?: string;
   layerScope?: string;
+  draftEntry?: DraftEntryOverlay;
 }
 
 function toQs(params: DataParams): string {
@@ -68,6 +70,12 @@ export const chartService = {
   },
 
   async getForecastLines(params: DataParams = {}): Promise<ForecastLinesResponse> {
+    if (params.draftEntry) {
+      return request<ForecastLinesResponse>(`/charts/forecast-lines${toQs(params)}`, {
+        method: 'POST',
+        body: JSON.stringify({ draftEntry: params.draftEntry }),
+      });
+    }
     return request<ForecastLinesResponse>(`/charts/forecast-lines${toQs(params)}`);
   },
 
@@ -88,6 +96,12 @@ export const chartService = {
   },
 
   async getBuildup(params: DataParams = {}): Promise<BuildupResponse> {
+    if (params.draftEntry) {
+      return request<BuildupResponse>(`/charts/buildup${toQs(params)}`, {
+        method: 'POST',
+        body: JSON.stringify({ draftEntry: params.draftEntry }),
+      });
+    }
     return request<BuildupResponse>(`/charts/buildup${toQs(params)}`);
   },
 

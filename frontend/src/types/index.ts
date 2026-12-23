@@ -98,6 +98,28 @@ export interface FilterState {
   plannerId?: string;
 }
 
+export interface DraftEntryDelta {
+  fuId: string;
+  apg: string;
+  period: string;
+  grain?: string;
+  deltaUnits: number;
+}
+
+export interface DraftEntryOverlay {
+  kind: 'activity' | 'adjustment';
+  editingActivityId?: string;
+  deltas: DraftEntryDelta[];
+}
+
+export interface DraftPreviewMeta {
+  hasDraft: boolean;
+  outsideView: boolean;
+  totalDraftDelta: number;
+  totalDraftOpportunity: number;
+  totalDraftRisk: number;
+}
+
 export interface KpiItem {
   key: string;
   label: string;
@@ -120,6 +142,10 @@ export interface KpiItem {
   riskCompareValue?: number | null;
   opportunityPctChange?: number | null;
   riskPctChange?: number | null;
+  draftDelta?: number | null;
+  draftOpportunityDelta?: number | null;
+  draftRiskDelta?: number | null;
+  draftOutsideView?: boolean;
 }
 
 export interface ForecastLinePoint {
@@ -158,6 +184,7 @@ export interface ForecastLinesResponse {
   risk?: number[];
   nyOpportunity?: number[];
   nyRisk?: number[];
+  draftMeta?: DraftPreviewMeta;
 }
 
 export interface BuildupBarItem {
@@ -173,6 +200,7 @@ export interface BuildupResponse {
   currentPeriodIndex?: number;
   overlayMode?: boolean;
   anchorYear?: number;
+  draftMeta?: DraftPreviewMeta;
 }
 
 export interface BuildupCompositionLayer {
@@ -530,6 +558,7 @@ export interface DataQueryParams {
   activity?: string;
   scenarioId?: string;
   edits?: DraftEditOverlay[] | Record<string, DraftEditOverlay>;
+  draftEntry?: DraftEntryOverlay;
 }
 
 export type FeedType = 'master' | 'transactional';
@@ -861,6 +890,7 @@ export interface ActivityPreviewRequest {
 export interface ActivityPreviewResponse {
   periods?: string[];
   fuLines: ActivityFuLine[];
+  fuDeltas?: DraftEntryDelta[];
   rollupsByLevel: Record<number, any[]>;
   rowsByLevel?: Record<number, import('@shared/activityDisaggregation').ActivityEntryTableRow[]>;
   reconciliation?: import('@shared/activityDisaggregation').ActivityReconciliationSummary;

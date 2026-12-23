@@ -222,6 +222,46 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
           >
             {measureCaption}
           </div>
+          {(Boolean(kpi.draftOpportunityDelta) || Boolean(kpi.draftRiskDelta)) && (
+            <div className="flex items-center justify-center gap-1 flex-wrap max-w-full">
+              {Boolean(kpi.draftOpportunityDelta) && (() => {
+                const raw = kpi.draftOpportunityDelta!;
+                const fmt = formatCompactNumber(raw, {
+                  format: isValue ? 'currency' : 'number',
+                  isNeutral: false,
+                  measure,
+                  currency,
+                });
+                const disp = raw > 0 && !fmt.startsWith('+') ? `+${fmt}` : fmt;
+                return (
+                  <span
+                    className="inline-flex items-center px-1.5 py-0 rounded-full text-[9px] font-semibold tabular-nums border border-warning/40 bg-warning-bg text-warning truncate max-w-full"
+                    title={labels.kpi.withDraftDelta(disp)}
+                  >
+                    {labels.kpi.withDraftDelta(disp)}
+                  </span>
+                );
+              })()}
+              {Boolean(kpi.draftRiskDelta) && (() => {
+                const raw = kpi.draftRiskDelta!;
+                const fmt = formatCompactNumber(raw, {
+                  format: isValue ? 'currency' : 'number',
+                  isNeutral: false,
+                  measure,
+                  currency,
+                });
+                const disp = raw < 0 && !fmt.startsWith('-') ? `-${fmt}` : fmt;
+                return (
+                  <span
+                    className="inline-flex items-center px-1.5 py-0 rounded-full text-[9px] font-semibold tabular-nums border border-warning/40 bg-warning-bg text-warning truncate max-w-full"
+                    title={labels.kpi.withDraftDelta(disp)}
+                  >
+                    {labels.kpi.withDraftDelta(disp)}
+                  </span>
+                );
+              })()}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -355,6 +395,27 @@ export const KpiCard: React.FC<KpiCardProps> = ({ kpi }) => {
             {bottomCaption}
           </div>
         )}
+        {(kpi.key === 'total_forecast' || kpi.key === 'gap_to_target') &&
+          kpi.draftDelta !== undefined &&
+          kpi.draftDelta !== null &&
+          kpi.draftDelta !== 0 && (() => {
+            const raw = kpi.draftDelta!;
+            const fmt = formatCompactNumber(raw, {
+              format: isValue ? 'currency' : 'number',
+              isNeutral: false,
+              measure,
+              currency,
+            });
+            const disp = raw > 0 && !fmt.startsWith('+') ? `+${fmt}` : fmt;
+            return (
+              <span
+                className="inline-flex items-center px-1.5 py-0 rounded-full text-[9px] font-semibold tabular-nums border border-warning/40 bg-warning-bg text-warning truncate max-w-full"
+                title={labels.kpi.withDraftDelta(disp)}
+              >
+                {labels.kpi.withDraftDelta(disp)}
+              </span>
+            );
+          })()}
       </div>
     </div>
   );

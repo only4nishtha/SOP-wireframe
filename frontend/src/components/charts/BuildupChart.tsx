@@ -36,7 +36,7 @@ import { LAYER_COLORS } from '../../constants/demandLayerColors';
 
 const MAX_NON_BASELINE_DRIVERS = 6;
 
-const DEFAULT_BUILDUP_LINES = new Set(['actualsPY1', 'af']);
+const DEFAULT_BUILDUP_LINES = new Set(['actualsPY1', 'af', 'with_draft']);
 
 const getBuildupLineColor = (id: string): string => {
   if (id === 'af') return '#111827';
@@ -99,6 +99,15 @@ export function buildOrderedBars(
   }));
 
   if (detailLevel === 1 || entries.length <= MAX_NON_BASELINE_DRIVERS + 1) {
+    const draftBar = barMap.get('draft_layer');
+    if (draftBar) {
+      entries.push({
+        id: 'draft_layer',
+        label: labels.charts.draftLayer,
+        values: draftBar.values ?? [],
+        color: 'var(--color-warning)',
+      });
+    }
     return entries;
   }
 
@@ -127,6 +136,16 @@ export function buildOrderedBars(
       label: 'Other',
       values: otherValues,
       color: LAYER_COLORS.other,
+    });
+  }
+
+  const draftBar = barMap.get('draft_layer');
+  if (draftBar) {
+    kept.push({
+      id: 'draft_layer',
+      label: labels.charts.draftLayer,
+      values: draftBar.values ?? [],
+      color: 'var(--color-warning)',
     });
   }
 
@@ -629,8 +648,12 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
     color: getBuildupLineColor(s.id),
     kind: getBuildupLineStyle(s.id).strokeDasharray ? 'dashed-line' : 'line',
   }));
-  const compactLineItems = compactLineItemsAll.slice(0, 5);
-  const compactOverflow = Math.max(0, compactLineItemsAll.length - 5);
+  const compactWithDraft = compactLineItemsAll.find((i) => i.id === 'line:with_draft');
+  const compactBaseLines = compactLineItemsAll.filter((i) => i.id !== 'line:with_draft');
+  const compactLineItems = compactWithDraft
+    ? [...compactBaseLines.slice(0, 4), compactWithDraft]
+    : compactBaseLines.slice(0, 5);
+  const compactOverflow = Math.max(0, compactLineItemsAll.length - compactLineItems.length);
   const compactCombinedItems = [...compactBarItems, ...compactLineItems];
   const compactLegendTiers: CompactLegendTier[] =
     overlayMode && anchorYear
@@ -661,6 +684,15 @@ export const BuildupChart: React.FC<BuildupChartProps> = ({
 
   return (
     <div className="w-full h-full flex flex-col relative min-h-0">
+      {data.draftMeta?.outsideView && (
+        <div
+          role="status"
+          className="mb-1 inline-flex self-start items-center gap-1.5 px-2 py-0.5 rounded-full border border-warning/40 bg-warning-bg text-warning text-[10px] font-medium shrink-0"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-warning shrink-0" />
+          <span>{labels.charts.draftOutsideView}</span>
+        </div>
+      )}
       {!isFullscreen && (
         <CompactLegendRow
           items={compactCombinedItems}

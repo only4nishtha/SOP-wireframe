@@ -337,6 +337,20 @@ export function getPeriodsForGrain(grainName?: string, from?: string, to?: strin
   };
 }
 
+export interface DraftEntryDelta {
+  fuId: string;
+  apg: string;
+  period: string;
+  grain?: string;
+  deltaUnits: number;
+}
+
+export interface DraftEntryOverlay {
+  kind: 'activity' | 'adjustment';
+  editingActivityId?: string;
+  deltas: DraftEntryDelta[];
+}
+
 export interface AggregateParams {
   scope?: string;
   level?: number;
@@ -359,6 +373,7 @@ export interface AggregateParams {
   includeActivities?: boolean;
   activityOverlay?: Array<{ fuId: string; apg: string; period: string; grain?: string; deltaUnits: number }>;
   overlayKind?: 'activity' | 'adjustment';
+  draftEntry?: DraftEntryOverlay;
   promo?: string;
   abcd?: string;
   layerScope?: string;
@@ -406,6 +421,12 @@ export interface AggregatedGroup {
   ytgForecast: number;
   priorYtgForecast: number;
   apgForecast: Record<string, number>;
+  periodDraftDelta?: Record<string, number>;
+  periodDraftOpportunity?: Record<string, number>;
+  periodDraftRisk?: Record<string, number>;
+  totalDraftDelta?: number;
+  totalDraftOpportunity?: number;
+  totalDraftRisk?: number;
 }
 
 const MONTHS_GRAIN_MAP: Record<string, { q: string; h: string }> = {
@@ -559,6 +580,10 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
   const activityEntriesByItem = new Map<string, DeltaEntry[]>();
   const adjOppEntriesByItem = new Map<string, DeltaEntry[]>();
   const adjRiskEntriesByItem = new Map<string, DeltaEntry[]>();
+  const draftActEntriesByItem = new Map<string, DeltaEntry[]>();
+  const draftAdjOppEntriesByItem = new Map<string, DeltaEntry[]>();
+  const draftAdjRiskEntriesByItem = new Map<string, DeltaEntry[]>();
+  const hasDraftEntry = Boolean(params.draftEntry && !snapshot?.frozen && params.draftEntry.deltas?.length > 0);
 
   const pushDelta = (
     map: Map<string, DeltaEntry[]>,
@@ -613,8 +638,10 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
     }
 
     const seen = new Set<string>();
+    const editingActivityId = hasDraftEntry ? params.draftEntry?.editingActivityId : undefined;
     const entries: Array<{ kind: string; timeGrain?: string; fuDeltas: Array<{ fuId: string; apg: string; period: string; grain?: string; deltaUnits: number }> }> = [];
     for (const ref of refs) {
+      if (editingActivityId && ref.activityId === editingActivityId) continue;
       const key = `${ref.activityId}::${ref.version}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -647,6 +674,18 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
         else if (d.deltaUnits < 0) pushDelta(adjRiskEntriesByItem, d.fuId, d.apg, d.period, dGrain, d.deltaUnits);
       } else {
         pushDelta(activityEntriesByItem, d.fuId, d.apg, d.period, dGrain, d.deltaUnits);
+      }
+    }
+  }
+  if (hasDraftEntry && params.draftEntry) {
+    const isDraftAdj = params.draftEntry.kind === 'adjustment';
+    for (const d of params.draftEntry.deltas) {
+      const dGrain = normalizeGrain(d.grain || 'month');
+      if (isDraftAdj) {
+        if (d.deltaUnits > 0) pushDelta(draftAdjOppEntriesByItem, d.fuId, d.apg, d.period, dGrain, d.deltaUnits);
+        else if (d.deltaUnits < 0) pushDelta(draftAdjRiskEntriesByItem, d.fuId, d.apg, d.period, dGrain, d.deltaUnits);
+      } else {
+        pushDelta(draftActEntriesByItem, d.fuId, d.apg, d.period, dGrain, d.deltaUnits);
       }
     }
   }
@@ -761,6 +800,16 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
         ytgForecast: 0,
         priorYtgForecast: 0,
         apgForecast: {},
+        ...(hasDraftEntry
+          ? {
+              periodDraftDelta: {},
+              periodDraftOpportunity: {},
+              periodDraftRisk: {},
+              totalDraftDelta: 0,
+              totalDraftOpportunity: 0,
+              totalDraftRisk: 0,
+            }
+          : {}),
       };
     }
     const g = groups[groupId];
@@ -925,6 +974,9 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
       }
 
       let pSelectedUnits = pUnits;
+      let pDraftActBase = 0;
+      let pDraftOppBase = 0;
+      let pDraftRiskBase = 0;
       if (pOverlapsHorizon) {
         // Edit-draft overlay: changes selectedForecast, af, totalAhead and growth, NOT assumptions
         const editDeltaBase = getEditForecastDelta(it, p.label);
@@ -938,21 +990,29 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
 
         // Activity layer: adds to Total assumptions (so Total header forecast moves) & total forecast
         const actDeltaBase = resolveDeltaForPeriod(activityEntriesByItem.get(itemKey), p.label, pWeights);
-        if (actDeltaBase !== 0) {
-          pUnits += actDeltaBase;
-          pPlanUnits += actDeltaBase;
-          pTotalAssumptionsUnits += actDeltaBase;
+        if (hasDraftEntry) {
+          pDraftActBase = resolveDeltaForPeriod(draftActEntriesByItem.get(itemKey), p.label, pWeights);
         }
-        const actUpliftVal = convert(actDeltaBase);
+        const combinedActDeltaBase = actDeltaBase + pDraftActBase;
+        if (combinedActDeltaBase !== 0) {
+          pUnits += combinedActDeltaBase;
+          pPlanUnits += combinedActDeltaBase;
+          pTotalAssumptionsUnits += combinedActDeltaBase;
+        }
+        const actUpliftVal = convert(combinedActDeltaBase);
         g.periodActivityUplift[p.label] = (g.periodActivityUplift[p.label] || 0) + actUpliftVal;
         g.totalActivityUplift += actUpliftVal;
 
         // Adjustment layer: per cell, + goes to opportunity, - goes to risk; forecast unchanged
         const adjOppBase = resolveDeltaForPeriod(adjOppEntriesByItem.get(itemKey), p.label, pWeights);
         const adjRiskBase = resolveDeltaForPeriod(adjRiskEntriesByItem.get(itemKey), p.label, pWeights);
+        if (hasDraftEntry) {
+          pDraftOppBase = resolveDeltaForPeriod(draftAdjOppEntriesByItem.get(itemKey), p.label, pWeights);
+          pDraftRiskBase = resolveDeltaForPeriod(draftAdjRiskEntriesByItem.get(itemKey), p.label, pWeights);
+        }
         if (!p.isActual || (params.pureForecast && !isActualsCycle)) {
-          pOpp += adjOppBase;
-          pRisk += adjRiskBase;
+          pOpp += adjOppBase + pDraftOppBase;
+          pRisk += adjRiskBase + pDraftRiskBase;
         }
       }
 
@@ -970,6 +1030,9 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
         pMixedBrandUnits *= promoMult;
         pCdForecastUnits *= promoMult;
         pTargetUnits *= promoMult;
+        pDraftActBase *= promoMult;
+        pDraftOppBase *= promoMult;
+        pDraftRiskBase *= promoMult;
       }
 
       let cellLayers: DemandLayerValues | null = null;
@@ -1000,9 +1063,12 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
           pCdForecastUnits *= scopeShare;
           pPlanUnits *= scopeShare;
           pTargetUnits *= scopeShare;
+          pDraftOppBase *= scopeShare;
+          pDraftRiskBase *= scopeShare;
           if (pOverlapsHorizon) {
             if (layerScope === 'out_of_scope') {
               pTotalAssumptionsUnits = 0;
+              pDraftActBase = 0;
               pSpecialPackUnits = cellLayers.special_pack;
               pMixedBrandUnits = cellLayers.mixed_brand;
               pSelectedUnits = oosUnits - pSpecialPackUnits - pMixedBrandUnits;
@@ -1017,6 +1083,7 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
               const inScopeUnits = refTotal - oosUnits;
               pSpecialPackUnits = 0;
               pMixedBrandUnits = 0;
+              pDraftActBase *= scopeShare;
               pSelectedUnits = inScopeUnits - pTotalAssumptionsUnits;
               cellLayers.innovation_repack = 0;
               cellLayers.new_products = 0;
@@ -1097,6 +1164,24 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
         g.monthlyForecast[p.label] = g.periodForecast[p.label];
         g.monthlyOpportunity[p.label] = g.periodOpportunity[p.label] || 0;
         g.monthlyRisk[p.label] = g.periodRisk[p.label] || 0;
+
+        if (hasDraftEntry) {
+          const dActVal = convert(pDraftActBase);
+          const dOppVal = !p.isActual || (params.pureForecast && !isActualsCycle) ? convert(pDraftOppBase) : 0;
+          const dRiskVal = !p.isActual || (params.pureForecast && !isActualsCycle) ? convert(pDraftRiskBase) : 0;
+          if (dActVal !== 0 || g.periodDraftDelta![p.label] === undefined) {
+            g.periodDraftDelta![p.label] = (g.periodDraftDelta![p.label] || 0) + dActVal;
+          }
+          if (dOppVal !== 0 || g.periodDraftOpportunity![p.label] === undefined) {
+            g.periodDraftOpportunity![p.label] = (g.periodDraftOpportunity![p.label] || 0) + dOppVal;
+          }
+          if (dRiskVal !== 0 || g.periodDraftRisk![p.label] === undefined) {
+            g.periodDraftRisk![p.label] = (g.periodDraftRisk![p.label] || 0) + dRiskVal;
+          }
+          g.totalDraftDelta = (g.totalDraftDelta || 0) + dActVal;
+          g.totalDraftOpportunity = (g.totalDraftOpportunity || 0) + dOppVal;
+          g.totalDraftRisk = (g.totalDraftRisk || 0) + dRiskVal;
+        }
       }
 
       // Prior year comparison (1 year and 2 years earlier)
@@ -1278,9 +1363,67 @@ export function aggregate(params: AggregateParams = {}): AggregatedGroup[] {
       const largestKey = Object.entries(g.apgForecast).sort((a, b) => b[1] - a[1])[0][0];
       g.apgForecast[largestKey] += diff;
     }
+    if (hasDraftEntry) {
+      g.totalDraftDelta = Math.round(g.totalDraftDelta || 0);
+      g.totalDraftOpportunity = Math.round(g.totalDraftOpportunity || 0);
+      g.totalDraftRisk = Math.round(g.totalDraftRisk || 0);
+      for (const k of Object.keys(g.periodDraftDelta || {})) {
+        g.periodDraftDelta![k] = Math.round(g.periodDraftDelta![k] || 0);
+      }
+      for (const k of Object.keys(g.periodDraftOpportunity || {})) {
+        g.periodDraftOpportunity![k] = Math.round(g.periodDraftOpportunity![k] || 0);
+      }
+      for (const k of Object.keys(g.periodDraftRisk || {})) {
+        g.periodDraftRisk![k] = Math.round(g.periodDraftRisk![k] || 0);
+      }
+    }
   }
 
   return Object.values(groups);
+}
+
+export function computeDraftMeta(
+  groups: AggregatedGroup[],
+  draftEntry?: DraftEntryOverlay
+): {
+  hasDraft: boolean;
+  outsideView: boolean;
+  totalDraftDelta: number;
+  totalDraftOpportunity: number;
+  totalDraftRisk: number;
+} {
+  if (!draftEntry || !draftEntry.deltas || draftEntry.deltas.length === 0) {
+    return { hasDraft: false, outsideView: false, totalDraftDelta: 0, totalDraftOpportunity: 0, totalDraftRisk: 0 };
+  }
+  const hasNonZero = draftEntry.deltas.some((d) => Number(d.deltaUnits) !== 0);
+  if (!hasNonZero) {
+    return { hasDraft: false, outsideView: false, totalDraftDelta: 0, totalDraftOpportunity: 0, totalDraftRisk: 0 };
+  }
+  let totalDraftDelta = 0;
+  let totalDraftOpportunity = 0;
+  let totalDraftRisk = 0;
+  let anyMatched = false;
+  for (const g of groups) {
+    const dd = g.totalDraftDelta ?? 0;
+    const dopp = g.totalDraftOpportunity ?? 0;
+    const drsk = g.totalDraftRisk ?? 0;
+    totalDraftDelta += dd;
+    totalDraftOpportunity += dopp;
+    totalDraftRisk += drsk;
+    if (dd !== 0 || dopp !== 0 || drsk !== 0) anyMatched = true;
+    if (!anyMatched && g.periodDraftDelta) {
+      for (const v of Object.values(g.periodDraftDelta)) {
+        if (v !== 0) { anyMatched = true; break; }
+      }
+    }
+  }
+  return {
+    hasDraft: true,
+    outsideView: !anyMatched,
+    totalDraftDelta: Math.round(totalDraftDelta),
+    totalDraftOpportunity: Math.round(totalDraftOpportunity),
+    totalDraftRisk: Math.round(totalDraftRisk),
+  };
 }
 
 export { masterData, levelNameField };

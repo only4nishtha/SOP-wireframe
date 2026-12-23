@@ -1,5 +1,5 @@
 import { kpiRepository } from '../repositories/kpiRepository';
-import { KpiItem, Uom } from '../types';
+import { DraftEntryOverlay, KpiItem, Uom } from '../types';
 
 export class KpiService {
   async getKpis(params: {
@@ -23,6 +23,7 @@ export class KpiService {
     abcd?: string;
     layerScope?: string;
     userId?: string;
+    draftEntry?: DraftEntryOverlay;
   }): Promise<KpiItem[]> {
     return kpiRepository.getKpis(params);
   }

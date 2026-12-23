@@ -1,4 +1,4 @@
-import { aggregate, getPeriodsForGrain, normalizeGrain } from '../utils/aggregate';
+import { aggregate, computeDraftMeta, getPeriodsForGrain, normalizeGrain } from '../utils/aggregate';
 import {
   getCompareOverlapWindow,
   getPreviousMrfSnapshot,
@@ -7,7 +7,7 @@ import {
   parseScenarioCompareToken,
   resolveCompareSnapshot,
 } from '../shared/snapshots';
-import { KpiItem, Uom } from '../types';
+import { DraftEntryOverlay, KpiItem, Uom } from '../types';
 
 export class KpiRepository {
   async getKpis(params: {
@@ -32,6 +32,7 @@ export class KpiRepository {
     layerScope?: string;
     pastPeriodsOnly?: boolean;
     userId?: string;
+    draftEntry?: DraftEntryOverlay;
   }): Promise<KpiItem[]> {
     if (params.compareTo) {
       const cycleA = params.snapshotId || params.planningCycle || 'Current cycle';
@@ -190,7 +191,9 @@ export class KpiRepository {
       scenarioId: params.scenarioId,
       itemIds: params.itemIds,
       excludeCommitted: params.excludeCommitted,
+      draftEntry: params.draftEntry,
     });
+    const draftMeta = computeDraftMeta(groups, params.draftEntry);
 
     const totalOpportunity = Math.round(groups.reduce((s, g) => s + g.totalOpportunity, 0));
     const totalRisk = Math.round(groups.reduce((s, g) => s + g.totalRisk, 0));
@@ -360,6 +363,10 @@ export class KpiRepository {
         isNeutral: true,
         subValue: growthFy,
         subLabel: growthFy !== null ? priorBenchmarkLabel : undefined,
+        ...(draftMeta.hasDraft && !draftMeta.outsideView && draftMeta.totalDraftDelta !== 0
+          ? { draftDelta: draftMeta.totalDraftDelta }
+          : {}),
+        ...(draftMeta.hasDraft && draftMeta.outsideView ? { draftOutsideView: true } : {}),
       },
       {
         key: 'actuals_ytd',
@@ -396,6 +403,10 @@ export class KpiRepository {
         growthType: gapToTarget === null ? 'neutral' : gapToTarget >= 0 ? 'positive' : 'negative',
         subValue: gapToTargetPct,
         subLabel: gapToTargetPct !== null ? planBenchmarkLabel : undefined,
+        ...(draftMeta.hasDraft && !draftMeta.outsideView && draftMeta.totalDraftDelta !== 0
+          ? { draftDelta: draftMeta.totalDraftDelta }
+          : {}),
+        ...(draftMeta.hasDraft && draftMeta.outsideView ? { draftOutsideView: true } : {}),
       },
       {
         key: 'baseline',
@@ -411,6 +422,13 @@ export class KpiRepository {
         format: numFormat,
         opportunityValue: totalOpportunity,
         riskValue: totalRisk,
+        ...(draftMeta.hasDraft && !draftMeta.outsideView && draftMeta.totalDraftOpportunity !== 0
+          ? { draftOpportunityDelta: draftMeta.totalDraftOpportunity }
+          : {}),
+        ...(draftMeta.hasDraft && !draftMeta.outsideView && draftMeta.totalDraftRisk !== 0
+          ? { draftRiskDelta: draftMeta.totalDraftRisk }
+          : {}),
+        ...(draftMeta.hasDraft && draftMeta.outsideView ? { draftOutsideView: true } : {}),
       },
       {
         key: 'growth_prev',

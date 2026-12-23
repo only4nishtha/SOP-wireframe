@@ -9,12 +9,14 @@ import { toMeasureUnits, editMatchesFilters } from '../utils/editsOverlay';
 import { labels } from '../constants/labels';
 import { getSnapshotById } from '@shared/snapshots';
 import { resolveCompareBaseParams } from '../utils/compareUtils';
+import { useDebouncedDraftEntry } from './useDebouncedDraftEntry';
 
 export function useKpis() {
   const { productLevel, scope, apg, measure, currency, timeGrain, compare, salesBasis, packView, promoFilter, abcdFilter, scopeFilter, snapshotId: viewSnapshotId } = useViewStore();
   const { appliedFilters } = useFilterStore();
   const { activeScenario, isBaselineOnly, customMixIds, reviewContext } = useScenarioStore();
   const { draftEdits, savedEdits } = useTableStore();
+  const draftEntry = useDebouncedDraftEntry();
   const isBaseline = isBaselineOnly || !activeScenario || activeScenario.status === 'committed';
   const scenarioId = reviewContext ? reviewContext.scenarioId : (isBaseline ? 'baseline' : activeScenario.id);
   const itemIds = reviewContext
@@ -58,12 +60,14 @@ export function useKpis() {
     promo: promoFilter,
     abcd: abcdFilter,
     layerScope: scopeFilter,
+    ...(draftEntry ? { draftEntry } : {}),
   };
 
   const query = useQuery({
     queryKey: ['kpis', queryParams],
     queryFn: () => kpiService.getKpis(queryParams),
     staleTime: 1000 * 60 * 5,
+    placeholderData: (prev) => prev,
   });
 
   const edits = activeSnapshot?.frozen

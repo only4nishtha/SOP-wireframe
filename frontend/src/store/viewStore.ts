@@ -4,7 +4,7 @@
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { ProductLevelNum, Uom, TimeGrain, HierarchyNode, ActivityMode, ActivityDraft, ActivityScope, ActivityFuLine, SalesBasis, PackView, CurrencyCode } from '../types';
+import { ProductLevelNum, Uom, TimeGrain, HierarchyNode, ActivityMode, ActivityDraft, ActivityScope, ActivityFuLine, DraftEntryDelta, SalesBasis, PackView, CurrencyCode } from '../types';
 import { DEFAULT_CURRENCY } from '@shared/measure';
 import { AbcdFilter, PromoFilter, ScopeFilter } from '@shared/demandLayers';
 import { APG_OPTIONS } from '../constants/hierarchy';
@@ -44,6 +44,7 @@ interface ViewState {
   activityMode: ActivityMode;
   activityDraft: ActivityDraft | null;
   activityPreviewFuLines: ActivityFuLine[];
+  activityPreviewFuDeltas: DraftEntryDelta[];
   highlightChanges: boolean;
   tableVisible: boolean;
   buildupDetailLevel: BuildupDetailLevel;
@@ -71,6 +72,7 @@ interface ViewState {
   setActivityMode: (mode: ActivityMode) => void;
   setActivityDraft: (draft: ActivityDraft | null) => void;
   setActivityPreviewFuLines: (lines: ActivityFuLine[]) => void;
+  setActivityPreviewFuDeltas: (deltas: DraftEntryDelta[]) => void;
   setHighlightChanges: (on: boolean) => void;
   updateActivityDraft: (partial: Partial<ActivityDraft>) => void;
   confirmActivityScope: (scope: ActivityScope, inputLevel: ProductLevelNum) => void;
@@ -115,6 +117,7 @@ export const useViewStore = create<ViewState>()(
       activityMode: 'none',
       activityDraft: null,
       activityPreviewFuLines: [],
+      activityPreviewFuDeltas: [],
       highlightChanges: false,
       tableVisible: false,
       buildupDetailLevel: 1,
@@ -201,6 +204,7 @@ export const useViewStore = create<ViewState>()(
       setActivityMode: (mode) => set({ activityMode: mode }),
       setActivityDraft: (draft) => set({ activityDraft: draft }),
       setActivityPreviewFuLines: (lines) => set({ activityPreviewFuLines: lines }),
+      setActivityPreviewFuDeltas: (deltas) => set({ activityPreviewFuDeltas: deltas }),
       setHighlightChanges: (on) => set({ highlightChanges: on }),
       updateActivityDraft: (partial) =>
         set((state) => ({
@@ -213,7 +217,7 @@ export const useViewStore = create<ViewState>()(
             ? { ...state.activityDraft, scope, inputLevel }
             : null,
         })),
-      resetActivity: () => set({ activityMode: 'none', activityDraft: null, activityPreviewFuLines: [] }),
+      resetActivity: () => set({ activityMode: 'none', activityDraft: null, activityPreviewFuLines: [], activityPreviewFuDeltas: [] }),
       setTableVisible: (visible) => set({ tableVisible: visible }),
       toggleTableVisible: () => set((state) => ({ tableVisible: !state.tableVisible })),
       setBuildupDetailLevel: (buildupDetailLevel) => set({ buildupDetailLevel }),
@@ -243,6 +247,7 @@ export const useViewStore = create<ViewState>()(
           activityMode: 'none',
           activityDraft: null,
           activityPreviewFuLines: [],
+          activityPreviewFuDeltas: [],
           highlightChanges: false,
           tableVisible: false,
           buildupDetailLevel: 1,

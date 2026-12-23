@@ -447,6 +447,7 @@ export class ActivityService {
       preview: {
         periods: periodLabels,
         fuLines,
+        fuDeltas,
         rollupsByLevel,
         rowsByLevel: disagg.rowsByLevel,
         reconciliation: disagg.reconciliation,

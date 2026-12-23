@@ -56,6 +56,7 @@ const SERIES_COLORS: Record<string, string> = {
   totalAhead: 'var(--color-line-total-ahead)',
   cd: 'var(--color-line-cd)',
   actualsPY2: 'var(--color-line-actuals-py2)',
+  with_draft: 'var(--color-warning)',
 };
 
 export const getSeriesColor = (id: string): string => SERIES_COLORS[id] ?? 'var(--color-line-baseline)';
@@ -65,6 +66,7 @@ export const getTrendSeriesLabel = (
   overlayMode?: boolean,
   anchorYear?: number
 ): string => {
+  if (s.id === 'with_draft') return labels.charts.withDraft;
   if (overlayMode && anchorYear) {
     return labels.charts.trendSeries(anchorYear)[s.id] ?? s.label;
   }
@@ -89,12 +91,13 @@ const SERIES_LINE_STYLES: Record<string, { strokeWidth: number; strokeDasharray?
   totalAhead: { strokeWidth: 2, strokeDasharray: '7 3 2 3' },
   cd: { strokeWidth: 2, strokeDasharray: '5 4' },
   actualsPY2: { strokeWidth: 1.5 },
+  with_draft: { strokeWidth: 2.5, strokeDasharray: '6 4' },
 };
 
 export const getSeriesLineStyle = (id: string) =>
   SERIES_LINE_STYLES[id] ?? { strokeWidth: 2, strokeDasharray: '5 4' };
 
-const DEFAULT_TREND_SERIES = new Set(['af', 'actualsPY1', 'selected', 'selectedNY']);
+const DEFAULT_TREND_SERIES = new Set(['af', 'actualsPY1', 'selected', 'selectedNY', 'with_draft']);
 const isTrendDefaultVisible = (id: string): boolean => DEFAULT_TREND_SERIES.has(id);
 
 const VISIBILITY_STORAGE_KEY = 'forecast-line-visibility:v5';
@@ -806,8 +809,12 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
         }]
         : [])
     : [];
-  const compactLegendItems = compactLineItemsAll.slice(0, 5);
-  const compactOverflow = Math.max(0, compactLineItemsAll.length - 5);
+  const compactWithDraft = compactLineItemsAll.find((i) => i.id === 'with_draft');
+  const compactBaseItems = compactLineItemsAll.filter((i) => i.id !== 'with_draft');
+  const compactLegendItems = compactWithDraft
+    ? [...compactBaseItems.slice(0, 4), compactWithDraft]
+    : compactBaseItems.slice(0, 5);
+  const compactOverflow = Math.max(0, compactLineItemsAll.length - compactLegendItems.length);
   const compactCombinedItems = [...compactLegendItems, ...compactBandItems];
   const compactLegendTiers: CompactLegendTier[] | undefined =
     !isComparing && hasApiSeries && overlayMode && anchorYear
@@ -825,6 +832,15 @@ export const ForecastLineChart: React.FC<ForecastLineChartProps> = ({
 
   return (
     <div className="w-full h-full flex flex-col relative min-h-0">
+      {!isComparing && forecastLines?.draftMeta?.outsideView && (
+        <div
+          role="status"
+          className="mb-1 inline-flex self-start items-center gap-1.5 px-2 py-0.5 rounded-full border border-warning/40 bg-warning-bg text-warning text-[10px] font-medium shrink-0"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-warning shrink-0" />
+          <span>{labels.charts.draftOutsideView}</span>
+        </div>
+      )}
       {!isFullscreen && (
         <CompactLegendRow
           items={compactCombinedItems}

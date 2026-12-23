@@ -6,6 +6,7 @@ import { useFilterStore } from '../store/filterStore';
 import { useTableStore } from '../store/tableStore';
 import { useScenarioStore } from '../store/scenarioStore';
 import { useActivities } from './useActivities';
+import { useDebouncedDraftEntry } from './useDebouncedDraftEntry';
 import { getSnapshotById } from '@shared/snapshots';
 import { resolveCompareBaseParams } from '../utils/compareUtils';
 import { APG_DISPLAY_ORDER, APG_NORM_MAP } from '../constants/hierarchy';
@@ -113,6 +114,7 @@ export function useChartData(
   const { draftEdits, savedEdits } = useTableStore();
   const { activeScenario, isBaselineOnly, customMixIds, reviewContext } = useScenarioStore();
   const { activities } = useActivities();
+  const draftEntry = useDebouncedDraftEntry();
   const isBaseline = isBaselineOnly || !activeScenario || activeScenario.status === 'committed';
   const scenarioId = reviewContext ? reviewContext.scenarioId : (isBaseline ? 'baseline' : activeScenario.id);
   const itemIds = reviewContext
@@ -201,10 +203,11 @@ export function useChartData(
   });
 
   const forecastLinesQuery = useQuery({
-    queryKey: ['forecast-lines', ...keyPrefix],
-    queryFn: () => chartService.getForecastLines(params),
+    queryKey: ['forecast-lines', ...keyPrefix, draftEntry ?? null],
+    queryFn: () => chartService.getForecastLines(draftEntry ? { ...params, draftEntry } : params),
     staleTime: 1000 * 60 * 5,
     enabled: !compareTo,
+    placeholderData: (prev) => prev,
   });
 
   const highlightParams = {
@@ -285,9 +288,10 @@ export function useChartData(
   });
 
   const buildupQuery = useQuery({
-    queryKey: ['buildup', ...keyPrefix],
-    queryFn: () => chartService.getBuildup(params),
+    queryKey: ['buildup', ...keyPrefix, draftEntry ?? null],
+    queryFn: () => chartService.getBuildup(draftEntry ? { ...params, draftEntry } : params),
     staleTime: 1000 * 60 * 5,
+    placeholderData: (prev) => prev,
   });
 
   const isCompareSnapshot = Boolean(

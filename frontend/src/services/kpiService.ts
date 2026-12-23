@@ -35,6 +35,12 @@ export const kpiService = {
     if (params.abcd && params.abcd !== 'all') p.set('abcd', params.abcd);
     if (params.layerScope && params.layerScope !== 'all') p.set('layerScope', params.layerScope);
     const qs = p.toString() ? `?${p.toString()}` : '';
+    if (params.draftEntry) {
+      return request<KpiItem[]>(`/kpis${qs}`, {
+        method: 'POST',
+        body: JSON.stringify({ draftEntry: params.draftEntry }),
+      });
+    }
     return request<KpiItem[]>(`/kpis${qs}`);
   },
 };

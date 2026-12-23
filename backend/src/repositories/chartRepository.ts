@@ -1,4 +1,4 @@
-import { aggregate, descendantFuIds, getPeriodsForGrain, normalizeGrain } from '../utils/aggregate';
+import { aggregate, computeDraftMeta, descendantFuIds, getPeriodsForGrain, normalizeGrain } from '../utils/aggregate';
 import {
   SNAPSHOTS,
   getCompareOverlapWindow,
@@ -932,6 +932,10 @@ export class ChartRepository {
       excludeCommitted: params.excludeCommitted,
     };
     const groups = aggregate({ ...baseAggParams, planningCycle: params.planningCycle, snapshotId: params.snapshotId });
+    const draftGroups = params.draftEntry
+      ? aggregate({ ...baseAggParams, planningCycle: params.planningCycle, snapshotId: params.snapshotId, draftEntry: params.draftEntry })
+      : null;
+    const draftMeta = draftGroups ? computeDraftMeta(draftGroups, params.draftEntry) : undefined;
     const priorCycleGroups = aggregate({ ...baseAggParams, planningCycle: 'Prior cycle snapshot' });
     const mrfGroups = aggregate({ ...baseAggParams, planningCycle: 'MRF' });
     const x = activePeriods.map(p => p.label);
@@ -950,6 +954,31 @@ export class ChartRepository {
         return Math.round(sum);
       });
 
+    const series = this.buildForecastLineSeries(
+      x,
+      groups,
+      priorCycleGroups,
+      mrfGroups,
+      dynamicLabels,
+      'forecast-lines',
+      overlay.nyInfo
+    );
+    if (draftGroups && draftMeta?.hasDraft && !draftMeta.outsideView) {
+      series.push({
+        id: 'with_draft',
+        label: 'With draft',
+        kind: 'forecast',
+        defaultVisible: true,
+        values: x.map((lbl) => {
+          let sum = 0;
+          for (const g of draftGroups) {
+            sum += g.periodAf[lbl] ?? g.periodForecast[lbl] ?? 0;
+          }
+          return Math.round(sum);
+        }),
+      });
+    }
+
     return {
       x,
       currentPeriodIndex,
@@ -963,15 +992,8 @@ export class ChartRepository {
             nyRisk: sumPeriods(overlay.nyInfo.groups, overlay.nyInfo.labels, (g, lbl) => g.periodRisk[lbl]),
           }
         : {}),
-      series: this.buildForecastLineSeries(
-        x,
-        groups,
-        priorCycleGroups,
-        mrfGroups,
-        dynamicLabels,
-        'forecast-lines',
-        overlay.nyInfo
-      ),
+      series,
+      ...(draftMeta?.hasDraft ? { draftMeta } : {}),
     };
   }
 
@@ -1003,6 +1025,10 @@ export class ChartRepository {
       excludeCommitted: params.excludeCommitted,
     };
     const groups = aggregate({ ...baseAggParams, planningCycle: params.planningCycle, snapshotId: params.snapshotId });
+    const draftGroups = params.draftEntry
+      ? aggregate({ ...baseAggParams, planningCycle: params.planningCycle, snapshotId: params.snapshotId, draftEntry: params.draftEntry })
+      : null;
+    const draftMeta = draftGroups ? computeDraftMeta(draftGroups, params.draftEntry) : undefined;
     const priorCycleGroups = aggregate({ ...baseAggParams, planningCycle: 'Prior cycle snapshot' });
     const mrfGroups = aggregate({ ...baseAggParams, planningCycle: 'MRF' });
     const x = activePeriods.map(p => p.label);
@@ -1017,21 +1043,47 @@ export class ChartRepository {
       ),
     }));
 
+    const lines = this.buildForecastLineSeries(
+      x,
+      groups,
+      priorCycleGroups,
+      mrfGroups,
+      dynamicLabels,
+      'buildup',
+      overlay.nyInfo
+    );
+
+    if (draftGroups && draftMeta?.hasDraft && !draftMeta.outsideView) {
+      bars.push({
+        id: 'draft_layer',
+        label: 'Draft',
+        values: x.map((p) =>
+          Math.round(draftGroups.reduce((s, g) => s + (g.periodDraftDelta?.[p] ?? 0), 0))
+        ),
+      });
+      lines.push({
+        id: 'with_draft',
+        label: 'With draft',
+        kind: 'forecast',
+        defaultVisible: true,
+        values: x.map((p) => {
+          let sum = 0;
+          for (const g of draftGroups) {
+            sum += g.periodAf[p] ?? g.periodForecast[p] ?? 0;
+          }
+          return Math.round(sum);
+        }),
+      });
+    }
+
     return {
       x,
       bars,
-      lines: this.buildForecastLineSeries(
-        x,
-        groups,
-        priorCycleGroups,
-        mrfGroups,
-        dynamicLabels,
-        'buildup',
-        overlay.nyInfo
-      ),
+      lines,
       currentPeriodIndex,
       overlayMode: overlay.overlayMode,
       anchorYear: overlay.anchorYear,
+      ...(draftMeta?.hasDraft ? { draftMeta } : {}),
     };
   }
 

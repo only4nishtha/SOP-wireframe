@@ -201,6 +201,8 @@ export const labels = {
     vsPlanTarget: (year: number | string) => `vs ${year} plan target`,
     vsCompareDelta: (series: string, delta: string, pct: string) => `${delta} (${pct}) vs ${series}`,
     vsCompareNoData: (series: string) => `– vs ${series}`,
+    withDraftDelta: (delta: string) => `${delta} with draft`,
+    draftOutsideView: 'Draft outside current view',
     noData: '–',
 
     /** Tooltip definitions explaining formula and period */
@@ -222,6 +224,9 @@ export const labels = {
   charts: {
     forecastTrend: 'Forecast trend',
     forecastBuildup: 'Forecast build-up',
+    withDraft: 'With draft',
+    draftLayer: 'Draft',
+    draftOutsideView: 'Draft outside current view',
     /** Dynamic: "Forecast by Brand and APG" */
     forecastBy: (level: string) =>
       `Forecast by ${level} and APG`,

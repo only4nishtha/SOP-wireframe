@@ -318,8 +318,18 @@ export const KpiNumbersRow: React.FC<KpiNumbersRowProps> = ({
   error,
   onRetry,
 }) => {
+  const hasDraftOutsideView = kpis.some((k) => k.draftOutsideView);
   return (
-    <div className="w-full select-none">
+    <div className="w-full select-none space-y-1.5">
+      {hasDraftOutsideView && (
+        <div
+          role="status"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-card border border-warning/40 bg-warning-bg text-warning text-[11px] font-medium"
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-warning shrink-0" />
+          <span>{labels.kpi.draftOutsideView}</span>
+        </div>
+      )}
       {/* ─── Row B: Numbers (8 cards, scrolls horizontally) ─── */}
       {isLoading ? (
         /* Skeleton: same responsive grid as the live row */
