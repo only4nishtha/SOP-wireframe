@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LoginPage } from './pages/LoginPage';
@@ -11,6 +11,7 @@ import { NotFound } from './pages/NotFound';
 import { RoleGuard } from './roles/RoleGuard';
 import { useAuthStore } from './store/authStore';
 import { ROUTES, roleHomeRoute } from './constants/routes';
+import { useFeedbackStore } from './store/feedbackStore';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -27,6 +28,15 @@ const LandingRedirect: React.FC = () => {
 };
 
 export const App: React.FC = () => {
+  useEffect(() => {
+    void useFeedbackStore.getState().syncPending();
+    const handlePageHide = () => {
+      useFeedbackStore.getState().syncPendingBeacon();
+    };
+    window.addEventListener('pagehide', handlePageHide);
+    return () => window.removeEventListener('pagehide', handlePageHide);
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>

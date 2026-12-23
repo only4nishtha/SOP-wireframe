@@ -8,6 +8,7 @@ interface DrawerProps {
   onClose: () => void;
   title: string;
   children: React.ReactNode;
+  footer?: React.ReactNode;
   widthClass?: string;
 }
 
@@ -20,6 +21,7 @@ export const Drawer: React.FC<DrawerProps> = ({
   onClose,
   title,
   children,
+  footer,
   widthClass = 'w-full md:w-[min(27.143rem,85vw)] lg:w-[min(28.571rem,30vw)]',
 }) => {
   const drawerRef = React.useRef<HTMLDivElement>(null);
@@ -67,6 +69,12 @@ export const Drawer: React.FC<DrawerProps> = ({
         <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden px-5 py-5 space-y-6">
           {children}
         </div>
+
+        {footer && (
+          <div className="px-5 py-3 border-t border-border bg-surface shrink-0">
+            {footer}
+          </div>
+        )}
       </aside>
     </>
   );

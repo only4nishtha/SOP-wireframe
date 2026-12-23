@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Modal } from '../layout/Modal';
-import { FeedbackType, useFeedbackStore } from '../../store/feedbackStore';
+import {
+  FeedbackType,
+  useFeedbackStore,
+} from '../../store/feedbackStore';
+import { isFeedbackSyncEnabled } from '../../config/feedbackSync';
 import { useUiStore } from '../../store/uiStore';
 import { CURRENT_VERSION } from '../../constants/changelog';
 import { labels } from '../../constants/labels';
@@ -46,11 +50,11 @@ export const FeedbackFormModal: React.FC = () => {
     addEntry({
       page: draftTarget.page,
       section: draftTarget.section,
-      author: name,
+      name,
       type,
       comment,
     });
-    addToast(f.savedToast, 'success');
+    addToast(isFeedbackSyncEnabled() ? f.savedSyncToast : f.savedToast, 'success');
   };
 
   return (
@@ -134,7 +138,9 @@ export const FeedbackFormModal: React.FC = () => {
 
           {error && <p className="text-xs font-medium text-negative">{error}</p>}
 
-          <p className="text-xs text-text-secondary">{f.localNote}</p>
+          <p className="text-xs text-text-secondary">
+            {isFeedbackSyncEnabled() ? f.syncNote : f.localNote}
+          </p>
 
           <div className="flex items-center justify-end gap-2 pt-1">
             <button

@@ -1540,6 +1540,7 @@ export const labels = {
     modeBarTracker: (count: number) => `Tracker (${count})`,
     modeBarDone: 'Done',
     localNote: 'Saved on this device. Export and share to send it.',
+    syncNote: "Feedback is sent to the project team's Google Sheet.",
     formTitle: 'Add feedback',
     nameLabel: 'Your name',
     namePlaceholder: 'Enter your name',
@@ -1556,17 +1557,24 @@ export const labels = {
     cancel: 'Cancel',
     save: 'Save feedback',
     savedToast: 'Feedback saved locally',
+    savedSyncToast: 'Feedback saved — will send when you finish',
     trackerTitle: 'Feedback tracker',
     openCount: (open: number, total: number) => `${open} open · ${total} total`,
+    pendingCount: (count: number) => `${count} pending`,
+    allSent: 'All sent',
+    sendNow: 'Send now',
+    sending: 'Sending…',
+    syncFailedNote: 'Could not send right now. Entries are saved on this device and will retry.',
+    sentToast: (count: number) =>
+      `Sent ${count} feedback ${count === 1 ? 'entry' : 'entries'}`,
+    sendFailedToast: 'Could not send feedback. It stays saved and will retry.',
+    downloadBackup: 'Download backup (Excel)',
+    done: 'Done',
+    edit: 'Edit',
+    saveEdit: 'Save',
     exportExcel: 'Export Excel',
-    importExcel: 'Import Excel',
     exportedToast: (count: number) =>
       `Exported ${count} feedback ${count === 1 ? 'entry' : 'entries'}`,
-    importedToast: (added: number, skipped: number) =>
-      skipped > 0
-        ? `Imported ${added} new (${skipped} duplicate${skipped === 1 ? '' : 's'} skipped)`
-        : `Imported ${added} new ${added === 1 ? 'entry' : 'entries'}`,
-    importErrorToast: 'Could not import Excel file. Please use an exported feedback file.',
     filterPageLabel: 'Page',
     filterStatusLabel: 'Status',
     allPages: 'All pages',
