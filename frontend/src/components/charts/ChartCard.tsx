@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { Maximize2, Table, X } from 'lucide-react';
 import { labels } from '../../constants/labels';
 import { ChartDownloadMenu, ChartExportConfig } from './ChartDownloadMenu';
+import { FeedbackInlineButton } from '../feedback/FeedbackAnchor';
 
 interface ChartCardProps {
   title: string;
@@ -88,11 +89,14 @@ export const ChartCard: React.FC<ChartCardProps> = ({
         <div className="flex flex-col gap-1.5 px-3.5 py-2 border-b border-border bg-surface select-none shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-col justify-center min-w-0">
-              {titleSlot ?? (
-                <h3 className="text-sm font-semibold text-text-primary tracking-tight">
-                  {title}
-                </h3>
-              )}
+              <div className="flex items-center gap-1.5 min-w-0">
+                {titleSlot ?? (
+                  <h3 className="text-sm font-semibold text-text-primary tracking-tight">
+                    {title}
+                  </h3>
+                )}
+                <FeedbackInlineButton />
+              </div>
               {subtitle && (
                 <p className="text-[11px] text-text-secondary leading-tight mt-0.5">
                   {subtitle}
@@ -112,11 +116,14 @@ export const ChartCard: React.FC<ChartCardProps> = ({
           }`}
         >
           <div className={`flex flex-col justify-center ${isFullscreen ? 'max-w-full' : 'min-w-0'}`}>
-            {titleSlot ?? (
-              <h3 className="text-sm font-semibold text-text-primary tracking-tight truncate">
-                {title}
-              </h3>
-            )}
+            <div className="flex items-center gap-1.5 min-w-0">
+              {titleSlot ?? (
+                <h3 className="text-sm font-semibold text-text-primary tracking-tight truncate">
+                  {title}
+                </h3>
+              )}
+              <FeedbackInlineButton />
+            </div>
             <p
               aria-hidden={!subtitle}
               className="text-[11px] text-text-secondary truncate leading-tight min-h-[1rem]"

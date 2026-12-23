@@ -45,9 +45,7 @@ export const LeftIconRail: React.FC = () => {
   const [isChangelogOpen, setIsChangelogOpen] = useState(false);
   const isFeedbackMode = useFeedbackStore((s) => s.isFeedbackMode);
   const toggleFeedbackMode = useFeedbackStore((s) => s.toggleFeedbackMode);
-  const openFeedbackCount = useFeedbackStore(
-    (s) => s.entries.filter((e) => e.status === 'Open').length
-  );
+  const openFeedbackCount = useFeedbackStore((s) => s.entries.length);
 
   const isDataReview = location.pathname.startsWith('/data-review');
   const isMasterData = location.pathname.startsWith('/master-data');

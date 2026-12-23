@@ -4,6 +4,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { labels } from '../../constants/labels';
+import { FeedbackInlineButton } from '../feedback/FeedbackAnchor';
 import {
   useMasterDataMutations,
   useMasterDataRecords,
@@ -253,10 +254,13 @@ export const CatalogPlanningCard: React.FC = () => {
       {/* Card Header */}
       <div className="w-full px-5 py-4 flex items-center justify-between border-b border-border">
         <div>
-          <h2 className="text-base font-bold text-text-primary flex items-center gap-2">
-            <ClipboardList className="w-4 h-4 text-primary-700" />
-            <span>{labels.masterData.sections.catalog.label}</span>
-          </h2>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-base font-bold text-text-primary flex items-center gap-2">
+              <ClipboardList className="w-4 h-4 text-primary-700" />
+              <span>{labels.masterData.sections.catalog.label}</span>
+            </h2>
+            <FeedbackInlineButton />
+          </div>
           <p className="text-xs text-text-secondary">
             {labels.masterData.sections.catalog.subtitle}
           </p>

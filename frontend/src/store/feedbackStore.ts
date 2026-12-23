@@ -117,7 +117,7 @@ function loadEntries(): FeedbackEntry[] {
     if (!Array.isArray(parsed)) return [];
     return parsed
       .map((item) => normalizeEntry(item as Record<string, unknown>))
-      .filter((entry): entry is FeedbackEntry => entry !== null);
+      .filter((entry): entry is FeedbackEntry => entry !== null && !entry.syncedAt);
   } catch {
     return [];
   }
@@ -125,7 +125,11 @@ function loadEntries(): FeedbackEntry[] {
 
 function saveEntries(entries: FeedbackEntry[]): void {
   try {
-    localStorage.setItem(ENTRIES_STORAGE_KEY, JSON.stringify(entries));
+    if (entries.length === 0) {
+      localStorage.removeItem(ENTRIES_STORAGE_KEY);
+    } else {
+      localStorage.setItem(ENTRIES_STORAGE_KEY, JSON.stringify(entries));
+    }
   } catch {}
 }
 
@@ -143,11 +147,6 @@ function saveAuthor(author: string): void {
   } catch {}
 }
 
-export function isEntryPending(entry: FeedbackEntry): boolean {
-  if (!entry.syncedAt) return true;
-  return Date.parse(entry.changedAt) > Date.parse(entry.syncedAt);
-}
-
 function toSyncRow(entry: FeedbackEntry): FeedbackSyncRow {
   return {
     id: entry.id,
@@ -159,22 +158,26 @@ function toSyncRow(entry: FeedbackEntry): FeedbackSyncRow {
     name: entry.name,
     type: entry.type,
     comment: entry.comment,
-    status: entry.status,
+    status: 'Open',
   };
 }
 
-function applySyncedSnapshot(
+function removeSyncedSnapshot(
   entries: FeedbackEntry[],
   sentMap: Map<string, string>
 ): FeedbackEntry[] {
-  return entries.map((entry) => {
+  return entries.filter((entry) => {
     const sentChangedAt = sentMap.get(entry.id);
-    if (!sentChangedAt || entry.changedAt !== sentChangedAt) return entry;
-    return { ...entry, syncedAt: sentChangedAt };
+    return !sentChangedAt || entry.changedAt !== sentChangedAt;
   });
 }
 
-let inFlightSync: Promise<'synced' | 'skipped' | 'failed'> | null = null;
+export interface FeedbackSyncResult {
+  status: 'synced' | 'skipped' | 'failed';
+  count: number;
+}
+
+let inFlightSync: Promise<FeedbackSyncResult> | null = null;
 
 interface FeedbackState {
   isFeedbackMode: boolean;
@@ -198,10 +201,9 @@ interface FeedbackState {
     type: FeedbackType;
     comment: string;
   }) => FeedbackEntry;
-  toggleEntryStatus: (id: string) => void;
   updateEntryComment: (id: string, comment: string) => void;
   deleteEntry: (id: string) => void;
-  syncPending: () => Promise<'synced' | 'skipped' | 'failed'>;
+  syncPending: () => Promise<FeedbackSyncResult>;
   syncPendingBeacon: () => void;
 }
 
@@ -214,29 +216,11 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
   isSyncing: false,
   lastSyncFailed: false,
 
-  toggleFeedbackMode: () => {
-    const wasOn = get().isFeedbackMode;
-    set({ isFeedbackMode: !wasOn });
-    if (wasOn) {
-      void get().syncPending();
-    }
-  },
+  toggleFeedbackMode: () => set((s) => ({ isFeedbackMode: !s.isFeedbackMode })),
 
-  setFeedbackMode: (enabled) => {
-    const wasOn = get().isFeedbackMode;
-    set({ isFeedbackMode: enabled });
-    if (wasOn && !enabled) {
-      void get().syncPending();
-    }
-  },
+  setFeedbackMode: (enabled) => set({ isFeedbackMode: enabled }),
 
-  setTrackerOpen: (open) => {
-    const wasOpen = get().isTrackerOpen;
-    set({ isTrackerOpen: open });
-    if (wasOpen && !open) {
-      void get().syncPending();
-    }
-  },
+  setTrackerOpen: (open) => set({ isTrackerOpen: open }),
 
   openFeedbackForm: (target) => set({ draftTarget: target }),
 
@@ -271,20 +255,6 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
     return entry;
   },
 
-  toggleEntryStatus: (id) => {
-    const next = get().entries.map((entry) =>
-      entry.id === id
-        ? {
-            ...entry,
-            status: (entry.status === 'Open' ? 'Done' : 'Open') as FeedbackStatus,
-            changedAt: nextTimestamp(entry.syncedAt || entry.changedAt),
-          }
-        : entry
-    );
-    saveEntries(next);
-    set({ entries: next });
-  },
-
   updateEntryComment: (id, comment) => {
     const trimmed = comment.trim();
     if (!trimmed) return;
@@ -308,15 +278,15 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
   },
 
   syncPending: async () => {
-    if (!isFeedbackSyncEnabled()) return 'skipped';
+    if (!isFeedbackSyncEnabled()) return { status: 'skipped', count: 0 };
     if (inFlightSync) return inFlightSync;
 
-    const pending = get().entries.filter(isEntryPending);
-    if (pending.length === 0) return 'skipped';
+    const pending = get().entries;
+    if (pending.length === 0) return { status: 'skipped', count: 0 };
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       set({ lastSyncFailed: true });
-      return 'failed';
+      return { status: 'failed', count: pending.length };
     }
 
     const sentMap = new Map(pending.map((entry) => [entry.id, entry.changedAt]));
@@ -334,13 +304,13 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
           headers: { 'Content-Type': 'text/plain' },
           body,
         });
-        const next = applySyncedSnapshot(get().entries, sentMap);
+        const next = removeSyncedSnapshot(get().entries, sentMap);
         saveEntries(next);
         set({ entries: next, lastSyncFailed: false });
-        return 'synced' as const;
+        return { status: 'synced' as const, count: pending.length };
       } catch {
         set({ lastSyncFailed: true });
-        return 'failed' as const;
+        return { status: 'failed' as const, count: pending.length };
       } finally {
         set({ isSyncing: false });
         inFlightSync = null;
@@ -355,10 +325,9 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
     if (typeof navigator === 'undefined' || typeof navigator.sendBeacon !== 'function') return;
     if (navigator.onLine === false) return;
 
-    const pending = get().entries.filter(isEntryPending);
+    const pending = get().entries;
     if (pending.length === 0) return;
 
-    const sentMap = new Map(pending.map((entry) => [entry.id, entry.changedAt]));
     const blob = new Blob(
       [
         JSON.stringify({
@@ -369,11 +338,6 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
       { type: 'text/plain' }
     );
 
-    const queued = navigator.sendBeacon(feedbackSyncConfig.url, blob);
-    if (queued) {
-      const next = applySyncedSnapshot(get().entries, sentMap);
-      saveEntries(next);
-      set({ entries: next, lastSyncFailed: false });
-    }
+    navigator.sendBeacon(feedbackSyncConfig.url, blob);
   },
 }));

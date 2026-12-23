@@ -29,7 +29,6 @@ const LandingRedirect: React.FC = () => {
 
 export const App: React.FC = () => {
   useEffect(() => {
-    void useFeedbackStore.getState().syncPending();
     const handlePageHide = () => {
       useFeedbackStore.getState().syncPendingBeacon();
     };

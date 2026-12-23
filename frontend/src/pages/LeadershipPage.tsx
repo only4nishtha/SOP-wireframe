@@ -153,6 +153,7 @@ export const LeadershipPage: React.FC = () => {
               page={labels.feedback.pages.leadership}
               section={labels.feedback.sections.adjustments}
               className="flex-1 min-h-0 flex flex-col"
+              inline
             >
               <AdjustmentsCard
                 adjustments={adjustments}
@@ -170,6 +171,7 @@ export const LeadershipPage: React.FC = () => {
               page={labels.feedback.pages.leadership}
               section={labels.feedback.sections.cycleControls}
               className="flex-1 min-h-0 flex flex-col"
+              inline
             >
               <CycleControlsPanel />
             </FeedbackAnchor>

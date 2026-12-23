@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FeedbackInlineButton } from '../feedback/FeedbackAnchor';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowDown,
@@ -262,7 +263,10 @@ export const AdjustmentsCard: React.FC<AdjustmentsCardProps> = ({
     <section className="min-w-0 bg-surface border border-border rounded-card shadow-card p-4 sm:p-5 flex flex-col gap-4 flex-1 min-h-0">
       <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div>
-          <h2 className="text-sm font-semibold text-text-primary">{l.title}</h2>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-sm font-semibold text-text-primary">{l.title}</h2>
+            <FeedbackInlineButton />
+          </div>
           <p className="text-xs text-text-secondary">{l.subtitle}</p>
         </div>
 

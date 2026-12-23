@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { FeedbackInlineButton } from '../feedback/FeedbackAnchor';
 import {
   ShieldCheck,
   ChevronDown,
@@ -194,7 +195,10 @@ export const DataValidationCard: React.FC<DataValidationCardProps> = ({
             {orderNumber}
           </div>
           <div>
-            <h2 className="text-base font-bold text-gray-900">Data validation</h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base font-bold text-gray-900">Data validation</h2>
+              <FeedbackInlineButton asSpan />
+            </div>
             <p className="text-xs text-gray-500">
               Automated integrity verification, transaction-to-master mapping gaps & null resolution
             </p>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { FeedbackInlineButton } from '../feedback/FeedbackAnchor';
 import { useNavigate } from 'react-router-dom';
 import {
   ChevronDown,
@@ -160,9 +161,12 @@ export const PipelineStepperCard: React.FC<PipelineStepperCardProps> = ({
             {orderNumber}
           </div>
           <div>
-            <h2 className="text-base font-bold text-gray-900">
-              Integration pipeline & schedule
-            </h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base font-bold text-gray-900">
+                Integration pipeline & schedule
+              </h2>
+              <FeedbackInlineButton asSpan />
+            </div>
             <p className="text-xs text-gray-500">
               Horizontal stepper showing feed ingestion status and expected vs loaded time
             </p>

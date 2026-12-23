@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { FeedbackInlineButton } from '../feedback/FeedbackAnchor';
 import { useQuery } from '@tanstack/react-query';
 import {
   Database,
@@ -541,7 +542,10 @@ export const DataReviewCard: React.FC<DataReviewCardProps> = ({
             {orderNumber}
           </div>
           <div>
-            <h2 className="text-base font-bold text-gray-900">Data review</h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base font-bold text-gray-900">Data review</h2>
+              <FeedbackInlineButton asSpan />
+            </div>
             <p className="text-xs text-gray-500">
               Master data hierarchy networks, SKU volume profiling, and transactional feed integrity
             </p>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { FeedbackInlineButton } from '../feedback/FeedbackAnchor';
 import {
   ChevronDown,
   ChevronUp,
@@ -169,7 +170,10 @@ export const SignoffCard: React.FC<SignoffCardProps> = ({
             {orderNumber}
           </div>
           <div>
-            <h2 className="text-base font-bold text-gray-900">Sign-off</h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base font-bold text-gray-900">Sign-off</h2>
+              <FeedbackInlineButton asSpan />
+            </div>
             <p className="text-xs text-gray-500">
               Data readiness verification checklist & planning cycle sign-off gate
             </p>

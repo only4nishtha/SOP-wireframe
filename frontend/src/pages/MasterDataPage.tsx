@@ -85,6 +85,7 @@ export const MasterDataPage: React.FC = () => {
           <FeedbackAnchor
             page={labels.feedback.pages.masterData}
             section={labels.feedback.sections.catalog}
+            inline
           >
             <CatalogPlanningCard />
           </FeedbackAnchor>
@@ -94,6 +95,7 @@ export const MasterDataPage: React.FC = () => {
           <FeedbackAnchor
             page={labels.feedback.pages.masterData}
             section={labels.feedback.sections.packs}
+            inline
           >
             <SpecialPacksCard standalone />
           </FeedbackAnchor>
@@ -103,6 +105,7 @@ export const MasterDataPage: React.FC = () => {
           <FeedbackAnchor
             page={labels.feedback.pages.masterData}
             section={labels.feedback.sections.customer}
+            inline
           >
             <MasterDataSectionCard
               tab="customer_planning"
@@ -117,6 +120,7 @@ export const MasterDataPage: React.FC = () => {
           <FeedbackAnchor
             page={labels.feedback.pages.masterData}
             section={labels.feedback.sections.uom}
+            inline
           >
             <MasterDataSectionCard
               tab="uom"
@@ -131,6 +135,7 @@ export const MasterDataPage: React.FC = () => {
           <FeedbackAnchor
             page={labels.feedback.pages.masterData}
             section={labels.feedback.sections.listPrice}
+            inline
           >
             <MasterDataSectionCard
               tab="list_price"

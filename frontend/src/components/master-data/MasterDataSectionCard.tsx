@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { FeedbackInlineButton } from '../feedback/FeedbackAnchor';
 import {
   AlertTriangle,
   LucideIcon,
@@ -231,10 +232,13 @@ export const MasterDataSectionCard: React.FC<MasterDataSectionCardProps> = ({
     <div className="bg-surface rounded-card border border-border shadow-card overflow-hidden mb-6">
       <div className="w-full px-5 py-4 flex items-center justify-between border-b border-border">
         <div>
-          <h2 className="text-base font-bold text-text-primary flex items-center gap-2">
-            <Icon className="w-4 h-4 text-primary-700" />
-            <span>{title}</span>
-          </h2>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-base font-bold text-text-primary flex items-center gap-2">
+              <Icon className="w-4 h-4 text-primary-700" />
+              <span>{title}</span>
+            </h2>
+            <FeedbackInlineButton />
+          </div>
           <p className="text-xs text-text-secondary">{subtitle}</p>
         </div>
 

@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { FeedbackInlineButton } from '../feedback/FeedbackAnchor';
 import {
   Sparkles,
   ChevronDown,
@@ -233,7 +234,10 @@ export const InnovationCard: React.FC<InnovationCardProps> = ({
             {orderNumber}
           </div>
           <div>
-            <h2 className="text-base font-bold text-gray-900">Innovation</h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base font-bold text-gray-900">Innovation</h2>
+              <FeedbackInlineButton asSpan />
+            </div>
             <p className="text-xs text-gray-500">
               New product introductions (NPDs), launch timing, cannibalisation & phase-ins
             </p>

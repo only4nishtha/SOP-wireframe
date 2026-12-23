@@ -1145,6 +1145,7 @@ export const DemandPlannerPage: React.FC = () => {
             <FeedbackAnchor
               page={labels.feedback.pages.summary}
               section={labels.feedback.sections.forecastTrend}
+              inline
             >
               <ChartCard
                 title={cl.forecastTrend}
@@ -1169,6 +1170,7 @@ export const DemandPlannerPage: React.FC = () => {
             <FeedbackAnchor
               page={labels.feedback.pages.summary}
               section={labels.feedback.sections.forecastBuildup}
+              inline
             >
               <ChartCard
                 title={stackedBarTitle}
@@ -1211,6 +1213,7 @@ export const DemandPlannerPage: React.FC = () => {
             <FeedbackAnchor
               page={labels.feedback.pages.summary}
               section={labels.feedback.sections.forecastBridge}
+              inline
             >
               <ChartCard
                 title={cl.forecastBridge}
@@ -1233,6 +1236,7 @@ export const DemandPlannerPage: React.FC = () => {
             <FeedbackAnchor
               page={labels.feedback.pages.summary}
               section={labels.feedback.sections.productMix}
+              inline
             >
               <ChartCard
                 title={cl.productMix}
@@ -1258,6 +1262,7 @@ export const DemandPlannerPage: React.FC = () => {
             <FeedbackAnchor
               page={labels.feedback.pages.summary}
               section={labels.feedback.sections.forecastHealth}
+              inline
             >
               <ChartCard
                 title={cl.forecastHealth}

@@ -220,6 +220,7 @@ export const DataReviewPage: React.FC = () => {
             <FeedbackAnchor
               page={labels.feedback.pages.dataReview}
               section={labels.feedback.sections.pipeline}
+              inline
             >
               <PipelineStepperCard
                 feeds={pipeline}
@@ -262,6 +263,7 @@ export const DataReviewPage: React.FC = () => {
             <FeedbackAnchor
               page={labels.feedback.pages.dataReview}
               section={labels.feedback.sections.review}
+              inline
             >
               <DataReviewCard
                 orderNumber={index}
@@ -287,6 +289,7 @@ export const DataReviewPage: React.FC = () => {
             <FeedbackAnchor
               page={labels.feedback.pages.dataReview}
               section={labels.feedback.sections.validation}
+              inline
             >
               <DataValidationCard
                 orderNumber={index}
@@ -302,6 +305,7 @@ export const DataReviewPage: React.FC = () => {
             <FeedbackAnchor
               page={labels.feedback.pages.dataReview}
               section={labels.feedback.sections.innovation}
+              inline
             >
               <InnovationCard
                 orderNumber={index}
@@ -317,6 +321,7 @@ export const DataReviewPage: React.FC = () => {
             <FeedbackAnchor
               page={labels.feedback.pages.dataReview}
               section={labels.feedback.sections.packs}
+              inline
             >
               <SpecialPacksCard
                 orderNumber={index}
@@ -332,6 +337,7 @@ export const DataReviewPage: React.FC = () => {
             <FeedbackAnchor
               page={labels.feedback.pages.dataReview}
               section={labels.feedback.sections.signoff}
+              inline
             >
               <SignoffCard
                 orderNumber={index}

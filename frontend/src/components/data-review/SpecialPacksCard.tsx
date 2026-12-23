@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { FeedbackInlineButton } from '../feedback/FeedbackAnchor';
 import {
   PackageCheck,
   ChevronDown,
@@ -283,10 +284,13 @@ export const SpecialPacksCard: React.FC<SpecialPacksCardProps> = ({
       {standalone ? (
         <div className="w-full px-5 py-4 flex items-center justify-between border-b border-gray-100">
           <div>
-            <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
-              <Package className="w-4 h-4 text-primary-700" />
-              <span>Special packs</span>
-            </h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                <Package className="w-4 h-4 text-primary-700" />
+                <span>Special packs</span>
+              </h2>
+              <FeedbackInlineButton />
+            </div>
             <p className="text-xs text-gray-500">
               Promotional bundles, value combo packs, seasonal multipacks &amp; BOM explosion
             </p>
@@ -305,7 +309,10 @@ export const SpecialPacksCard: React.FC<SpecialPacksCardProps> = ({
               {orderNumber}
             </div>
             <div>
-              <h2 className="text-base font-bold text-gray-900">Special packs</h2>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base font-bold text-gray-900">Special packs</h2>
+                <FeedbackInlineButton asSpan />
+              </div>
               <p className="text-xs text-gray-500">
                 Promotional bundles, value combo packs, seasonal multipacks &amp; BOM explosion
               </p>
