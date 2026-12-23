@@ -803,6 +803,7 @@ export interface Activity {
   totalUpliftUnits?: number;
   totalUpliftPct?: number;
   likelihood?: number;
+  batchId?: string;
   convertedToActivityId?: string;
   convertedToActivityName?: string;
   convertedAt?: string;
@@ -892,6 +893,7 @@ export interface CreateActivityDto {
   measure?: Measure | string;
   note?: string;
   likelihood?: number;
+  batchId?: string;
 }
 
 export type UpdateActivityDto = CreateActivityDto;

@@ -68,6 +68,7 @@ export interface SharedActivityRecord {
   totalUpliftUnits?: number;
   totalUpliftPct?: number;
   likelihood?: number;
+  batchId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -85,6 +86,7 @@ export interface ActivityPayloadInput {
   status?: string;
   note?: string;
   likelihood?: number;
+  batchId?: string;
 }
 
 export interface ActivityUpliftSummary {
@@ -181,6 +183,7 @@ export function createVersionedActivity<T extends SharedActivityRecord>(
     totalUpliftUnits: summary?.totalUpliftUnits ?? 0,
     totalUpliftPct: summary?.totalUpliftPct ?? 0,
     ...(likelihood !== undefined ? { likelihood } : {}),
+    ...(input.batchId ? { batchId: input.batchId } : {}),
     createdAt: now,
     updatedAt: now,
   } as T;

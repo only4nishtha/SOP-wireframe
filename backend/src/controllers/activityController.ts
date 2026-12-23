@@ -48,6 +48,32 @@ export class ActivityController {
     }
   }
 
+  async bulkCreate(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      if (!req.user) {
+        res.status(401).json({ error: 'Unauthorized' });
+        return;
+      }
+      const items = req.body?.items;
+      if (!Array.isArray(items) || items.length === 0) {
+        res.status(400).json({ error: 'items must be a non-empty array' });
+        return;
+      }
+      const result = await activityService.bulkCreateActivities(
+        req.user,
+        items,
+        req.body?.batchId
+      );
+      res.status(201).json(result);
+    } catch (err: any) {
+      res.status(err.statusCode || 400).json({
+        error: err.message || 'Error bulk creating activities',
+        errors: err.errors,
+        warnings: err.warnings,
+      });
+    }
+  }
+
   async update(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       if (!req.user) {

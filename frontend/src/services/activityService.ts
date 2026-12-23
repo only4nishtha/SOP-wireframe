@@ -125,6 +125,38 @@ export const activityService = {
     });
   },
 
+  async bulkCreate(
+    items: CreateActivityDto[],
+    requestedBatchId?: string
+  ): Promise<{ batchId: string; created: Activity[] }> {
+    if (isDemoMode()) {
+      const batchId =
+        (requestedBatchId || '').trim() ||
+        `batch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const user = getDemoUser();
+      const now = new Date().toISOString();
+      const created: Activity[] = items.map((payload, idx) => {
+        const id = `act_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
+        const summary = estimateDemoActivityUplift(payload.uplift, payload.overrides);
+        return createVersionedActivity<Activity & SharedActivityRecord>(
+          id,
+          { ...payload, name: payload.name.trim(), batchId, note: payload.note || `Bulk import (${batchId})` },
+          user.id,
+          user.name,
+          now,
+          summary
+        );
+      });
+      const list = readDemoActivities();
+      writeDemoActivities([...created.slice().reverse(), ...list]);
+      return { batchId, created };
+    }
+    return request<{ batchId: string; created: Activity[] }>('/activities/bulk', {
+      method: 'POST',
+      body: JSON.stringify({ items, batchId: requestedBatchId }),
+    });
+  },
+
   async update(id: string, payload: UpdateActivityDto): Promise<Activity> {
     if (isDemoMode()) {
       const name = (payload.name || '').trim();

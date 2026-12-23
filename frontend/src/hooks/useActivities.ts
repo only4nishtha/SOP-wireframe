@@ -38,6 +38,12 @@ export function useActivities() {
     onSuccess: invalidateAll,
   });
 
+  const bulkCreateMutation = useMutation({
+    mutationFn: ({ items, batchId }: { items: CreateActivityDto[]; batchId?: string }) =>
+      activityService.bulkCreate(items, batchId),
+    onSuccess: invalidateAll,
+  });
+
   const updateMutation = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: UpdateActivityDto }) =>
       activityService.update(id, payload),
@@ -78,6 +84,8 @@ export function useActivities() {
     isPreviewing: previewMutation.isPending,
     createActivity: createMutation.mutateAsync,
     isCreating: createMutation.isPending,
+    bulkCreateActivities: bulkCreateMutation.mutateAsync,
+    isBulkCreating: bulkCreateMutation.isPending,
     updateActivity: updateMutation.mutateAsync,
     isUpdating: updateMutation.isPending,
     duplicateActivity: duplicateMutation.mutateAsync,

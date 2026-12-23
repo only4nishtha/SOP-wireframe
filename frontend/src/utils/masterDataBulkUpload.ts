@@ -321,7 +321,7 @@ function injectDataValidations(
   return new Uint8Array(out as ArrayBuffer);
 }
 
-function triggerDownloadBlob(filename: string, bytes: Uint8Array): void {
+export function triggerDownloadBlob(filename: string, bytes: Uint8Array): void {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   const blob = new Blob([copy.buffer], {

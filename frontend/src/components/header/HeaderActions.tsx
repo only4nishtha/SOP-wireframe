@@ -1,10 +1,18 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Filter, Layers, Megaphone, PlusCircle, Sliders, MoreHorizontal, SlidersHorizontal } from 'lucide-react';
+import { Filter, Layers, Megaphone, PlusCircle, Sliders, MoreHorizontal, SlidersHorizontal, FileSpreadsheet, FileUp } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { validateBulkActivityRows, BulkActivityValidationResult } from '@shared/activityBulk';
 import { HeaderIconButton } from './HeaderIconButton';
 import { SalesViewPanel, formatSalesViewLabel } from './SalesViewSelect';
+import { ActivityBulkUploadModal } from '../activities/ActivityBulkUploadModal';
 import { labels } from '../../constants/labels';
-import { ActivityKind } from '../../types';
+import { APG_OPTIONS } from '../../constants/hierarchy';
+import { ActivityKind, CreateActivityDto } from '../../types';
 import { useViewStore } from '../../store/viewStore';
+import { useUiStore } from '../../store/uiStore';
+import { useActivities } from '../../hooks/useActivities';
+import { metaService } from '../../services/metaService';
+import { downloadActivityBulkTemplateXlsx, parseActivityBulkFile } from '../../utils/activityBulkUpload';
 import { getSnapshotById } from '@shared/snapshots';
 
 interface HeaderActionsProps {
@@ -26,15 +34,27 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
 }) => {
   const { actions } = labels.header;
   const { createMenu } = labels.activity;
-  const { activityMode, salesBasis, packView, snapshotId } = useViewStore();
+  const { activityMode, salesBasis, packView, snapshotId, measure } = useViewStore();
+  const { addToast } = useUiStore();
+  const { drivers, bulkCreateActivities, isBulkCreating } = useActivities();
+  const hierarchyQuery = useQuery({
+    queryKey: ['hierarchy', 'product'],
+    queryFn: () => metaService.getHierarchy(),
+  });
   const activeSnapshot = snapshotId ? getSnapshotById(snapshotId) : undefined;
   const isSnapshotReadOnly = Boolean(activeSnapshot?.frozen);
   const snapshotDisabledTooltip = labels.snapshot.disabledTooltip(activeSnapshot?.label);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [isSalesViewOpen, setIsSalesViewOpen] = useState(false);
   const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
+  const [bulkPreviewOpen, setBulkPreviewOpen] = useState(false);
+  const [bulkFileName, setBulkFileName] = useState('');
+  const [bulkResult, setBulkResult] = useState<BulkActivityValidationResult | null>(null);
   const moreRef = useRef<HTMLDivElement>(null);
   const createMenuRef = useRef<HTMLDivElement>(null);
+  const bulkFileInputRef = useRef<HTMLInputElement>(null);
+
+  const measureLabel = measure ? measure.charAt(0).toUpperCase() + measure.slice(1) : 'Units';
 
   const isActivityActive = activityMode !== 'none';
   const createDisabled = isActivityActive || isSnapshotReadOnly;
@@ -71,6 +91,72 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
     setIsCreateMenuOpen(false);
     setIsMoreOpen(false);
     onCreateActivity?.(kind);
+  };
+
+  const handleDownloadTemplate = async () => {
+    setIsCreateMenuOpen(false);
+    setIsMoreOpen(false);
+    try {
+      await downloadActivityBulkTemplateXlsx({
+        drivers,
+        nodes: hierarchyQuery.data || [],
+        apgs: APG_OPTIONS,
+        measureLabel,
+      });
+      addToast(labels.activity.bulkUpload.templateDownloaded, 'success');
+    } catch (err: any) {
+      addToast(err?.message || labels.activity.bulkUpload.parseError, 'error');
+    }
+  };
+
+  const triggerBulkUpload = () => {
+    setIsCreateMenuOpen(false);
+    setIsMoreOpen(false);
+    if (bulkFileInputRef.current) {
+      bulkFileInputRef.current.value = '';
+      bulkFileInputRef.current.click();
+    }
+  };
+
+  const handleBulkFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const nodes = hierarchyQuery.data || await metaService.getHierarchy();
+      const rows = await parseActivityBulkFile(file);
+      const validated = validateBulkActivityRows(rows, {
+        drivers,
+        nodes,
+        apgs: APG_OPTIONS,
+        measure,
+      });
+      setBulkFileName(file.name);
+      setBulkResult(validated);
+      setBulkPreviewOpen(true);
+    } catch (err: any) {
+      addToast(err?.message || labels.activity.bulkUpload.parseError, 'error');
+    }
+  };
+
+  const handleCommitBulk = async () => {
+    if (!bulkResult || bulkResult.items.length === 0 || isBulkCreating) return;
+    try {
+      const dtos: CreateActivityDto[] = bulkResult.items.map(
+        ({ driverLabel: _dl, rowCount: _rc, totalValue: _tv, periods: _p, productNames: _pn, ...dto }) => ({
+          ...dto,
+          driverIds: dto.driverIds as CreateActivityDto['driverIds'],
+        })
+      );
+      const { batchId, created } = await bulkCreateActivities({ items: dtos });
+      addToast(
+        labels.activity.bulkUpload.commitSuccess(created.length, bulkResult.errorRows.length, batchId),
+        'success'
+      );
+      setBulkPreviewOpen(false);
+      setBulkResult(null);
+    } catch (err: any) {
+      addToast(err?.message || labels.activity.bulkUpload.commitError, 'error');
+    }
   };
 
   return (
@@ -150,6 +236,27 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
                   </div>
                   <p className="text-[11px] leading-snug text-text-secondary">{createMenu.adjustmentDesc}</p>
                 </button>
+
+                <div className="border-t border-border pt-1.5 space-y-0.5">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleDownloadTemplate}
+                    className="w-full px-2.5 py-2 text-left rounded-card hover:bg-primary-50/60 text-xs font-medium text-text-primary hover:text-primary-700 transition-colors cursor-pointer flex items-center gap-2"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-primary-700 shrink-0" />
+                    <span>{createMenu.downloadTemplate}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={triggerBulkUpload}
+                    className="w-full px-2.5 py-2 text-left rounded-card hover:bg-primary-50/60 text-xs font-medium text-text-primary hover:text-primary-700 transition-colors cursor-pointer flex items-center gap-2"
+                  >
+                    <FileUp className="w-3.5 h-3.5 text-primary-700 shrink-0" />
+                    <span>{createMenu.uploadExcel}</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -235,6 +342,28 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
                   </div>
                   <p className="text-[11px] leading-snug text-text-secondary mt-0.5">{createMenu.adjustmentDesc}</p>
                 </button>
+                <div className="border-t border-border pt-1 mt-1 space-y-0.5">
+                  <button
+                    type="button"
+                    disabled={createDisabled}
+                    title={createDisabled ? createTooltip : undefined}
+                    onClick={handleDownloadTemplate}
+                    className="w-full px-2 py-1.5 text-left rounded-card hover:bg-primary-50/60 text-xs font-medium text-text-primary hover:text-primary-700 flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-primary-700 shrink-0" />
+                    <span>{createMenu.downloadTemplate}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={createDisabled}
+                    title={createDisabled ? createTooltip : undefined}
+                    onClick={triggerBulkUpload}
+                    className="w-full px-2 py-1.5 text-left rounded-card hover:bg-primary-50/60 text-xs font-medium text-text-primary hover:text-primary-700 flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <FileUp className="w-3.5 h-3.5 text-primary-700 shrink-0" />
+                    <span>{createMenu.uploadExcel}</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -254,6 +383,26 @@ export const HeaderActions: React.FC<HeaderActionsProps> = ({
           </>
         )}
       </div>
+
+      <input
+        ref={bulkFileInputRef}
+        type="file"
+        accept=".xlsx,.xls"
+        onChange={handleBulkFileSelected}
+        className="hidden"
+        aria-hidden="true"
+      />
+
+      <ActivityBulkUploadModal
+        isOpen={bulkPreviewOpen}
+        onClose={() => setBulkPreviewOpen(false)}
+        fileName={bulkFileName}
+        result={bulkResult}
+        measureLabel={measureLabel}
+        isCommitting={isBulkCreating}
+        onChooseAnother={triggerBulkUpload}
+        onCommit={handleCommitBulk}
+      />
     </div>
   );
 };

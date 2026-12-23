@@ -6,6 +6,7 @@ const router = Router();
 router.get('/drivers', authenticateJwt, activityController.drivers.bind(activityController));
 router.post('/preview', authenticateJwt, activityController.preview.bind(activityController));
 router.get('/', authenticateJwt, activityController.list.bind(activityController));
+router.post('/bulk', authenticateJwt, activityController.bulkCreate.bind(activityController));
 router.post('/', authenticateJwt, activityController.create.bind(activityController));
 router.get('/:id/versions', authenticateJwt, activityController.versions.bind(activityController));
 router.post('/:id/duplicate', authenticateJwt, activityController.duplicate.bind(activityController));

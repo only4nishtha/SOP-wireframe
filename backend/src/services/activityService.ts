@@ -614,6 +614,52 @@ export class ActivityService {
     });
   }
 
+  async bulkCreateActivities(
+    user: User,
+    items: CreateActivityDto[],
+    requestedBatchId?: string
+  ): Promise<{ batchId: string; created: Activity[] }> {
+    const batchId =
+      (requestedBatchId || '').trim() ||
+      `batch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const now = new Date().toISOString();
+    const prepared: StoredActivity[] = [];
+
+    for (let i = 0; i < items.length; i++) {
+      const dto = items[i];
+      const { trimmedName, fuDeltas, summary } = this.validateAndComputeDeltas(
+        { ...dto, acknowledgeWarnings: true },
+        user.id
+      );
+      const id = `act_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`;
+      const base = createVersionedActivity<StoredActivity>(
+        id,
+        {
+          ...dto,
+          name: trimmedName,
+          batchId,
+          note: dto.note || `Bulk import (${batchId})`,
+        },
+        user.id,
+        user.name || user.id,
+        now,
+        summary
+      );
+      prepared.push({
+        ...base,
+        fuDeltas,
+        fuDeltasByVersion: { [base.version]: fuDeltas },
+      });
+    }
+
+    const created: Activity[] = [];
+    for (const record of prepared) {
+      created.push(await activityRepository.create(record));
+    }
+
+    return { batchId, created };
+  }
+
   async updateActivity(id: string, user: User, dto: UpdateActivityDto): Promise<Activity> {
     const existing = await activityRepository.findById(id);
     if (!existing || existing.ownerUserId !== user.id) {
