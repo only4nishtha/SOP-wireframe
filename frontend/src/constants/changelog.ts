@@ -15,6 +15,45 @@ export interface ChangelogVersion {
 /** Newest first. */
 export const CHANGELOG_VERSIONS: readonly ChangelogVersion[] = [
   {
+    version: 'V4',
+    name: 'Entry & composition',
+    date: '23 Dec 2026',
+    items: [
+      {
+        tag: 'Changed',
+        text: 'One create form: choose Risk or Opportunity first, likelihood for both, apply to forecast or keep open',
+      },
+      {
+        tag: 'Added',
+        text: 'Risk/opportunity type and likelihood editable per row, shown in green/red',
+      },
+      {
+        tag: 'Added',
+        text: 'Forecast composition grid in the entry panel',
+      },
+      {
+        tag: 'Added',
+        text: 'Live draft preview on charts and KPIs',
+      },
+      {
+        tag: 'Added',
+        text: 'Bulk upload from Excel',
+      },
+      {
+        tag: 'Added',
+        text: 'Amber/red highlight for changes above 10% / 15%',
+      },
+      {
+        tag: 'Changed',
+        text: 'Simpler entry maths with three modes that keep your values when switching views',
+      },
+      {
+        tag: 'Changed',
+        text: 'Edit reopens the last saved values',
+      },
+    ],
+  },
+  {
     version: 'V3',
     name: 'Compare & scenarios',
     date: '21 Dec 2026',
